@@ -130,6 +130,10 @@ const gSearch = string(rune(0xF0349))
 // its icons
 const gUnseen = string(rune(0xF0674))
 
+// cod unarchive: in gUnseen's place, back from the archive with
+// nothing in its News tab
+const gBack = string(rune(0xEC76))
+
 // md at: a mention of me, or of a team of mine; dim once answered
 const gMention = string(rune(0xF0065))
 

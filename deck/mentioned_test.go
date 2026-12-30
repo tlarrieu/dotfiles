@@ -23,7 +23,7 @@ func TestMentioned(t *testing.T) {
 		if !talkTab(m.landTab(r)) {
 			t.Errorf("%s: lands on %d", key, m.landTab(r))
 		}
-		if !strings.Contains(indicators(r, false, noEgg, false, false, false, nil, 0), gMention) {
+		if !strings.Contains(indicators(r, false, noEgg, "", false, false, nil, 0), gMention) {
 			t.Errorf("%s: not marked", key)
 		}
 		press(m, " ")

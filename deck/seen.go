@@ -66,18 +66,34 @@ func (m *model) unseen(r *board.Row) bool {
 }
 
 func (m *model) isNew(r *board.Row) bool {
+	if m.isBack(r) {
+		return true
+	}
 	if r.Ticket != nil {
 		r = toldRow(r)
 		// Its last update may be mine, or a label's: its details tell, once there
-		if d := m.tickets[r.Ticket.ID]; d != nil && d.has() && m.seen[r.Key].sig != backSig {
+		if d := m.tickets[r.Ticket.ID]; d != nil && d.has() {
 			return m.newsOf(r).new
 		}
 	}
 	return m.saidSince(r) || m.newsOf(r).new
 }
 
-// backSig: a ticket back from the archive: new, whatever was said
+// backSig: back from the archive: new, whatever was said
 const backSig = "1"
+
+func (m *model) isBack(r *board.Row) bool { return newsRow(r) && m.seen[toldRow(r).Key].sig == backSig }
+
+// newMark: "": none
+func (m *model) newMark(r *board.Row) string {
+	switch {
+	case !m.unseen(r):
+		return ""
+	case m.isBack(r) && !m.newsOf(r).any():
+		return gBack
+	}
+	return gUnseen
+}
 
 func (m *model) markSeen(r *board.Row) { m.seeNow(r) }
 

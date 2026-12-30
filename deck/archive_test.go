@@ -419,3 +419,44 @@ func TestDoneTalkHandled(t *testing.T) {
 		t.Error("not in the archive")
 	}
 }
+
+// Back with nothing in its News tab: told so, not as news; as news once there's
+// some; space takes either away
+func TestBackMark(t *testing.T) {
+	for _, key := range []string{archivedKey, "linear:INV-31"} {
+		m, _ := demoModel(t)
+		resize(m, 160, 50)
+		r := rowOf(t, m, key)
+		var say func()
+		if r.Ticket != nil {
+			d := &ticketDetail{fetched: fetched{at: m.now}}
+			m.tickets[r.Ticket.ID] = d
+			say = func() {
+				d.Comments = []ticketComment{{ID: "c1", Body: "So?", CreatedAt: m.now.Add(time.Second)}}
+			}
+		} else {
+			d := &detail{fetched: fetched{at: m.now}}
+			m.details[detailKey(r)] = d
+			say = func() { d.Comments = []comment{{ID: "c1", Author: "bob", Body: "So?", At: m.now.Add(time.Second)}} }
+		}
+		m.archived = map[string]archive.Entry{archiveKey(r): {At: m.now, Until: m.now, With: archiveKey(r)}}
+		mark := func(what, want string) {
+			t.Helper()
+			got := m.marks(r, false, plainly, 0)
+			for _, g := range []string{gBack, gUnseen} {
+				if strings.Contains(got, g) != (g == want) {
+					t.Errorf("%s, %s: %q", key, what, got)
+				}
+			}
+		}
+		if !m.comeBack() {
+			t.Fatalf("%s: not back", key)
+		}
+		mark("back", gBack)
+		say()
+		mark("said since", gUnseen)
+		m.now = m.now.Add(time.Minute)
+		m.markSeen(r)
+		mark("seen", "")
+	}
+}

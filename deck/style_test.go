@@ -122,6 +122,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gAgentSpawning", gAgentSpawning, 0xF13F2},
 		{"gLevel", gLevel, 0xE89F},
 		{"gNew", gNew, 0xEB9A},
+		{"gBack", gBack, 0xEC76},
 		{"gRegressed", gRegressed, 0xF02DA},
 		{"gEscalating", gEscalating, 0xF0535},
 		{"gOngoing", gOngoing, 0xF0150},

@@ -1253,7 +1253,7 @@ func (m *model) projectMark(r *board.Row) string {
 // marks: r's indicators, the same on all of a ticket's rows
 func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	r = ownRow(r)
-	out := indicators(m.withNewsCounts(r), fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+	out := indicators(m.withNewsCounts(r), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
 	if put := m.putMark(r); put != "" {
 		return glowed(dim, g).Render(put+" ") + out
 	}
@@ -1283,7 +1283,7 @@ func ownRow(r *board.Row) *board.Row {
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
+func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	paint := func(s lipgloss.Style, t string) string {
 		s = glowed(s, g)
 		if fade {
@@ -1335,11 +1335,6 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, puls
 			out = append(out, paint(dim, gAssignee+" "+strings.Fields(t.Assignee)[0]))
 		}
 	}
-	// A ticket's delegate, an agent: its glyph alone (its name in the Ticket
-	// tab), in its session's color.
-	if t := r.Ticket; t != nil && t.Delegate != "" {
-		out = append(out, paint(sessionStyle(t.Session), gAppUser))
-	}
 	if is := r.Issue; is != nil {
 		count(dim, gEvents, is.Day)
 		count(dim, gUsers, is.Users)
@@ -1374,8 +1369,8 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, puls
 	case e == eggFailed:
 		out = append(out, paint(red, gAgentSpawning))
 	}
-	if unseen {
-		out = append(out, paint(accent, gUnseen))
+	if unseen != "" {
+		out = append(out, paint(accent, unseen))
 	}
 	return strings.Join(out, "")
 }
@@ -1477,6 +1472,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	if r.Bot {
 		pin += paint(dim, gAppUser+" ")
+	}
+	// A ticket's delegate, an agent: its glyph alone (its name in the Ticket
+	// tab), in its session's color
+	if t := r.Ticket; t != nil && t.Delegate != "" {
+		pin += paint(sessionStyle(t.Session), gAppUser+" ")
 	}
 	// Two glyphs need no space between: each is drawn over two cells
 	gap := " "

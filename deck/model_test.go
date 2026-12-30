@@ -2844,7 +2844,7 @@ func TestDelegateTicket(t *testing.T) {
 	if r.Ticket.Assignee != "Alice Martin" || r.Ticket.Delegate != "JeanClaude" {
 		t.Fatalf("not delegated on its row, or its assignee changed: %+v", r.Ticket)
 	}
-	if row := ansi.Strip(m.row(r, m.measure(), 160, false)); !strings.Contains(row, gAppUser) {
+	if row := ansi.Strip(m.row(r, m.measure(), 160, false)); strings.Count(row, gAppUser) != 1 || strings.Index(row, gAppUser+" ") > strings.Index(row, r.Title) {
 		t.Errorf("no delegate on its row: %q", row)
 	}
 	press(m, "tab")

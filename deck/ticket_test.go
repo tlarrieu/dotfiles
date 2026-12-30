@@ -237,11 +237,11 @@ func TestDraftGlyph(t *testing.T) {
 func TestShippedTicketUnderPR(t *testing.T) {
 	pr := &board.Row{Repo: "acme/api", Number: 4090}
 	r := &board.Row{Ticket: &board.Ticket{PRs: map[string]string{"acme/api#4090": "MERGED"}, Landing: true}}
-	if !strings.Contains(indicators(r, false, 0, false, false, false, plainly, 0), gMerged) {
+	if !strings.Contains(indicators(r, false, 0, "", false, false, plainly, 0), gMerged) {
 		t.Error("on its own: not marked shipped")
 	}
 	r.Child, r.Parent = true, pr
-	if strings.Contains(indicators(r, false, 0, false, false, false, plainly, 0), gMerged) {
+	if strings.Contains(indicators(r, false, 0, "", false, false, plainly, 0), gMerged) {
 		t.Error("under its pull request: marked shipped")
 	}
 }
