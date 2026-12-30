@@ -1,6 +1,7 @@
 package track
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -106,13 +107,8 @@ func linearProjects(t *T, args []string) int {
 			rows = append(rows, found[i]...)
 		}
 		slices.SortStableFunc(rows, func(a, b []any) int { return strings.Compare(text(jq.At(a, 1)), text(jq.At(b, 1))) })
-		var keys []string
-		for _, s := range all {
-			keys = append(keys, s.by+":"+s.id)
-		}
 		for _, r := range rows {
 			if k := text(jq.At(r, 1)); !seen[k] {
-				onBoard(r, keys)
 				seen[k] = true
 				tickets = append(tickets, r)
 			}
@@ -198,7 +194,7 @@ func linearProjects(t *T, args []string) int {
 		}
 	}
 	_ = Replace(patches, joinLines(kept))
-	lines = patchRows(lines, kept)
+	lines = withProjects(patchRows(lines, kept))
 	if err := Replace(t.Cache, joinLines(lines)); err != nil {
 		return t.Failed(err)
 	}
@@ -348,7 +344,7 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	defer lock.Close()
 	var spaces []string
 	for _, l := range Lines(t.Cache) {
-		if f := strings.Split(l, "\t"); (f[0] == "project" || f[0] == "team") && len(f) > 12 && f[12] != "" {
+		if f := strings.Split(l, "\t"); (f[0] == "project" || f[0] == "team") && len(f) > 12 && f[12] != "" && !othersProject(f) {
 			spaces = append(spaces, f[12])
 		}
 	}
@@ -362,8 +358,7 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	var fresh []string
 	for _, i := range items {
 		row := ""
-		onBoard(i.Row, spaces)
-		if jq.Truthy(i.Open) && slices.Contains(spaces, text(jq.At(i.Row, 11))) {
+		if jq.Truthy(i.Open) && (slices.Contains(spaces, text(jq.At(i.Row, 11))) || slices.Contains(spaces, "team:"+text(jq.At(i.Row, 17)))) {
 			if row, err = ticketLine(i.Row, map[string]any{}); err != nil {
 				return t.Stale()
 			}
@@ -371,17 +366,52 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 		fresh = append(fresh, tsvField(jq.At(i.Row, 1))+"\t"+asked+"\t"+row)
 	}
 	appendLines(patches, fresh...)
-	_ = Replace(t.Cache, joinLines(patchRows(Lines(t.Cache), fresh)))
+	_ = Replace(t.Cache, joinLines(withProjects(patchRows(Lines(t.Cache), fresh))))
 	t.PrintCache()
 	return 0
 }
 
-// onBoard: a ticket in a project not mine: on its team's board, seen nowhere
-// else
-func onBoard(r []any, spaces []string) {
-	if team := jq.At(r, 17); team != nil && !slices.Contains(spaces, text(jq.At(r, 11))) {
-		r[11] = "team:" + text(team)
+// othersProject: a project's record, one I'm no member of: no state told
+func othersProject(f []string) bool { return f[0] == "project" && len(f) > 4 && f[4] == "-" }
+
+// withProjects: a cache's rows, with the projects I'm no member of its
+// tickets are in, before the boards, by name: worked out from the tickets each
+// time, those of before dropped (left by their last ticket, maybe)
+func withProjects(lines []string) []string {
+	listed, others := map[string]bool{}, map[string][]string{}
+	var out []string
+	for _, l := range lines {
+		f := strings.Split(l, "\t")
+		if othersProject(f) {
+			continue
+		}
+		out = append(out, l)
+		if f[0] == "project" && len(f) > 12 {
+			listed[f[12]] = true
+		}
 	}
+	for _, l := range out {
+		f := strings.Split(l, "\t")
+		if f[0] != "ticket" || len(f) < 13 || listed[f[12]] {
+			continue
+		}
+		if id, ok := strings.CutPrefix(f[12], "project:"); ok {
+			others[f[12]] = []string{"project", "-", id, f[11], "-", "-", "-", "-", "-", "-", f[10], "-", f[12], "-", "-", "-", "-", "-"}
+		}
+	}
+	var rows []string
+	for _, f := range others {
+		rows = append(rows, strings.Join(f, "\t"))
+	}
+	slices.SortFunc(rows, func(a, b string) int {
+		x, y := strings.Split(a, "\t"), strings.Split(b, "\t")
+		return cmp.Or(strings.Compare(strings.ToLower(x[3]), strings.ToLower(y[3])), strings.Compare(x[2], y[2]))
+	})
+	at := slices.IndexFunc(out, func(l string) bool { return strings.HasPrefix(l, "team\t") || strings.HasPrefix(l, "ticket\t") })
+	if at < 0 {
+		return out
+	}
+	return slices.Insert(out, at, rows...)
 }
 
 // ticketLine: cycles: each team's current one, by team id (null: none;

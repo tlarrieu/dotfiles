@@ -74,17 +74,18 @@ func TestLinearProjectsRows(t *testing.T) {
 		ticket("INV-3", on(8), obj{"cycleId": "c4", "labels": []string{"bug", "api"}, "estimate": 0}),
 		ticket("INV-4", obj{"updatedAt": ago(time.Hour)}, noOnes, obj{"statusType": "completed", "status": "Done", "teamId": "t1"}),
 		ticket("INV-7", on(4), obj{"statusType": "completed"}), // long ago
-		ticket("INV-5", on(6), inProject("p9")),                // in a project not mine: on its team's board
+		ticket("INV-5", on(6), inProject("p9")),                // in a project not mine, of a team of mine
 		ticket("INV-8", on(7), inProject("p9"), obj{"teamId": "t2"}),
 		ticket("INV-6", on(5), obj{"teamId": "t3"}), // a sub-team's
 	}
 	w.db["under"] = obj{"t1": []string{"t3"}}
 	r := w.fine(w.projects(), "all")
 	w.same("spaces", slices.DeleteFunc(r.columns("kind", "id", "title", "state", "team", "space"), func(l string) bool { return strings.HasPrefix(l, "ticket") }),
-		"project p1 Billing In Progress Core,Data project:p1", "project p2 Later Planned - project:p2", "team t1 Core - INV team:t1")
+		"project p1 Billing In Progress Core,Data project:p1", "project p2 Later Planned - project:p2",
+		"project p9 Name of p9 - Core project:p9", "team t1 Core - INV team:t1")
 	w.same("tickets, the last updated first", r.tickets("id", "space", "type", "assignee", "cycle", "labels", "estimate"),
 		"INV-4 team:t1 completed - no - -", "INV-2 project:p1 started Ada yes - -", "INV-3 team:t1 started me no bug,api 0",
-		"INV-5 team:t1 started me no - -",
+		"INV-5 project:p9 started me no - -",
 		"INV-1 project:p1 started me yes - -")
 }
 
@@ -113,7 +114,13 @@ func TestLinearProjectsPatched(t *testing.T) {
 	w.same("one changed, one moved away, one new", w.fine(w.projects("--ticket", "INV-1", "INV-2", "INV-3"), "patched").tickets("id", "state", "cycle", "delegate"),
 		"INV-1 Blocked yes Robot", "INV-3 In Progress - -")
 	w.db["issues"] = []obj{in("INV-3", on(4), inProject("p9"))}
-	w.same("in a project not mine", w.fine(w.projects("--ticket", "INV-3"), "moved").tickets("id", "space"), "INV-1 project:p1", "INV-3 team:t1")
+	w.same("in a project not mine", w.fine(w.projects("--ticket", "INV-3"), "moved").tickets("id", "space"), "INV-1 project:p1", "INV-3 project:p9")
+	projects := func(r result) []string {
+		return slices.DeleteFunc(r.columns("kind", "id"), func(l string) bool { return !strings.HasPrefix(l, "project") })
+	}
+	w.same("that project listed", projects(w.projects("--cached")), "project p1", "project p2", "project p9")
+	w.db["issues"] = []obj{in("INV-3", on(4))}
+	w.same("its last ticket out of it: gone", projects(w.fine(w.projects("--ticket", "INV-3"), "moved back")), "project p1", "project p2")
 	w.db["issues"] = []obj{in("INV-1", on(3), obj{"statusType": "completed"}), in("INV-3", obj{"updatedAt": ago(time.Hour), "statusType": "completed"})}
 	w.same("one done long ago, one lately", w.fine(w.projects("--ticket", "INV-1", "INV-3"), "done").tickets("id", "type"), "INV-3 completed")
 }

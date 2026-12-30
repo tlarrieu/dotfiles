@@ -8,15 +8,16 @@ import (
 	"deck/source"
 )
 
-// Space: a Linear project of mine, or a team's board (its tickets in none of
-// these).
+// Space: a Linear project (mine, or one a team of mine has tickets in), or a
+// team's board (its tickets in no project).
 type Space struct {
 	Key  string // project:<id>, team:<id>
 	ID   string
 	Team bool
 	Name string
-	// A project's status (In Progress); a team's: its key
+	// A project's status (In Progress; "": not mine); a team's: its key
 	State  string
+	Others bool // a project I'm no member of
 	Pinned bool
 	Duty   bool // on duty for it now
 }
@@ -42,6 +43,7 @@ func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, h
 				s.State = dash(rec.Get("team"))
 			} else {
 				s.State = dash(rec.Get("state"))
+				s.Others = s.State == ""
 			}
 			at[s.Key] = len(spaces)
 			spaces = append(spaces, s)

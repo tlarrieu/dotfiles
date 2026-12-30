@@ -455,7 +455,7 @@ func labelNote(add, remove []string) string {
 	return strings.Join(parts, " ")
 }
 
-// P: its project, picked among my projects, or none: its team's board then
+// P: its project, picked among those listed, or none: its team's board then
 func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	var items []pickItem
 	for _, s := range m.status.Spaces {
@@ -467,7 +467,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 		items = append(items, pickItem{label: "No project", note: "its team's board"})
 	}
 	if len(items) == 0 {
-		m.say("No other project of mine to move it to")
+		m.say("No other project listed to move it to")
 		return nil
 	}
 	title := headed("project for ", r.Ticket.ID)

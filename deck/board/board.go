@@ -28,7 +28,7 @@ const (
 	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, auto-merging and approved, queued, deploying or deployed
-	Projects // the projects' view's: my Linear projects' tickets, my teams' boards'
+	Projects // the projects' view's: Linear projects' tickets, my teams' boards'
 )
 
 // Stage is where a row stands, in order. A pull request's checkouts
