@@ -347,7 +347,7 @@ func TestNewsPending(t *testing.T) {
 		t.Fatalf("on %d, %+v", m.shownTab(), n)
 	}
 	v := screen(m)
-	wantIn(t, v, gDraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
+	wantIn(t, v, gSideOn+" "+gDraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
 	if strings.Contains(v, "Still open") {
 		t.Errorf("waiting too:\n%s", v)
 	}

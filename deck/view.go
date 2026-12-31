@@ -301,7 +301,9 @@ func (m *model) otherSide(r *board.Row, t int) (other int, lit, ok bool) {
 }
 
 // sideCount: the count of the tab t's other side, as on its own pill; ok false:
-// none, nothing in it, or not known yet. Jobs all over, still listed: "", ok
+// none, nothing in it, or not known yet. "", ok: something no count tells (jobs
+// all over, still listed; an Activity of history alone, or threads resolved;
+// news of my drafts alone)
 func (m *model) sideCount(r *board.Row, t int) (count string, ok bool) {
 	other, _, ok := m.otherSide(r, t)
 	if !ok {
@@ -317,10 +319,11 @@ func (m *model) sideCount(r *board.Row, t int) (count string, ok bool) {
 	case tabJobs, tabAgent:
 		count = m.jobsCount(r)
 	}
+	ok = count != "" && talkTab(other) || agentSide(other)
 	if count == pillCount(0) {
 		count = ""
 	}
-	return count, count != "" || agentSide(other)
+	return count, ok || count != ""
 }
 
 // talkCount: the Activity tab's: a ticket's comments, a pull request's open

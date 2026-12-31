@@ -202,7 +202,8 @@ func TestTabEdges(t *testing.T) {
 	}
 }
 
-// What's told of each tab's other side: nothing when it's empty, or not known yet
+// What's told of each tab's other side: nothing when it's empty, or not known
+// yet; there without a count when none tells what's in it
 func TestSideCount(t *testing.T) {
 	m, r := newsModel(t)
 	is := func(what string, r *board.Row, tab int, want string, wantOK bool) {
@@ -213,19 +214,22 @@ func TestSideCount(t *testing.T) {
 	}
 	is("a pull request's threads", r, tabNews, pillCount(1), true)
 	m.details[detailKey(r)].Threads[0].Resolved = true
-	is("all resolved", r, tabNews, "", false)
+	is("all resolved", r, tabNews, "", true)
 
 	ticket := &board.Row{Key: "linear:X-9", Ticket: &board.Ticket{ID: "X-9"}}
 	is("a ticket's, not fetched", ticket, tabNews, "", false)
 	m.tickets["X-9"] = &ticketDetail{fetched: fetched{at: m.now}}
-	is("nothing said", ticket, tabNews, "", false)
+	is("its history alone", ticket, tabNews, "", true)
+	if got := m.sideMark(ticket, tabNews); got != gSideOn+" " {
+		t.Errorf("its history alone: marked %q", got)
+	}
 	m.tickets["X-9"].Comments = make([]ticketComment, 2)
 	is("its comments", ticket, tabNews, pillCount(2), true)
 
 	r.Session = "s-jobs"
 	is("no jobs", r, tabAgent, "", false)
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubRunning}}}
-	for tab, want := range map[int]string{tabAgent: gSideOff + " ", tabJobs: gSideOn + " ", tabMain: "", tabNews: ""} { // Activity's empty
+	for tab, want := range map[int]string{tabAgent: gSideOff + " ", tabJobs: gSideOn + " ", tabMain: "", tabNews: gSideOn + " "} {
 		if got := m.sideMark(r, tab); got != want {
 			t.Errorf("tab %d: marked %q, want %q", tab, got, want)
 		}
@@ -240,7 +244,7 @@ func TestSideCount(t *testing.T) {
 	if v := pills(tabAgent, "Agent"); !strings.HasSuffix(v, gCapRight+gCapRight) {
 		t.Errorf("jobs over: no edge: %q", v)
 	}
-	if v := pills(tabNews, "News"); strings.HasSuffix(v, gCapRight+gCapRight) {
-		t.Errorf("nothing on Activity: an edge: %q", v)
+	if v := pills(tabNews, "Activity"); !strings.HasSuffix(v, gCapRight+gCapRight) {
+		t.Errorf("threads all resolved: no edge: %q", v)
 	}
 }
