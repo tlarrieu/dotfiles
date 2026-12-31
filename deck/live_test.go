@@ -16,6 +16,7 @@ import (
 	"deck/agentd/wire"
 	"deck/source"
 	"deck/transcript"
+	"github.com/muesli/termenv"
 )
 
 // liveModel: the demo on the agent's row, its Agent tab shown, its agent
@@ -386,4 +387,23 @@ func TestLiveBox(t *testing.T) {
 		}
 		entries = append(entries, transcript.Entry{Kind: transcript.Text, Text: "So it goes\n\n| a | b |\n|---|---|\n| 1 | 2 |"})
 	}
+}
+
+// Neovim's colors come once a turn is drawn: on it still, nothing else said
+func TestTurnColoredSince(t *testing.T) {
+	m, _, l := liveModel(t)
+	colorsOn(t, termenv.TrueColor)
+	startCode()
+	t.Cleanup(func() { codes.on = false; clear(mdCache) })
+	clear(mdCache)
+	m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "So:\n```ruby\nputs 1\n```"})
+	events(m, l, wire.Event{Kind: wire.Message, Text: "Then:\n```ruby\nputs 2\n```"})
+	keys := []codeKey{{"ruby", "puts 1"}, {"ruby", "puts 2"}}
+	for _, k := range keys {
+		if !codes.wanted[k] {
+			t.Fatalf("not asked: %+v, %v", k, codes.wanted)
+		}
+	}
+	m.Update(codeMsg{keys: keys, lines: [][]string{{"PUTS 1"}, {"PUTS 2"}}})
+	wantIn(t, screen(m), "PUTS 1", "PUTS 2")
 }

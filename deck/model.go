@@ -1450,9 +1450,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.reload // the flags they tell to enable
 	case palette:
 		msg.apply()
-		for _, log := range m.logs {
-			log.width = 0
-		}
 		forgetRenders()
 		forgetCode()
 	case touchedMsg:

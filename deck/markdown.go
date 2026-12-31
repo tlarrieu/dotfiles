@@ -300,6 +300,11 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			// fence's, else the file's). A suggestion: as a diff, the lines
 			// it'd replace (those told), then those it'd put there
 			mark, prefix, style, lang := m[1], dim.Inherit(base).Render("│ "), code, m[2]
+			// Under a list's item: its indent is the fence's, not the code's (a
+			// diff's signs come first)
+			indent := len(l) - len(strings.TrimLeft(l, " \t"))
+			under := strings.Repeat(" ", min(indent, width/2))
+			width := width - len(under)
 			var block []string
 			closed := false
 			for i++; i < len(lines); i++ {
@@ -307,7 +312,11 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 					closed = true
 					break
 				}
-				block = append(block, lines[i])
+				own := 0
+				for own < min(indent, len(lines[i])) && strings.IndexByte(" \t", lines[i][own]) >= 0 {
+					own++
+				}
+				block = append(block, lines[i][own:])
 			}
 			colors := closed || !at.writing
 			if lang == "suggestion" {
@@ -320,8 +329,10 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				for _, l := range block {
 					diff = append(diff, diffLine{sign: '+', text: l})
 				}
-				out = append(out, green.Inherit(base).Bold(true).Render("Suggested change"))
-				out = append(out, diffBlock(diff, at.file, width, base)...)
+				out = append(out, under+green.Inherit(base).Bold(true).Render("Suggested change"))
+				for _, l := range diffBlock(diff, at.file, width, base) {
+					out = append(out, under+l)
+				}
 				continue
 			}
 			if lang == "diff" || lang == "patch" {
@@ -338,7 +349,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 						}
 						l = ansi.Cut(l, 0, margin) + codeMark(k, whole) + ansi.Cut(l, margin, width)
 					}
-					out = append(out, l)
+					out = append(out, under+l)
 				}
 				continue
 			}
@@ -348,6 +359,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			if sgrOf(codeBack) != "" {
 				prefix, margin, room = "", " ", max(width-1, 1)
 			}
+			prefix = under + prefix
 			fill := func(k int, shown string) string {
 				whole := ""
 				if w(block[k]) > room {

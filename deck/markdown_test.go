@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 func TestMarkdown(t *testing.T) {
@@ -39,6 +41,32 @@ func TestMarkdownDiffFence(t *testing.T) {
 	}
 	if signs != "  -+  " || diff[2].text != "a" || diff[5].text != "…" {
 		t.Errorf("signs %q, lines %+v", signs, diff)
+	}
+}
+
+// Under a list's item: drawn there, its lines read without that indent
+func TestMarkdownFenceInList(t *testing.T) {
+	back := codeBack
+	codeBack = lipgloss.NewStyle() // no theme: the bar before fenced code
+	t.Cleanup(func() { codeBack = back; clear(mdCache) })
+	clear(mdCache)
+	colorsOn(t, termenv.TrueColor)
+	got := markdownIn("1. Twice:\n   ```diff\n   -    old\n   +    new\n   +\n   ...\n   ```\n   Why\n   ```ruby\n   def x\n     1\n\n  end\n   ```\n"+
+		"   ```suggestion\n   y = 2\n   ```", codeAt{lines: "y = 1"}, 30, plain())
+	want := "1. Twice:\n   -     old\n   +     new\n   + \n     ...\n   Why\n   │ def x\n   │   1\n   │ \n   │ end\n   Suggested change\n   - y = 1\n   + y = 2"
+	if text := plainText(got); text != want {
+		t.Errorf("got:\n%s\nwant:\n%s", text, want)
+	}
+	flat := markdownIn("```diff\n-    old\n+    new\n+\n...\n```", codeAt{}, 27, plain())
+	for i, l := range flat {
+		if got[i+1] != "   "+l {
+			t.Errorf("line %d: %q, not in a list %q", i, got[i+1], l)
+		}
+	}
+	for _, l := range got {
+		if n := w(l); n > 30 {
+			t.Errorf("%d wide: %q", n, l)
+		}
 	}
 }
 

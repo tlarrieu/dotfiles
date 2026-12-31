@@ -39,6 +39,7 @@ type agentLog struct {
 	lines, last, lastCard []string
 	width                 int // 0: not rendered yet
 	view                  turnsView
+	paints                int // the model's then: colors, images come since
 
 	// For the search: the entries let go of since, and the runs' texts and
 	// lengths, by their first entry.
@@ -305,9 +306,9 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent {
 		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
 	}
-	if log.width != width || log.view != view {
+	if log.width != width || log.view != view || log.paints != m.paints {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, view)
-		log.width, log.view = width, view
+		log.width, log.view, log.paints = width, view, m.paints
 	}
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {

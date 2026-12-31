@@ -38,9 +38,10 @@ type liveAgent struct {
 	window  int
 
 	// said and partial rendered, for that text and width
-	text  string
-	width int
-	lines []string
+	text   string
+	width  int
+	paints int // as the logs'
+	lines  []string
 }
 
 type liveMsg struct {
@@ -279,8 +280,8 @@ func (m *model) liveLines(session string, width int) []string {
 	if len(parts) == 0 && l.failed == "" {
 		return nil
 	}
-	if text := strings.Join(append(slices.Clone(parts), "\x00"+l.failed), "\x00"); text != l.text || width != l.width {
-		l.text, l.width, l.lines = text, width, nil
+	if text := strings.Join(append(slices.Clone(parts), "\x00"+l.failed), "\x00"); text != l.text || width != l.width || l.paints != m.paints {
+		l.text, l.width, l.paints, l.lines = text, width, m.paints, nil
 		for i, p := range parts {
 			if i > 0 {
 				l.lines = append(l.lines, "")
