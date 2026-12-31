@@ -22,7 +22,7 @@ func TestSubagentsMark(t *testing.T) {
 		t.Errorf("marks %q", marks())
 	}
 	v := screen(m)
-	wantIn(t, v, gSubagents+" Agent │ ")
+	wantIn(t, v, gSubagents+" Agent")
 	if strings.Contains(v, "Rounding review") {
 		t.Errorf("a card still:\n%s", v)
 	}

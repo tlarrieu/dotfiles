@@ -172,9 +172,9 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 		tabs = append(tabs, paneTab{tab, m.codeName(r, tab), func() []string { return m.diffContent(r, tab, width) }, false})
 	}
 	if m.jobsShown(r) {
-		tabs = append(tabs, paneTab{tabJobs, m.agentName(r), func() []string { return m.jobsContent(r, width) }, false})
+		tabs = append(tabs, paneTab{tabJobs, m.agentName(r, tabJobs), func() []string { return m.jobsContent(r, width) }, false})
 	}
-	byTab := map[int]paneTab{tabAgent: {tabAgent, m.agentName(r), nil, false}}
+	byTab := map[int]paneTab{tabAgent: {tabAgent, m.agentName(r, tabAgent), nil, false}}
 	for _, t := range tabs {
 		byTab[t.tab] = t
 	}

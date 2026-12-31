@@ -301,9 +301,9 @@ func (m *model) otherSide(r *board.Row, t int) (other int, lit, ok bool) {
 }
 
 // sideCount: the count of the tab t's other side, as on its own pill; ok false:
-// none, nothing in it, or not known yet. "", ok: something no count tells (jobs
-// all over, still listed; an Activity of history alone, or threads resolved;
-// news of my drafts alone)
+// none, or nothing in it. "", ok: something no count tells (jobs all over, still
+// listed; an Activity of history alone, or threads resolved; news of my drafts
+// alone; all of the code, not fetched, or failed to be; an agent's transcript)
 func (m *model) sideCount(r *board.Row, t int) (count string, ok bool) {
 	other, _, ok := m.otherSide(r, t)
 	if !ok {
@@ -316,10 +316,10 @@ func (m *model) sideCount(r *board.Row, t int) (count string, ok bool) {
 		count = pillCount(m.newsOf(r).count())
 	case tabDiff, tabNew:
 		count = m.codeCount(r, other)
-	case tabJobs, tabAgent:
+	case tabJobs:
 		count = m.jobsCount(r)
 	}
-	ok = count != "" && talkTab(other) || agentSide(other)
+	ok = count != "" && talkTab(other) || agentSide(other) || other == tabDiff && m.tabBlank(r, tabDiff)
 	if count == pillCount(0) {
 		count = ""
 	}
@@ -2422,7 +2422,7 @@ func (m *model) viewDetail(width int) string {
 		case tabDiff, tabNew:
 			name = m.codeName(r, i)
 		case tabAgent, tabJobs:
-			name = m.agentName(r)
+			name = m.agentName(r, i)
 		}
 		if fetched {
 			switch i {

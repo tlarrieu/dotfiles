@@ -7,7 +7,69 @@ import (
 	"deck/board"
 )
 
-// The tab picked holds on its row until the cursor leaves it.
+// tabPick: the tab picked, holding on its row until the cursor leaves it; a
+// peek's its own, apart from the row's under it
+type tabPick struct {
+	tab    int
+	tabRow string // the row it's on (another: its own)
+	// The row whose Jobs tab I chose over its Agent one, whose Activity one over
+	// its news, whose code whole over what's new in it
+	overAgent, overNews, overNew string
+	early                        int // tab, shown before what's on it was there
+}
+
+// moved: p, its row's key now another (a peek's row, listed since)
+func (p *tabPick) moved(key string) {
+	was := p.tabRow
+	if was == "" || was == key {
+		return
+	}
+	for _, on := range []*string{&p.tabRow, &p.overAgent, &p.overNews, &p.overNew} {
+		if *on == was {
+			*on = key
+		}
+	}
+}
+
+// settleSide: a tab opened before what's on it was there, its new side unknown
+// then: on that one once it is, as if opened then. But for what's opened on it
+// since, or a comment linked: on the other
+func (m *model) settleSide(r *board.Row) {
+	if p := m.peekShown(); m.peekOn != nil && p != nil && p.comment != "" || m.ask != nil || m.talk != nil || m.lines != nil {
+		m.early = 0
+		return
+	}
+	if m.tabBlank(r, m.tab) {
+		switch m.early = m.tab; m.tab {
+		case tabActivity:
+			m.overNews = ""
+		case tabDiff:
+			m.overNew = ""
+		}
+		return
+	}
+	was := m.early
+	m.early = 0
+	switch {
+	case was != m.tab:
+	case was == tabActivity && m.newsOf(r).any():
+		m.tab, m.scroll = tabNews, 0
+	case was == tabDiff && m.newOf(r) != nil:
+		m.tab, m.scroll = tabNew, 0
+	}
+}
+
+// tabBlank: whether what's on t, all of a tab's two sides, isn't there yet
+func (m *model) tabBlank(r *board.Row, t int) bool {
+	switch t {
+	case tabActivity:
+		return newsRow(r) && m.talkCount(r) == ""
+	case tabDiff:
+		d := m.wholeOf(r)
+		return d == nil || !d.has()
+	}
+	return false
+}
 
 func (m *model) tabOrder(r *board.Row) []int {
 	out := m.tabPriority(r)

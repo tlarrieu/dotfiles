@@ -43,6 +43,7 @@ const (
 var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "", "", "News", "Unseen"}
 
 type model struct {
+	tabPick
 	rows     []*board.Row
 	visible  []*board.Row
 	status   board.Status
@@ -126,9 +127,6 @@ type model struct {
 	levelsFile  string // where they're kept ("": not kept)
 	levelsDirty bool
 	looking     string
-	overAgent   string    // the row whose Jobs tab I chose over its Agent one
-	overNews    string    // the row whose Activity tab I chose over its news
-	overNew     string    // the one whose code I chose whole, over what's new in it
 	lookSince   time.Time // when I looked at it before (zero: never)
 	hiddenDone  map[string]int
 	hiddenTaken map[string]int
@@ -160,8 +158,6 @@ type model struct {
 	nvimUp       bool      // neovim given the terminal (t, c, ctrl+,)
 	detailFull   bool
 	sessionBase  map[*board.Row]board.Level // the rows needing me for a session done, as the board had them
-	tab          int                        // the tab chosen…
-	tabRow       string                     // …on this row (another: its own)
 	scroll       int
 	drawnScroll  int // the scroll as last drawn: which way it went since
 
@@ -842,14 +838,15 @@ func (m *model) spinIfBusy() tea.Cmd {
 	return nil
 }
 
-// place: a row, how far the list and its details were scrolled
+// place: a row, its tab, how far the list and its details were scrolled
 type place struct {
-	key, tabRow    string
+	key string
+	tabPick
 	offset, scroll int
 }
 
 func (m *model) here() place {
-	p := place{tabRow: m.tabRow, offset: m.offset, scroll: m.scroll}
+	p := place{tabPick: m.tabPick, offset: m.offset, scroll: m.scroll}
 	if r := m.selected(); r != nil {
 		p.key = r.Key
 	}
@@ -859,7 +856,7 @@ func (m *model) here() place {
 // goBack: its row no longer listed: stays where it is
 func (m *model) goBack(p place) {
 	if at := m.visibleAt(p.key); at >= 0 {
-		m.cursor, m.tabRow, m.offset, m.scroll = at, p.tabRow, p.offset, p.scroll
+		m.cursor, m.tabPick, m.offset, m.scroll = at, p.tabPick, p.offset, p.scroll
 		m.pin.key = ""
 	}
 }
@@ -1319,8 +1316,9 @@ func (m *model) shownTab() int {
 		m.overNews, m.overAgent, m.overNew = "", "", ""
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
-		m.tab, m.tabRow = m.landTab(r), r.Key
+		m.tab, m.tabRow, m.early = m.landTab(r), r.Key, 0
 	}
+	m.settleSide(r)
 	return m.tab
 }
 

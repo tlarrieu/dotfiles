@@ -500,7 +500,6 @@ func TestNewOnReview(t *testing.T) {
 	if len(s.codes) != 1 {
 		t.Errorf("not pushed to: asked again %q", s.codes)
 	}
-	press(m, "3")
 	if v := screen(m); m.shownTab() != tabNew || !strings.Contains(v, "onze") || strings.Contains(v, "deux") {
 		t.Errorf("on %d:\n%s", m.shownTab(), v)
 	}

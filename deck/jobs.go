@@ -150,13 +150,17 @@ func (m *model) jobsUp(r *board.Row) bool {
 
 func agentSide(t int) bool { return t == tabAgent || t == tabJobs }
 
-// agentName: the Agent tab's, counting the jobs running, their tab out of
-// sight; marked when some are subagents: a skill may start them untold
-func (m *model) agentName(r *board.Row) string {
-	if !m.jobsShown(r) {
-		return tabNames[tabAgent]
+// agentName: tab's, the jobs running counted on their side alone (from the
+// other, on the card behind); on both, marked when some are subagents: a skill
+// may start them untold
+func (m *model) agentName(r *board.Row, tab int) string {
+	name := pillName(tab)
+	if tab == tabJobs {
+		name += m.jobsCount(r)
 	}
-	name := tabNames[tabAgent] + m.jobsCount(r)
+	if !m.jobsShown(r) {
+		return name
+	}
 	if m.subagents(r) > 0 {
 		name = gSubagents + " " + name
 	}

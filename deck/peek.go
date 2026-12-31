@@ -25,14 +25,14 @@ import (
 type peek struct {
 	url, kind, id string // kind: pr (id: owner/repo#number), ticket (its ID), issue (Sentry's id)
 	own           *board.Row
-	tab, scroll   int
-	tabRow        string
-	head          fetched // its own row's head (a listed one's: none)
-	heading       bool    // under way
-	search        search  // its own (deck's, while it's drawn or keyed)
-	comment       string  // the one linked, as commentAnchor tells it; "": none
-	found         bool    // it, drawn
-	moved         bool    // a key or a click since: no longer scrolled to it
+	scroll        int
+	tabPick
+	head    fetched // its own row's head (a listed one's: none)
+	heading bool    // under way
+	search  search  // its own (deck's, while it's drawn or keyed)
+	comment string  // the one linked, as commentAnchor tells it; "": none
+	found   bool    // it, drawn
+	moved   bool    // a key or a click since: no longer scrolled to it
 }
 
 var (
@@ -57,13 +57,13 @@ func commentAnchor(url string) string {
 // peekOf: nil: not one deck shows
 func peekOf(url string) *peek {
 	if ref, _ := pullRef(url); ref != "" {
-		return &peek{url: url, kind: "pr", id: ref, tab: -1, comment: commentAnchor(url)}
+		return &peek{url: url, kind: "pr", id: ref, tabPick: tabPick{tab: -1}, comment: commentAnchor(url)}
 	}
 	if m := linearIssuePath.FindStringSubmatch(url); m != nil {
-		return &peek{url: url, kind: "ticket", id: strings.ToUpper(m[1]), tab: -1, comment: commentAnchor(url)}
+		return &peek{url: url, kind: "ticket", id: strings.ToUpper(m[1]), tabPick: tabPick{tab: -1}, comment: commentAnchor(url)}
 	}
 	if m := sentryIssuePath.FindStringSubmatch(url); m != nil {
-		return &peek{url: url, kind: "issue", id: m[1], tab: -1}
+		return &peek{url: url, kind: "issue", id: m[1], tabPick: tabPick{tab: -1}}
 	}
 	return nil
 }
@@ -137,19 +137,20 @@ func (m *model) peekBox() (x, y, width, height int) {
 // selection, the list and the search are as they were after
 func (m *model) inPeek(p *peek, fn func()) {
 	_, _, width, height := m.peekBox()
-	tab, tabRow, scroll, full, w, h, chord := m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord
+	pick, scroll, full, w, h, chord := m.tabPick, m.scroll, m.detailFull, m.width, m.height, m.chord
 	m.peekOn = m.peekRow(p)
 	m.search, p.search = p.search, m.search
-	m.tab, m.tabRow, m.scroll, m.detailFull = p.tab, p.tabRow, p.scroll, true
+	m.tabPick, m.scroll, m.detailFull = p.tabPick, p.scroll, true
 	m.width, m.height = width-2, height-1 // inside its border: its details as tall
 	if m.tab < 0 {
 		m.tabRow = ""
 	}
+	m.tabPick.moved(m.peekOn.Key)
 	fn()
-	p.tab, p.tabRow, p.scroll = m.tab, m.tabRow, m.scroll
+	p.tabPick, p.scroll = m.tabPick, m.scroll
 	m.peekOn = nil
 	m.search, p.search = p.search, m.search
-	m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord = tab, tabRow, scroll, full, w, h, chord
+	m.tabPick, m.scroll, m.detailFull, m.width, m.height, m.chord = pick, scroll, full, w, h, chord
 }
 
 // openPeek: the peek of a link clicked; nil: not one deck shows

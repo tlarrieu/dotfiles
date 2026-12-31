@@ -202,6 +202,135 @@ func TestTabEdges(t *testing.T) {
 	}
 }
 
+// The side picked of a tab: kept under a peek, whose own is apart; and as the
+// peek's row is listed
+func TestSidePeeked(t *testing.T) {
+	m, r := newsModel(t)
+	pickKey(t, m, r.Key)
+	press(m, "2", "1")
+	screen(m)
+	if m.newsUp(r) {
+		t.Fatal("all of it picked, then the Overview: News back")
+	}
+	drain(m, m.openPeek("https://linear.app/acme/issue/INV-31/x"))
+	screen(m)
+	press(m, "2", "1")
+	screen(m)
+	p := m.peekShown()
+	if p.tab != tabMain || p.tabRow == r.Key {
+		t.Fatalf("peek on %d of %s", p.tab, p.tabRow)
+	}
+	press(m, "esc")
+	screen(m)
+	if m.peekShown() != nil || m.shownTab() != tabMain || m.newsUp(r) {
+		t.Errorf("peek closed: on %d, News back %v", m.shownTab(), m.newsUp(r))
+	}
+
+	pick := tabPick{tab: tabActivity, tabRow: "peek:a", overNews: "peek:a", overNew: "b"}
+	if pick.moved("a"); pick != (tabPick{tab: tabActivity, tabRow: "a", overNews: "a", overNew: "b"}) {
+		t.Errorf("listed: %+v", pick)
+	}
+	pick = tabPick{tab: -1}
+	if pick.moved("a"); pick.tabRow != "" {
+		t.Errorf("nothing picked yet: %+v", pick)
+	}
+}
+
+// The filter left by esc, the archive closed: back on the tab I was on
+func TestTabBackFrom(t *testing.T) {
+	for _, keys := range [][2][]string{{{"ctrl+f", "d", "a", "r", "k"}, {"esc"}}, {{"g", "e"}, {"g", "e"}}} {
+		m, _ := demoModel(t)
+		resize(m, 160, 50)
+		key := "pr:acme/api#4127"
+		quiet(m, key)
+		pickKey(t, m, key)
+		press(m, "3")
+		screen(m)
+		for _, k := range keys[0] {
+			press(m, k)
+			screen(m)
+		}
+		if r := m.selected(); r != nil && r.Key == key {
+			t.Fatalf("%v: still on it", keys[0])
+		}
+		press(m, keys[1]...)
+		screen(m)
+		if m.selected().Key != key || m.shownTab() != tabDiff {
+			t.Errorf("%v: back on %s, tab %d", keys[0], m.selected().Key, m.shownTab())
+		}
+	}
+}
+
+// A tab opened before what's on it was there: on its new side once it is, but
+// not once left, nor put under me later
+func TestTabOpenedEarly(t *testing.T) {
+	m, r := newsModel(t)
+	pickKey(t, m, r.Key)
+	key := detailKey(r)
+	d := m.details[key]
+	delete(m.details, key)
+	press(m, "2")
+	screen(m)
+	if m.shownTab() != tabActivity {
+		t.Fatalf("not there yet: on %d", m.shownTab())
+	}
+	m.details[key] = d
+	if v := screen(m); m.shownTab() != tabNews || !strings.Contains(v, gSideOn+" Activity") {
+		t.Errorf("there: on %d", m.shownTab())
+	}
+	press(m, "2")
+	if screen(m); m.shownTab() != tabActivity {
+		t.Errorf("2 again: on %d", m.shownTab())
+	}
+
+	delete(m.details, key)
+	press(m, "2", "1")
+	screen(m)
+	m.details[key] = d
+	if screen(m); m.shownTab() != tabMain || !m.newsUp(r) {
+		t.Errorf("left meanwhile: on %d, News up %v", m.shownTab(), m.newsUp(r))
+	}
+
+	quiet := &detail{fetched: fetched{static: true}}
+	m.details[key] = quiet
+	press(m, "2")
+	screen(m)
+	m.details[key] = d
+	if screen(m); m.shownTab() != tabActivity {
+		t.Errorf("news as I read: on %d", m.shownTab())
+	}
+
+	pickKey(t, m, "local:1") // lands on its Code tab
+	r = m.selected()
+	r.Dir = t.TempDir()
+	m.tabRow = ""
+	if screen(m); m.shownTab() != tabDiff {
+		t.Fatalf("its code not there yet: on %d", m.shownTab())
+	}
+	code := parseDiff(linesDiff)
+	code.fresh = parseDiff(freshDiff)
+	m.Update(diffMsg{key: workKey(r.Dir), d: code})
+	if screen(m); m.shownTab() != tabNew {
+		t.Errorf("its code there: on %d", m.shownTab())
+	}
+}
+
+// What's new in a pull request's code told, all of it not fetched or failed to
+// be: 3 goes there, the pill telling so
+func TestSideCodeMissing(t *testing.T) {
+	m, r := newsModel(t)
+	pickKey(t, m, r.Key)
+	m.diffs = map[string]*rowDiff{newKey(r): {fresh: parseDiff(freshDiff)}}
+	for _, failed := range []bool{false, true} {
+		if failed {
+			m.Update(diffMsg{key: diffKey(r), err: "no network"})
+		}
+		if count, ok := m.sideCount(r, tabNew); count != "" || !ok || m.sideMark(r, tabNew) != gSideOn+" " {
+			t.Errorf("failed %v: %q %v", failed, count, ok)
+		}
+	}
+}
+
 // What's told of each tab's other side: nothing when it's empty, or not known
 // yet; there without a count when none tells what's in it
 func TestSideCount(t *testing.T) {
@@ -235,6 +364,7 @@ func TestSideCount(t *testing.T) {
 		}
 	}
 	is("one running", r, tabAgent, pillCount(1), true)
+	is("one running, from its jobs", r, tabJobs, "", true)
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubDone, Last: m.now}}}
 	is("over, listed still", r, tabAgent, "", true)
 	pills := func(tab int, name string) string {
