@@ -24,12 +24,58 @@ import (
 // (--ticket), linear-issues whole (what's mine changes)
 
 func (m *model) saveLinear(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
+	return m.saveLinearOr(r, done, fields, edit, nil)
+}
+
+func (m *model) saveLinearOr(r *board.Row, done string, fields map[string]any, edit func(*board.Row), back func() tea.Cmd) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	if r.Head != nil {
-		return m.change(r, cut(r.Head.Name, 40), done, "not saved", commentTrackers(r), edit, "linear_save_project", r.Head.ID, string(data))
+		return m.changeOr(r, cut(r.Head.Name, 40), done, "not saved", commentTrackers(r), edit, back, "linear_save_project", r.Head.ID, string(data))
 	}
 	id := r.Ticket.ID
-	return m.change(r, id, done, "not saved", commentTrackers(r), edit, "linear_save", id, string(data))
+	return m.changeOr(r, id, done, "not saved", commentTrackers(r), edit, back, "linear_save", id, string(data))
+}
+
+// claimTicket: r's ticket, taken, in my list at once, built as linear-issues
+// will tell it, but one listed there already (the projects' aside). back:
+// out of it again, its save failed; nil: nothing claimed
+func (m *model) claimTicket(r *board.Row) (back func() tea.Cmd) {
+	if m.claim == nil || m.rebuild == nil || r.Ticket == nil || m.listedMine(r.Ticket.ID) != nil {
+		return nil
+	}
+	rec := board.TicketRecord(r)
+	m.claim(rec, true)
+	return func() tea.Cmd {
+		m.claim(rec, false)
+		return m.rebuild
+	}
+}
+
+// releaseTicket: r's ticket, let go, out of my list at once, but what else
+// lists it there (a mention, my duty). back: in it again, its save failed;
+// nil: nothing released, it wasn't listed as mine
+func (m *model) releaseTicket(r *board.Row) (back func() tea.Cmd) {
+	if m.letGoOf == nil || m.rebuild == nil || r.Ticket == nil {
+		return nil
+	}
+	if l := m.listedMine(r.Ticket.ID); l == nil || l.Ticket.Assignee != "me" {
+		return nil
+	}
+	id := r.Ticket.ID
+	m.letGoOf(id, true)
+	return func() tea.Cmd {
+		m.letGoOf(id, false)
+		return m.rebuild
+	}
+}
+
+// listedMine: id's row in my list (the projects' aside); nil: none
+func (m *model) listedMine(id string) *board.Row {
+	key := board.TicketKey(id)
+	if i := slices.IndexFunc(m.rows, func(x *board.Row) bool { return x.Key == key }); i >= 0 {
+		return m.rows[i]
+	}
+	return nil
 }
 
 // a: whom the ticket's assigned to, picked among its team's members. Me
@@ -206,12 +252,23 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		case "me":
 			name, done = "me", "yours now"
 		}
-		return m.saveLinear(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
+		var back func() tea.Cmd // in my list or out of it at once, not once linear-issues tells it
+		if name == "me" {
+			back = m.claimTicket(r)
+		} else {
+			back = m.releaseTicket(r)
+		}
+		var listed tea.Cmd
+		if back != nil {
+			listed = m.rebuild
+		}
+		save := m.saveLinearOr(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
 			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
 			if r.Group == board.Projects || (name != "me" && name != "") {
 				r.Faded = name != "me" && name != "" || r.Ticket.Closed()
 			}
-		})
+		}, back)
+		return tea.Batch(save, listed)
 	})
 	if now == "me" && len(items) > 1 { // mine: No one, to let it go
 		m.picker.sel = 1

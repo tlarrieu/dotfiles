@@ -26,6 +26,7 @@ import (
 	"deck/help"
 	"deck/mcp"
 	"deck/settings"
+	"deck/source"
 	"deck/track"
 )
 
@@ -100,6 +101,24 @@ func main() {
 		m.unspawned = m.readUnspawned()
 		m.reload = func() tea.Msg {
 			rows, st := loader.Load("main") // the least it reads: the rest as last read
+			return boardMsg{rows, st}
+		}
+		m.claim = func(rec source.Record, on bool) {
+			if on {
+				loader.Claim(rec)
+			} else {
+				loader.Unclaim(rec.Get("id"))
+			}
+		}
+		m.letGoOf = func(id string, on bool) {
+			if on {
+				loader.Release(id)
+			} else {
+				loader.Unrelease(id)
+			}
+		}
+		m.rebuild = func() tea.Msg {
+			rows, st := loader.Rebuild()
 			return boardMsg{rows, st}
 		}
 		m.keep = func(pr string, on, bench bool) {

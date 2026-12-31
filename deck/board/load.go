@@ -58,9 +58,11 @@ type Loader struct {
 	in    Inputs
 	reads map[string]read
 
-	keepMu sync.Mutex // mu is held as long as a load runs
-	last   Inputs     // the last load's
-	kept   map[string]kept
+	keepMu   sync.Mutex // mu is held as long as a load runs
+	last     Inputs     // the last load's
+	kept     map[string]kept
+	claimed  map[string]claim
+	released map[string]time.Time
 }
 
 // read: its exit (0, 1 stale, 2 misconfigured, else failed), its complaint
@@ -95,6 +97,20 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 		}()
 	}
 	wg.Wait()
+	return l.build()
+}
+
+// Rebuild: built again as last read, no source asked: those claimed since in
+func (l *Loader) Rebuild() ([]*Row, Status) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.reads == nil {
+		l.reads = map[string]read{}
+	}
+	return l.build()
+}
+
+func (l *Loader) build() ([]*Row, Status) {
 	l.in.Now = time.Now()
 	st := l.status()
 	st.Duty = settings.Load().OnDuty(l.in.Now)

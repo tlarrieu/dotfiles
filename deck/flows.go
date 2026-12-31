@@ -98,7 +98,8 @@ type (
 		failed  bool
 		nothing bool // nothing to do, said, not told
 		undo    func()
-		saved   func() // once it didn't fail
+		back    func() tea.Cmd // failed: after undo, what's built in taken back
+		saved   func()         // once it didn't fail
 		rerun   []string
 		// The row it was about: refreshed alone at once, marked until its
 		// rerun ends.

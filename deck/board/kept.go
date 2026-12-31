@@ -90,5 +90,5 @@ func (l *Loader) withKept() Inputs {
 			in.Links = links
 		}
 	}
-	return in
+	return l.withClaimed(in)
 }

@@ -69,8 +69,15 @@ type model struct {
 	// move off it. pin: its line on screen, kept as rows come and go
 	held *heldRow
 	// the pull requests just reviewed, by row key; when their timers last ran
-	lingers    map[string]time.Time
-	keep       func(pr string, on, bench bool) // built still, once no longer listed; nil: the demo's
+	lingers map[string]time.Time
+	keep    func(pr string, on, bench bool) // built still, once no longer listed; nil: the demo's
+	// a ticket just taken, built in till linear-issues lists it (off: its save
+	// failed); nil: the demo's. rebuild: the board as last read, those in
+	claim func(rec source.Record, on bool)
+	// a ticket just let go, left out till linear-issues lists it as mine no
+	// more (off: its save failed); nil: the demo's
+	letGoOf    func(id string, on bool)
+	rebuild    func() tea.Msg
 	lingeredAt time.Time
 	joins      map[*board.Row]*join // by their first pull request (Joined)
 	nests      map[*board.Row]bool  // those drawn under the pull request they're on
@@ -1521,6 +1528,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var marked tea.Cmd
 		if !msg.failed {
 			marked = m.markCode(msg.seen)
+		} else if msg.back != nil {
+			marked = msg.back()
 		}
 		if !msg.failed && msg.edit != nil && !msg.shown { // on its row at once, until listed
 			m.awaitTrackers(msg.key)

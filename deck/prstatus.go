@@ -99,10 +99,16 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 // change: its row edited at once, as it was should it fail, until the trackers
 // list it again.
 func (m *model) change(r *board.Row, what, done, failed string, rerun []string, edit func(*board.Row), helper string, args ...string) tea.Cmd {
+	return m.changeOr(r, what, done, failed, rerun, edit, nil, helper, args...)
+}
+
+// changeOr: change, and back should it fail, its command run then (nil:
+// nothing more)
+func (m *model) changeOr(r *board.Row, what, done, failed string, rerun []string, edit func(*board.Row), back func() tea.Cmd, helper string, args ...string) tea.Cmd {
 	undo := m.editNow(syncKey(r), edit)
 	return m.workOn(r, func() tea.Msg {
 		if _, err := m.sh(helper, args...); err != nil {
-			return doneMsg{note: what + ": " + failed + ": " + err.Error(), failed: true, undo: undo}
+			return doneMsg{note: what + ": " + failed + ": " + err.Error(), failed: true, undo: undo, back: back}
 		}
 		return doneMsg{note: what + ": " + done, rerun: rerun, edit: edit, shown: true}
 	})
