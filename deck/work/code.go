@@ -131,6 +131,12 @@ func CodeOf(ctx context.Context, dir, mark, base, head string, prs ...string) (C
 	return c, nil
 }
 
+// OnOrigin: whether branch is one of origin's, as last fetched. "HEAD": its
+// default one
+func OnOrigin(ctx context.Context, dir, branch string) bool {
+	return commit(ctx, dir, "refs/remotes/origin/"+branch) != ""
+}
+
 func commit(ctx context.Context, dir, rev string) string {
 	out, _ := git(ctx, 0, dir, "rev-parse", "-q", "--verify", rev+"^{commit}")
 	return strings.TrimSpace(out)
@@ -491,4 +497,74 @@ func Mark(ctx context.Context, dir, mark, tree, base string) (string, error) {
 		}
 	}
 	return at, nil
+}
+
+// Tree: dir's files as they are, uncommitted and untracked too, as a git tree
+func Tree(ctx context.Context, dir string) (string, error) {
+	tree, _, err := snapshot(ctx, dir)
+	return tree, err
+}
+
+// Repo: the GitHub repository dir's origin is (owner/repo); "": none
+func Repo(ctx context.Context, dir string) string {
+	o, _ := origin(ctx, dir)
+	if m := githubRepo.FindStringSubmatch(o); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// Messages: the commits' since base, the oldest first
+func Messages(ctx context.Context, dir, base string) string {
+	out, _ := git(ctx, 0, dir, "log", "--reverse", "--no-merges", "--format=%B", base+"..HEAD")
+	return strings.TrimSpace(out)
+}
+
+// Added: a file's new lines from one tree to another, those removed left out
+type Added struct {
+	Path  string
+	Hunks []AddedLines
+}
+
+// AddedLines: From: the first one's number
+type AddedLines struct {
+	From  int
+	Lines []string
+}
+
+// AddedTo: a file only cut from has no hunk
+func AddedTo(ctx context.Context, dir, from, to string) ([]Added, error) {
+	out, err := git(ctx, 0, dir, append(trees, "-U0", from, to)...)
+	if err != nil {
+		return nil, err
+	}
+	var files []Added
+	olds, news := 0, 0 // lines left in the hunk: one may read as a header
+	for l := range strings.SplitSeq(out, "\n") {
+		n := len(files) - 1
+		switch {
+		case strings.HasPrefix(l, `\`):
+		case olds > 0 && strings.HasPrefix(l, "-"):
+			olds--
+		case news > 0 && strings.HasPrefix(l, "+"):
+			news--
+			h := &files[n].Hunks[len(files[n].Hunks)-1]
+			h.Lines = append(h.Lines, l[1:])
+		case strings.HasPrefix(l, "diff --git "):
+			files = append(files, Added{Path: DiffPath(l)})
+		case strings.HasPrefix(l, "rename to "):
+			files[n].Path = Unquoted(strings.TrimPrefix(l, "rename to "))
+		case strings.HasPrefix(l, "@@ "):
+			at := strings.Fields(l)
+			if len(at) < 3 {
+				continue
+			}
+			_, olds = hunkSide(at[1])
+			var start int
+			if start, news = hunkSide(at[2]); news > 0 {
+				files[n].Hunks = append(files[n].Hunks, AddedLines{From: start})
+			}
+		}
+	}
+	return files, nil
 }

@@ -91,6 +91,7 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	d.checks.close() // their processes couldn't be read on
 	h := handed{}
 	failed := func(err error) { // they're read no more: the next daemon resumes them
 		fmt.Fprintln(os.Stderr, "deck agentd: not handed over: "+err.Error())

@@ -26,6 +26,9 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 	if len(args) > 0 && args[0] == "--stream" {
 		return fakeStream(args[1:], in, out, errs)
 	}
+	if len(args) > 1 && args[0] == "--check" {
+		return fakeCheck(args[1], in, out, errs)
+	}
 	context, prompt := "", ""
 	for i := 0; i < len(args); i++ {
 		switch {

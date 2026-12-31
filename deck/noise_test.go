@@ -40,7 +40,7 @@ func TestGlobRegexp(t *testing.T) {
 		{"a+b.txt", "aab.txt", false},
 	} {
 		if got := noiseMatcher([]string{c.pattern})(c.path); got != c.match {
-			t.Errorf("%s on %s: %v, want %v (%s)", c.pattern, c.path, got, c.match, globRegexp(c.pattern))
+			t.Errorf("%s on %s: %v, want %v", c.pattern, c.path, got, c.match)
 		}
 	}
 	if noiseMatcher(nil) != nil {
@@ -53,7 +53,7 @@ func TestLinguistGenerated(t *testing.T) {
 	text := "# generated\n/.yarn/releases/** binary\n.github/CODEOWNERS-* linguist-generated\n" +
 		"db/mandatory.txt   linguist-generated=true -diff\nvendor/** -linguist-generated\n" +
 		"lib/kept.rb linguist-generated=false\n\"with space.yml\" linguist-generated\n\n"
-	got := strings.Join(linguistGenerated(text), " ")
+	got := strings.Join(settings.Generated(text), " ")
 	if got != ".github/CODEOWNERS-* db/mandatory.txt" {
 		t.Errorf("%q", got)
 	}

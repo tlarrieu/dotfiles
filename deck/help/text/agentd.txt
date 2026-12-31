@@ -9,6 +9,8 @@ Usage: deck agentd                              the daemon
                          [--resume <session>] [--no-show] [--] [<prompt>]
        deck agentd claude [<claude's arguments>…]
        deck agentd adopt <session>
+       deck agentd check [--base <branch>] [--about <file>|-] [--again]
+                         [--stop] [<dir>]
        deck agentd list
        deck agentd watch <id>
        deck agentd prompt <id> <prompt>
@@ -36,6 +38,14 @@ Usage: deck agentd                              the daemon
   adopt       an agent a terminal runs (a claude started past deck: by
               fish's claude, say) taken over (deck: T): stopped there, its
               session resumed here, on its options and environment
+  check       the code in dir (default: the current one) looked at by agents
+              that didn't write it, committed or not, against base (default:
+              the default branch), for what it breaks: what people see, what
+              the change counts as, what can go wrong (deck/check/prompts).
+              They only read, 8 minutes at most, stopped if the code changes.
+              --about: its purpose (default: its commits' messages). The same
+              code isn't checked twice (but --again); ^C leaves it running.
+              Reports: ~/.local/state/deck/checks, a month
   list        the agents it runs: id, harness, state, directory
   watch       an agent's turn so far, then what happens in it, a JSON line
               each, until it ends

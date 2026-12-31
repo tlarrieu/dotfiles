@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"deck/agentd/wire"
@@ -81,6 +82,12 @@ type adapter interface {
 	// keep: what the daemon's next program takes up from
 	keep() json.RawMessage
 	keeping(json.RawMessage)
+	// check: a one-off run's command line, its prompt read from stdin: it
+	// can only read, asks nothing, leaves no session, and answers as schema
+	// has it. allow: commands it may run too, by how they start
+	check(rules, schema string, allow []string) ([]string, error)
+	// checked: what it printed: its answer, the tokens it wrote, its cost
+	checked(out []byte) (answer json.RawMessage, tokens int, cost float64, err error)
 }
 
 func adapterOf(h string) (adapter, error) {
@@ -134,6 +141,17 @@ func (fake) measure() []byte { return nil }
 func (fake) keep() json.RawMessage { return nil }
 
 func (fake) keeping(json.RawMessage) {}
+
+func (f fake) check(rules, _ string, _ []string) ([]string, error) {
+	return []string{f.program(), "agent", "fake", "--check", rules}, nil
+}
+
+func (fake) checked(out []byte) (json.RawMessage, int, float64, error) {
+	if !json.Valid(out) {
+		return nil, 0, 0, errors.New("the fake harness failed")
+	}
+	return out, 1000, 0.1, nil
+}
 
 func (fake) read(line []byte) []Event {
 	var o agents.FakeOut

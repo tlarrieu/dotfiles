@@ -19,6 +19,7 @@ import (
 
 	"deck/agentd/wire"
 	"deck/agents"
+	"deck/check"
 )
 
 type daemon struct {
@@ -29,6 +30,7 @@ type daemon struct {
 	starts   sync.WaitGroup // agents being started: waited for, closing
 	gate     sync.RWMutex   // held by each request; by the hand-over, for good
 	hand     func() error
+	checks   *checks
 }
 
 // listen: the daemon's socket, ours alone; the lock says whether another
@@ -74,6 +76,7 @@ func (d *daemon) close() {
 	d.mu.Lock()
 	d.closing = true
 	d.mu.Unlock()
+	d.checks.close()
 	d.starts.Wait()
 	d.mu.Lock()
 	var all sync.WaitGroup
@@ -158,6 +161,24 @@ func (d *daemon) converse(nc net.Conn) {
 			watched[a] = true
 			a.watch(c, q.ID, q.Term)
 			d.gate.RUnlock()
+			continue
+		}
+		if q.Do == "check" || q.Do == "check-stop" {
+			r := Reply{Re: q.ID, OK: true}
+			var err error
+			if q.Do == "check" {
+				r.Check, err = d.checks.check(q, cmp.Or(q.Harness, agents.Harness()))
+			} else if !d.checks.stop(q.Dir, errStopped) {
+				err = errors.New("no check there")
+			}
+			if errors.Is(err, check.ErrNothing) {
+				err = nil
+			}
+			if err != nil {
+				r = Reply{Re: q.ID, Error: err.Error()}
+			}
+			d.gate.RUnlock()
+			c.send(r)
 			continue
 		}
 		if q.Do == "options" {

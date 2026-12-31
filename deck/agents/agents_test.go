@@ -191,6 +191,11 @@ func TestClaude(t *testing.T) {
 	if !claudeAlive(claudeProcess(t, w)) || claudeAlive(strconv.Itoa(os.Getpid())) || claudeAlive("x1") {
 		t.Error("alive: wrong")
 	}
+	for line, want := range map[string]bool{"claude": false, "claude -p --verbose": false, "claude daemon run": true, "claude -p --no-session-persistence": true} {
+		if noSession(strings.Fields(line)) != want {
+			t.Errorf("%s: no session: %v", line, !want)
+		}
+	}
 }
 
 // PromptTold: by the sha256 of its text, its whitespace collapsed, the

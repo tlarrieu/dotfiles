@@ -26,7 +26,7 @@ func Main(args []string, out, errs io.Writer) int {
 		return run(errs)
 	}
 	usage := func() int {
-		fmt.Fprintln(errs, "usage: deck agentd [spawn|claude|adopt|list|watch|prompt|shell|set|interrupt|restart|stop|upgrade] (see deck help agentd)")
+		fmt.Fprintln(errs, "usage: deck agentd [spawn|claude|adopt|check|list|watch|prompt|shell|set|interrupt|restart|stop|upgrade] (see deck help agentd)")
 		return 2
 	}
 	q := Request{Do: args[0]}
@@ -84,6 +84,8 @@ func Main(args []string, out, errs io.Writer) int {
 		if q.Harness == "" {
 			q.Harness = os.Getenv("AGENT_HARNESS")
 		}
+	case "check":
+		return checkCLI(rest, out, errs)
 	case "ready": // a build checked, before the daemon runs it
 		return 0
 	case "list", "upgrade":
@@ -188,7 +190,7 @@ func run(errs io.Writer) int {
 	}
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	d := &daemon{agents: map[string]*agent{}, resuming: map[string]bool{}}
+	d := &daemon{agents: map[string]*agent{}, resuming: map[string]bool{}, checks: newChecks()}
 	l, lock, ok, err := d.takeOver()
 	if err != nil {
 		return fail(err)

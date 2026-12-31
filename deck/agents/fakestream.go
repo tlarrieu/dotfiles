@@ -146,3 +146,28 @@ func fakeStream(args []string, in io.Reader, out, errs io.Writer) int {
 		say(FakeOut{Type: "over", Interrupted: interrupted})
 	}
 }
+
+// fakeCheck: finds a problem, titled by the question in rules; FAKE_CHECK:
+// none: none, fail: fails
+func fakeCheck(rules string, in io.Reader, out, errs io.Writer) int {
+	prompt, _ := io.ReadAll(in)
+	delay, _ := time.ParseDuration(cmp.Or(os.Getenv("FAKE_AGENT_DELAY"), "1") + "s")
+	time.Sleep(delay)
+	_, question, _ := strings.Cut(rules, "Your question: ")
+	question, _, _ = strings.Cut(question, "\n")
+	if question == "" { // which are the same: all
+		_, _ = io.WriteString(out, `{"same":[[0,1,2]]}`)
+		return 0
+	}
+	problems := []map[string]any{{"title": question, "file": "a.rb", "line": 1, "steps": []string{cut(string(prompt), 60)},
+		"expected": "Better", "sure": true, "older": false}}
+	switch os.Getenv("FAKE_CHECK") {
+	case "none":
+		problems = nil
+	case "fail":
+		fmt.Fprintln(errs, "failed, as asked")
+		return 3
+	}
+	_ = json.NewEncoder(out).Encode(map[string]any{"problems": problems, "unchecked": []string{}, "right": 1})
+	return 0
+}

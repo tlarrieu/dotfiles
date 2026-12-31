@@ -93,6 +93,16 @@ type Settings struct {
 		// shown, when any; path: its checkout (~/…), for ctrl+b to list it
 		Projects []struct{ Name, Short, Path string }
 	}
+	// checks: by repository (owner/repo), what deck agentd check's agents may
+	// run besides reading the code
+	Checks map[string]Checks
+}
+
+// Checks: allow: commands, by how they start (a query on a copy of
+// production's data, say); about: told to the agents, how to use them
+type Checks struct {
+	Allow []string
+	About string
 }
 
 type FlagsIn struct{ File, Flag string }

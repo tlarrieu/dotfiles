@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 
 	"deck/agentd/wire"
 	"deck/agents"
+	"deck/files"
 	"deck/source"
 )
 
@@ -46,6 +48,75 @@ func (c *claude) command(session string, q Request) []string {
 		return append(line, "--resume", session)
 	}
 	return append(line, "--session-id", session)
+}
+
+// check: with nobody to ask, what isn't known to only read is refused. No
+// settings that may allow more or run hooks: a repository's, nor mine but for
+// the rest of them
+func (c *claude) check(rules, schema string, allow []string) ([]string, error) {
+	mine, err := checkSettings()
+	if err != nil {
+		return nil, err
+	}
+	// the first two: how agents tells it from an agent
+	line := []string{c.program(), "-p", "--no-session-persistence", "--output-format", "json", "--json-schema", schema,
+		"--setting-sources", "", "--strict-mcp-config", "--tools", "Bash,Read",
+		"--permission-mode", "manual", "--permission-prompts", "none", "--append-system-prompt", rules}
+	if mine != "" {
+		line = append(line, "--settings", mine)
+	}
+	for _, a := range allow {
+		line = append(line, "--allowedTools", "Bash("+a+":*)")
+	}
+	return line, nil
+}
+
+// checkSettings: my settings (the provider, the model) without what they
+// allow nor run. A file, mine alone to read: their env may hold a token
+func checkSettings() (string, error) {
+	home, _ := os.UserHomeDir()
+	b, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		return "", fmt.Errorf("claude's settings: %w", err)
+	}
+	for _, k := range []string{"permissions", "hooks", "autoMode", "enabledPlugins", "statusLine"} {
+		delete(all, k)
+	}
+	if b, err = json.Marshal(all); err != nil {
+		return "", err
+	}
+	file := filepath.Join(source.StateHome(), "deck", "check-claude.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return "", err
+	}
+	return file, files.Write(file, b, 0o600)
+}
+
+func (*claude) checked(out []byte) (json.RawMessage, int, float64, error) {
+	var r struct {
+		Failed bool            `json:"is_error"`
+		Result string          `json:"result"`
+		Answer json.RawMessage `json:"structured_output"`
+		Cost   float64         `json:"total_cost_usd"`
+		Usage  struct {
+			Out int `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(out, &r); err != nil {
+		return nil, 0, 0, fmt.Errorf("not claude's JSON: %w", err)
+	}
+	var err error
+	if r.Failed || len(r.Answer) == 0 {
+		err = errors.New(cmp.Or(strings.TrimSpace(r.Result), "no answer"))
+	}
+	return r.Answer, r.Usage.Out, r.Cost, err
 }
 
 // resumable: Claude keeps sessions by directory

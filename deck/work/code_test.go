@@ -363,3 +363,22 @@ func TestDiffPath(t *testing.T) {
 		}
 	}
 }
+
+// Lines reading as a diff's headers are lines; renamed, cut from, new
+func TestAddedTo(t *testing.T) {
+	r := newCodeRepo(t)
+	from := strings.TrimSpace(r.git("rev-parse", "HEAD"))
+	r.git("mv", "b.txt", "c.txt")
+	r.write("a.txt", "1\n++ b/x\n-- y\n4\n5\n6\n7\n8\n")
+	r.write("new.txt", "@@ -1 +1 @@\ndiff --git a/x b/x\n")
+	tree, err := Tree(t.Context(), r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := AddedTo(t.Context(), r.dir, from, tree)
+	want := []Added{{Path: "a.txt", Hunks: []AddedLines{{From: 2, Lines: []string{"++ b/x", "-- y"}}}}, {Path: "c.txt"},
+		{Path: "new.txt", Hunks: []AddedLines{{From: 1, Lines: []string{"@@ -1 +1 @@", "diff --git a/x b/x"}}}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v\nwant %+v", got, err, want)
+	}
+}

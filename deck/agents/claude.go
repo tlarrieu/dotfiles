@@ -26,8 +26,8 @@ func args(pid string, n int) []string {
 	return l
 }
 
-// claudeAlive: a claude session, not its daemon nor a background session's
-// pty host
+// claudeAlive: a claude session, not its daemon, a background session's pty
+// host, nor a check of deck's
 func claudeAlive(pid string) bool {
 	if pid == "" || strings.Trim(pid, "0123456789") != "" {
 		return false
@@ -39,10 +39,12 @@ func claudeAlive(pid string) bool {
 	if c := strings.TrimSuffix(string(comm), "\n"); c != "claude" && !version.MatchString(c) {
 		return false
 	}
-	if a := args(pid, 2); len(a) > 1 && (a[1] == "daemon" || a[1] == "--bg-pty-host") {
-		return false
-	}
-	return true
+	return !noSession(args(pid, 3))
+}
+
+func noSession(line []string) bool {
+	return len(line) > 1 && (line[1] == "daemon" || line[1] == "--bg-pty-host") ||
+		len(line) > 2 && line[1] == "-p" && line[2] == "--no-session-persistence"
 }
 
 var titled = regexp.MustCompile(`"type":"(custom-title|agent-name|ai-title)"`)

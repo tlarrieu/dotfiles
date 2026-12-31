@@ -220,6 +220,11 @@ const (
 //   - restart: Agent's process ended, its session resumed by a new one, on its
 //     harness as installed now; refused at work, or with something running
 //     behind it
+//   - check: Dir's code checked (deck/check), against what forked off the
+//     branch Value ("": the default one), its purpose Prompt; What: again:
+//     though it was. Its report's file in Check, written as it goes; "":
+//     nothing to check
+//   - check-stop: Dir's
 //   - upgrade: the daemon's program run anew, its agents handed over as they
 //     are, at work or not
 type Request struct {
@@ -274,6 +279,7 @@ type Reply struct {
 	Servers []Server `json:"servers,omitempty"`
 	URL     string   `json:"url,omitempty"`
 	Spent   *Spent   `json:"spent,omitempty"`
+	Check   string   `json:"check,omitempty"`
 }
 
 // Client: a connection to the daemon, one goroutine's
