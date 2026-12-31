@@ -405,8 +405,8 @@ func (m *model) verifyCard(v *verify, width int) []string {
 	}
 	card := cardBox(lines, width)
 	top := cardLine.Render("╭─ ") + glyph.Render(gVerify+" ") + bold.Render(cut(title, max(width-8, 1))) + " "
-	if keys = fitting(keys, width-w(top)-4); w(top)+w(keys)+4 <= width {
-		top += dim.Render(keys) + " "
+	if keys = fitting(keys, width-w(top)-6); keys != "" && w(top)+w(keys)+6 <= width {
+		top += dim.Render("· "+keys) + " "
 	}
 	card[0] = top + cardLine.Render(strings.Repeat("─", max(width-w(top)-1, 0))+"╮")
 	card[len(card)-1] = cardFoot(dim.Render(fitting(took, width-5)), width)

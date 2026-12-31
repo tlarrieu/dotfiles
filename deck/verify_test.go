@@ -75,7 +75,7 @@ func TestVerifyHeld(t *testing.T) {
 		t.Fatalf("held: %d pushes, %+v, told %q", pushes(s), r(), s.failed)
 	}
 	showTab(m, tabJobs)
-	inOrder(t, screen(m), "Not pushed: 1 problem found i: to its agent · p: push as it is", "● Totals are lost", "a.rb:3 · 1 step", "Kept", "○ Maybe slow", "╰─ check · 3m40 ─")
+	inOrder(t, screen(m), "Not pushed: 1 problem found · i: to its agent · p: push as it is", "● Totals are lost", "a.rb:3 · 1 step", "Kept", "○ Maybe slow", "╰─ check · 3m40 ─")
 	press(m, "h")
 	if v := strings.Join(m.verifyCards(r(), 80), "\n"); !strings.Contains(v, "it saves") {
 		t.Errorf("unfolded:\n%s", v)
