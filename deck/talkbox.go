@@ -460,7 +460,7 @@ func (m *model) talkInputLines(a *ask, width int) []string {
 	a.input.SetWidth(width)
 	a.fit()
 	a.styleCursor()
-	lines := strings.Split(a.input.View(), "\n")
+	lines := a.boxScroll.shown(&a.input)
 	var listed []string
 	if found := a.mentions(); len(found) > 0 {
 		listed = a.mentionLines(found, width)[1:]

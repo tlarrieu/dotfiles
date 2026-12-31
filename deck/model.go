@@ -183,6 +183,7 @@ type model struct {
 	// When each checkout was last pushed by p
 	pushedAt map[string]time.Time
 	verifies map[string]*verify // by row
+	boxAt    boxSpot            // the text box typed in, as last drawn
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them: by row key
 	edits map[string][]*rowEdit
@@ -1618,6 +1619,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case peekHeadMsg:
 		m.gotPeekHead(msg)
 	case tea.MouseMsg:
+		if m.boxMouse(msg) {
+			return m, nil
+		}
 		if m.peekShown() != nil && !m.peekDialog() {
 			return m, m.peekMouse(msg)
 		}

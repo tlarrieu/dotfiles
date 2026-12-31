@@ -146,6 +146,7 @@ func (m *model) draw() string {
 	}
 	frame, spots := notePics(narrowed(frame))
 	m.picSpots = append(spots, noteLinks(frame)...)
+	frame, m.boxAt = unmarkBox(frame)
 	return placeCursor(frame)
 }
 

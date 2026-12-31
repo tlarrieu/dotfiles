@@ -48,8 +48,8 @@ type answering struct {
 	replies     []reply
 	typing      bool
 	text        textarea.Model
-	fitted      string
-	back        bool // opened in a narrow window: the details full, the list again after
+	boxScroll
+	back bool // opened in a narrow window: the details full, the list again after
 }
 
 // reply: a question's, kept as I move to another: sel, the choice under the
@@ -237,10 +237,10 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		case "enter":
 			return m.take(r, a, cs[a.sel], strings.TrimSpace(a.text.Value()))
 		}
-		a.text.SetHeight(promptLines) // as ask.update: its first line kept in sight
+		a.text.SetHeight(allRows)
 		var cmd tea.Cmd
 		a.text, cmd = a.text.Update(msg)
-		fit(&a.text, &a.fitted)
+		fit(&a.text)
 		return cmd
 	}
 	switch k {
@@ -288,7 +288,7 @@ func (p *reply) tick() {
 func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	c := cs[a.sel]
 	if c.typing != "" {
-		a.typing, a.text, a.fitted = true, promptInput(c.typing), ""
+		a.typing, a.text, a.boxScroll = true, promptInput(c.typing), boxScroll{}
 		a.text.SetValue(a.other)
 		return a.text.Focus()
 	}
@@ -549,9 +549,9 @@ func (a *answering) field(label, line string, inner int) []string {
 		return strings.Repeat(" ", indent)
 	})
 	a.text.SetWidth(max(inner, indent+1))
-	fit(&a.text, &a.fitted)
+	fit(&a.text)
 	styleCursor(&a.text)
-	rows := strings.Split(a.text.View(), "\n")
+	rows := a.boxScroll.shown(&a.text)
 	if !after {
 		return append([]string{line}, rows...)
 	}

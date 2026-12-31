@@ -56,13 +56,13 @@ type ask struct {
 	heading      string
 	lead         string
 	input        textarea.Model
-	skills       []skill
-	told         bool
-	dir          string
-	sel          int                       // -1: none
-	submit       func(text string) tea.Cmd // its images as "(image: <path>)"
-	images       []string                  // pasted, as [Image #n]
-	fitted       string
+	boxScroll
+	skills []skill
+	told   bool
+	dir    string
+	sel    int                       // -1: none
+	submit func(text string) tea.Cmd // its images as "(image: <path>)"
+	images []string                  // pasted, as [Image #n]
 	// To an agent at work: the text to send instead, cut at its images.
 	live  func(pieces []piece) tea.Cmd
 	plain bool
@@ -787,6 +787,7 @@ func promptInput(placeholder string) textarea.Model {
 	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
 	in.Cursor.SetMode(cursor.CursorStatic)
 	in.Cursor.Style = plain().Transform(markCursor)
+	in.MaxHeight = 0 // as tall as its text
 	in.SetWidth(80)
 	in.SetHeight(1)
 	return in
@@ -967,10 +968,8 @@ func (a *ask) pickFirst() {
 	}
 }
 
-// update: msg to the input, at its tallest: a line break at one line tall
-// scrolled its first line out. Then fit.
 func (a *ask) update(msg tea.Msg) tea.Cmd {
-	a.input.SetHeight(promptLines)
+	a.input.SetHeight(allRows)
 	var cmd tea.Cmd
 	a.input, cmd = a.input.Update(msg)
 	a.fit()
@@ -992,7 +991,7 @@ func (a *ask) hint() string {
 
 // inputLines: the skill's hint after the input, dimmed.
 func (a *ask) inputLines() []string {
-	lines := strings.Split(a.input.View(), "\n")
+	lines := a.boxScroll.shown(&a.input)
 	hint := a.hint()
 	if hint == "" {
 		return lines
@@ -1005,25 +1004,19 @@ func (a *ask) inputLines() []string {
 	return lines
 }
 
+// promptLines: a box's rows at most, more of them scrolled
 const promptLines = 10
 
-func (a *ask) fit() { fit(&a.input, &a.fitted) }
+func (a *ask) fit() { fit(&a.input) }
 
-// fit: as tall as its text; fitted: the text last fitted
-func fit(in *textarea.Model, fitted *string) {
+// fit: as tall as its text
+func fit(in *textarea.Model) {
 	room := max(in.Width(), 1)
 	rows := 0
 	for _, l := range strings.Split(in.Value(), "\n") {
 		rows += wrappedRows(l, room)
 	}
-	in.SetHeight(min(max(rows, 1), promptLines))
-	// A paste: the textarea scrolls over what it last drew, so the cursor
-	// may stay out of sight. Draw first, then a no-op Update scrolls to it.
-	if v := in.Value(); v != *fitted {
-		*fitted = v
-		in.View()
-		*in, _ = in.Update(nil)
-	}
+	in.SetHeight(max(rows, 1))
 }
 
 // wrappedRows: as the textarea wraps it. A line filling its last row takes one

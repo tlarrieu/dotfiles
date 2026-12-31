@@ -109,16 +109,18 @@ func (o *cursorOutput) WriteString(s string) (int, error) {
 	return o.File.WriteString(s)
 }
 
-// the cursor's mark stays only in the piece holding the cursor; ansi.Cut
-// keeps escapes wherever they are
+// a mark stays only in the piece holding its cell; ansi.Cut keeps escapes
+// wherever they are
 func cutCols(line string, from, to int) string {
 	out := ansi.Cut(line, from, to)
-	j := strings.Index(line, cursorMark)
-	if j < 0 {
-		return out
-	}
-	if col := ansi.StringWidth(line[:j]); col < from || col >= to && to < ansi.StringWidth(line) {
-		out = strings.ReplaceAll(out, cursorMark, "")
+	for _, mark := range []string{cursorMark, boxMark} {
+		j := strings.Index(line, mark)
+		if j < 0 {
+			continue
+		}
+		if col := ansi.StringWidth(line[:j]); col < from || col >= to && to < ansi.StringWidth(line) {
+			out = strings.ReplaceAll(out, mark, "")
+		}
 	}
 	return out
 }
