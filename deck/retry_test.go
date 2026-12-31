@@ -94,6 +94,43 @@ func TestThinkingTokens(t *testing.T) {
 	}
 }
 
+// A turn over tells what it took on its card's foot, no more Thinking; those
+// before it too; one with no answer, nothing. Too narrow: the time alone
+func TestTurnTook(t *testing.T) {
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	readsLog(m, path)
+	start := m.now.Add(-time.Hour).Truncate(time.Second)
+	at := func(s int) string { return start.Add(time.Duration(s) * time.Second).UTC().Format(time.RFC3339) }
+	prompt := func(s int, text string) string {
+		return `{"type":"user","timestamp":"` + at(s) + `","message":{"content":"` + text + `"}}` + "\n"
+	}
+	answer := func(s int, id, tokens, text string) string {
+		return `{"type":"assistant","timestamp":"` + at(s) + `","message":{"id":"` + id + `","usage":{"output_tokens":` + tokens + `},"content":[{"type":"text","text":"` + text + `"}]}}` + "\n"
+	}
+	text := prompt(0, "Review it") + answer(30, "a", "400", "Reading") + answer(65, "b", "12000", "All fine") +
+		prompt(100, "Never mind") + prompt(200, "Fix it") + answer(204, "c", "90", "On it")
+	putFile(t, path, text)
+	m.selected().Agent = "running"
+	if v := polled(m); !strings.Contains(v, "╰─ 1m 5s · 12.4k tokens ─") || !strings.Contains(v, thinking) || strings.Contains(v, "╰─ 4s") {
+		t.Errorf("at work:\n%s", v)
+	}
+	m.selected().Agent = "idle"
+	putFile(t, path, text+answer(210, "d", "10", "Fixed")) // read on its own, counted on from the rest
+	v := polled(m)
+	if !strings.Contains(v, "╰─ 10s · 100 tokens ─") || strings.Contains(v, thinking) || strings.Count(v, " tokens ─") != 2 {
+		t.Errorf("over:\n%s", v)
+	}
+	entries := m.logs[m.selected().Session].entries
+	cards, _, last := renderTurns(entries, 18, turnsView{})
+	if foot := plainText(last[len(last)-1:]); !strings.Contains(foot, "╰─ 10s ─") || w(foot) != 18 || !strings.Contains(plainText(cards), "╰─ 1m 5s ─") {
+		t.Errorf("narrow: %q", foot)
+	}
+	if _, _, last = renderTurns(entries[len(entries)-1:], 60, turnsView{asked: start}); !strings.Contains(plainText(last), "╰─ 3m 30s · 100 tokens ─") {
+		t.Errorf("its prompt let go of:\n%s", plainText(last))
+	}
+}
+
 // ctrl+c's hint while it would cancel the turn: a daemon's agent, no box
 // open
 func TestCancelHint(t *testing.T) {

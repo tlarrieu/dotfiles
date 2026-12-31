@@ -446,9 +446,13 @@ func demoLogs(now time.Time) map[string]*agentLog {
 	t := func(kind transcript.Kind, name, text string, lines int) transcript.Entry {
 		return transcript.Entry{Kind: kind, Name: name, Text: text, Lines: lines}
 	}
+	took := func(e transcript.Entry, ago time.Duration, tokens int) transcript.Entry {
+		e.At, e.Tokens = now.Add(-ago), tokens
+		return e
+	}
 	return map[string]*agentLog{
 		"1": {static: true, entries: []transcript.Entry{
-			t(transcript.Prompt, "", "The checkout spec fails one run in five on CI: find out why", 0),
+			took(t(transcript.Prompt, "", "The checkout spec fails one run in five on CI: find out why", 0), 20*time.Minute, 0),
 			t(transcript.Tool, "Bash", "bin/rspec spec/features/checkout_spec.rb --seed 4412", 0),
 			t(transcript.Result, "", "1 example, 1 failure\n\nFailures:\n  1) Checkout pays by card\n\n"+
 				"     Failure/Error: within_frame(\"payment\") { fill_in \"Card\", with: card }\n\n"+
@@ -457,16 +461,16 @@ func demoLogs(now time.Time) map[string]*agentLog {
 				"Finished in 14.2 seconds\nRandomized with seed 4412", 14),
 			t(transcript.Tool, "Read", "spec/features/checkout_spec.rb", 0),
 			t(transcript.Result, "", "     1\tRSpec.feature \"Checkout\" do", 120),
-			t(transcript.Text, "", "It waits on the payment iframe with a **fixed sleep**: under load the iframe loads later.\n\n"+
+			took(t(transcript.Text, "", "It waits on the payment iframe with a **fixed sleep**: under load the iframe loads later.\n\n"+
 				"| Option | Cost |\n|---|---|\n| Wait on `ready` | a helper |\n| Retry the spec | hides it |\n\n"+
-				"Should I replace the sleep with a wait on the iframe's ready event, or retry the spec?", 0),
+				"Should I replace the sleep with a wait on the iframe's ready event, or retry the spec?", 0), 17*time.Minute+48*time.Second, 6_300),
 		}},
 		"3": {static: true, entries: []transcript.Entry{
-			t(transcript.Prompt, "", "Investigate the Sentry issue API-3F2 (https://acme.sentry.io/issues/101/): RoundingError: cannot round a negative total", 0),
+			took(t(transcript.Prompt, "", "Investigate the Sentry issue API-3F2 (https://acme.sentry.io/issues/101/): RoundingError: cannot round a negative total", 0), 30*time.Minute, 0),
 			t(transcript.Tool, "Read", "app/models/money.rb", 0),
 			t(transcript.Result, "", "    31\t    raise RoundingError, \"cannot round a negative total\" if negative?", 80),
-			t(transcript.Text, "", "Credit notes make totals negative since **#4090** (deployed 4h ago): `Money#round` never expected one. "+
-				"It's ours (`app/models/money.rb`). Fix: round the absolute value, keep the sign. Shall I?", 0),
+			took(t(transcript.Text, "", "Credit notes make totals negative since **#4090** (deployed 4h ago): `Money#round` never expected one. "+
+				"It's ours (`app/models/money.rb`). Fix: round the absolute value, keep the sign. Shall I?", 0), 28*time.Minute+35*time.Second, 3_900),
 		}},
 		"2": {static: true, asked: now.Add(-200 * time.Second), spent: transcript.Spent{Tokens: 8_400}, entries: []transcript.Entry{
 			t(transcript.Prompt, "", "/fix acme/api#4127", 0),

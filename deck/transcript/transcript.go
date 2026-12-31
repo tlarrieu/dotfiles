@@ -41,8 +41,8 @@ type Entry struct {
 	Lines  int
 	Error  bool
 	Input  string    // a tool's, as it's called
-	At     time.Time // a prompt's: when Claude Code took it (zero: not said)
-	Tokens int
+	At     time.Time // a prompt's: when Claude Code took it; what came of it: when it did (zero: not said)
+	Tokens int       // past Spending: what its turn took, up to it
 }
 
 // how much of a transcript's end Read reads (they grow to many MB)
@@ -180,18 +180,18 @@ func Parse(data []byte) []Entry {
 		for _, b := range blocks {
 			switch {
 			case b.Type == "text" && l.Type == "user" && strings.HasPrefix(b.Text, interrupted):
-				out = append(out, Entry{Kind: Interrupted})
+				out = append(out, Entry{Kind: Interrupted, At: l.Timestamp})
 			case b.Type == "text" && l.Type == "user":
 				if p, ok := prompt(b.Text); ok {
 					out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
 				}
 			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
-				out = append(out, Entry{Kind: Text, Text: strings.TrimSpace(b.Text)})
+				out = append(out, Entry{Kind: Text, Text: strings.TrimSpace(b.Text), At: l.Timestamp})
 			case b.Type == "tool_use":
-				out = append(out, Entry{Kind: Tool, Name: b.Name, Text: summary(b.Input), Input: string(b.Input)})
+				out = append(out, Entry{Kind: Tool, Name: b.Name, Text: summary(b.Input), Input: string(b.Input), At: l.Timestamp})
 			case b.Type == "tool_result":
 				text := resultText(b.Content)
-				out = append(out, Entry{Kind: Result, Text: text, Lines: strings.Count(text, "\n") + 1, Error: b.IsError})
+				out = append(out, Entry{Kind: Result, Text: text, Lines: strings.Count(text, "\n") + 1, Error: b.IsError, At: l.Timestamp})
 			}
 		}
 	}
@@ -407,10 +407,12 @@ type Spent struct {
 // Spending: entries without their Usage ones, counted on from so far; each
 // prompt starts anew
 func Spending(entries []Entry, sofar Spent) ([]Entry, Spent) {
-	for _, e := range entries {
+	for i, e := range entries {
 		switch e.Kind {
 		case Prompt:
 			sofar.Tokens = 0
+		default:
+			entries[i].Tokens = sofar.Tokens
 		case Usage:
 			if e.Name == sofar.id {
 				sofar.Tokens += e.Tokens - sofar.last

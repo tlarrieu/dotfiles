@@ -302,7 +302,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		}
 		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
-	view := turnsView{open: m.toolsOpen, first: log.first}
+	view := turnsView{open: m.toolsOpen, first: log.first, asked: log.asked}
 	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent {
 		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
 	}
@@ -320,6 +320,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		last = m.working(log.box(turn, width), label, width)
 	} else if len(live) > 0 {
 		last = log.box(turn, width)
+		last[len(last)-1] = log.lastCard[len(log.lastCard)-1]
 	}
 	if m.cutShort(session) {
 		said := "What came before isn't shown: scroll up to read it"
@@ -367,7 +368,11 @@ func (m *model) thinkingLabel(since time.Time, tokens int) string {
 	if since.IsZero() || d < thinkingShort {
 		return thinking
 	}
-	label := thinking + " · " + spelled(d)
+	return thinking + " · " + tookLabel(d, tokens)
+}
+
+func tookLabel(d time.Duration, tokens int) string {
+	label := spelled(d)
 	if tokens > 0 {
 		count := tokenCount(int64(tokens))
 		if tokens >= 1000 && tokens < 999_500 { // a decimal: seen to grow
@@ -396,9 +401,7 @@ func (m *model) workingCard(lines []string, label string, width int) []string {
 // working: card's foot replaced
 func (m *model) working(card []string, label string, width int) []string {
 	room := width - 5
-	for i := strings.LastIndex(label, " · "); i > 0 && w(label) > room; i = strings.LastIndex(label, " · ") {
-		label = label[:i]
-	}
+	label = fitting(label, room)
 	hint := ""
 	if m.canInterrupt() && !m.boxOpen() && w(label+cancelHint) <= room {
 		hint = cancelHint
@@ -408,19 +411,69 @@ func (m *model) working(card []string, label string, width int) []string {
 	return card
 }
 
+// fitting: label without its last parts, as long as it's too wide
+func fitting(label string, room int) string {
+	for i := strings.LastIndex(label, " · "); i > 0 && w(label) > room; i = strings.LastIndex(label, " · ") {
+		label = label[:i]
+	}
+	return label
+}
+
 func cardFoot(label string, width int) string {
 	return cardLine.Render("╰─ ") + label + cardLine.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 }
 
 func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
-	turns := turnsIn(entries, max(width-4, 1), view)
+	turns, took := turnsIn(entries, max(width-4, 1), view), turnsTook(entries, view.asked)
+	took = took[len(took)-len(turns):] // what came before the first prompt may have no card
 	for i, turn := range turns {
 		if i == len(turns)-1 {
-			return cards, slices.Clone(turn), cardBox(turn, width) // cardBox pads them in place
+			last = slices.Clone(turn) // cardBox pads them in place
 		}
-		cards = append(cards, cardBox(turn, width)...)
+		card := cardBox(turn, width)
+		if label := fitting(took[i], width-5); label != "" && w(label) <= width-5 {
+			card[len(card)-1] = cardFoot(dim.Render(label), width)
+		}
+		if i == len(turns)-1 {
+			return cards, last, card
+		}
+		cards = append(cards, card...)
 	}
 	return cards, nil, nil
+}
+
+// turnsTook: how long each turn took, and its tokens, to the last thing that
+// came of it. "": nothing did, or not known. asked: when the last one's prompt
+// was taken, gone from entries maybe
+func turnsTook(entries []transcript.Entry, asked time.Time) []string {
+	var out []string
+	var from, to time.Time
+	tokens := 0
+	end := func() {
+		label := ""
+		if !from.IsZero() && to.After(from) {
+			label = tookLabel(to.Sub(from), tokens)
+		}
+		out = append(out, label)
+	}
+	for i, e := range entries {
+		switch e.Kind {
+		case transcript.Prompt:
+			if i > 0 {
+				end()
+			}
+			from, to, tokens = e.At, time.Time{}, 0
+		case transcript.Text, transcript.Tool, transcript.Result, transcript.Interrupted:
+			to, tokens = e.At, e.Tokens
+		}
+	}
+	if len(entries) > 0 {
+		if from.IsZero() {
+			from = asked
+		}
+		end()
+	}
+	return out
 }
 
 // turnsIn: a turn's card as Claude Code shows it, roughly. What came before
