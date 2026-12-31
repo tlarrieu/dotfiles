@@ -451,9 +451,9 @@ func (m *model) verifyCard(v *verify, width int) []string {
 
 // problemLines: open: with the steps that lead to it
 func problemLines(p codecheck.Problem, width int, open bool) []string {
-	mark := yellow.Render("● ")
+	mark, title, path, text := yellow.Render("● "), bold, blue, lipgloss.NewStyle()
 	if !p.Sure {
-		mark = dim.Render("○ ")
+		mark, title, path, text = dim.Render("○ "), soft, dim, soft
 	}
 	var out []string
 	hang := func(first, text string, style lipgloss.Style) {
@@ -461,7 +461,7 @@ func problemLines(p codecheck.Problem, width int, open bool) []string {
 			out = append(out, cmp.Or(map[bool]string{true: first}[i == 0], "  ")+l)
 		}
 	}
-	hang(mark, p.Title, bold)
+	hang(mark, p.Title, title)
 	at, more := fmt.Sprintf("%s:%d", p.File, p.Line), ""
 	if !p.Sure {
 		more += " · not sure"
@@ -472,13 +472,13 @@ func problemLines(p codecheck.Problem, width int, open bool) []string {
 	if n := len(p.Steps); n > 0 && !open {
 		more += " · " + plural(n, "step")
 	}
-	out = append(out, "  "+cut(blue.Render(cutLeft(at, max(width-2-w(more), min(width-2, 24))))+dim.Render(more), max(width-2, 1)))
+	out = append(out, "  "+cut(path.Render(cutLeft(at, max(width-2-w(more), min(width-2, 24))))+dim.Render(more), max(width-2, 1)))
 	if open {
 		for _, s := range p.Steps {
 			hang(dim.Render("· "), s, soft)
 		}
 	}
-	hang(dim.Render("→ "), p.Expected, lipgloss.NewStyle())
+	hang(dim.Render("→ "), p.Expected, text)
 	return out
 }
 
