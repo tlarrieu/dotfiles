@@ -22,7 +22,7 @@ import (
 type Code struct {
 	Whole string // all since its branch forked, committed or not, pushed or not
 	Fresh string // what changed since it was last marked seen (Mark)
-	Seen  string // that mark's commit; "": never
+	Seen  string // that mark's commit, or the one I last reviewed; "": never
 	// What Mark keeps: where, under which name, the tree shown, what it
 	// forked off
 	Dir, Mark, Tree, Base string
@@ -126,7 +126,8 @@ func CodeOf(ctx context.Context, dir, mark, base, head string, prs ...string) (C
 		forked, _ := git(ctx, 0, dir, "merge-base", pushed, c.Base)
 		c.SameBase = strings.TrimSpace(forked) == c.Base
 	}
-	c.Seen, c.Fresh = fresh(ctx, dir, c.Mark, tree, from)
+	seen, was := marked(ctx, dir, c.Mark)
+	c.Seen, c.Fresh = fresh(ctx, dir, seen, was, tree, from)
 	return c, nil
 }
 
@@ -345,16 +346,24 @@ func hunkSide(s string) (at, n int) {
 	return at, n
 }
 
-// fresh: what tree has since mark's snapshot. That one had another base: put
+// marked: mark's commit and what it forked off; "": never
+func marked(ctx context.Context, dir, mark string) (seen, was string) {
+	if seen = commit(ctx, dir, seenRef(mark)); seen != "" {
+		was = commit(ctx, dir, seen+"^")
+	}
+	return seen, was
+}
+
+// fresh: what tree has since seen, forked off was. That one had another base: put
 // on this one first, so what the base brought isn't told as new. The files
 // that conflicts in are whole again
-func fresh(ctx context.Context, dir, mark, tree, base string) (seen, diff string) {
-	if seen = commit(ctx, dir, seenRef(mark)); seen == "" {
+func fresh(ctx context.Context, dir, seen, was, tree, base string) (at, diff string) {
+	if seen == "" {
 		return "", ""
 	}
 	from := seen
 	var clash []string
-	if was := commit(ctx, dir, seen+"^"); was != "" && was != base && commit(ctx, dir, base) != "" {
+	if was != "" && was != base && commit(ctx, dir, base) != "" {
 		out, err := git(ctx, 0, dir, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "--merge-base="+was, base, seen)
 		var exit *exec.ExitError
 		if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
@@ -387,8 +396,10 @@ func fresh(ctx context.Context, dir, mark, tree, base string) (seen, diff string
 }
 
 // PRCode: a pull request checked out nowhere: what's new on it alone, its
-// diff being GitHub's. From its clone, what it lacks fetched
-func PRCode(ctx context.Context, repo, number, mark, base, head string) (Code, error) {
+// diff being GitHub's. From its clone, what it lacks fetched. reviewed: the
+// commit I last reviewed ("": none), asked when it was never marked seen: new
+// since then
+func PRCode(ctx context.Context, repo, number, mark, base, head string, reviewed func() (string, error)) (Code, error) {
 	dir, err := Clone(ctx, repo)
 	if err != nil {
 		return Code{}, err
@@ -413,7 +424,8 @@ func PRCode(ctx context.Context, repo, number, mark, base, head string) (Code, e
 	if _, err := git(ctx, 120*time.Second, dir, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", "+refs/heads/"+base+":"+ref); err != nil {
 		return Code{}, err
 	}
-	forked, err := git(ctx, 0, dir, "merge-base", head, ref)
+	onto := commit(ctx, dir, ref)
+	forked, err := git(ctx, 0, dir, "merge-base", head, onto)
 	_, _ = git(ctx, 0, dir, "update-ref", "-d", ref)
 	if err != nil {
 		return Code{}, err
@@ -423,8 +435,37 @@ func PRCode(ctx context.Context, repo, number, mark, base, head string) (Code, e
 		return Code{}, err
 	}
 	c := Code{Dir: dir, Mark: mark, Tree: strings.TrimSpace(tree), Base: strings.TrimSpace(forked)}
-	c.Seen, c.Fresh = fresh(ctx, dir, mark, c.Tree, c.Base)
+	seen, was := marked(ctx, dir, mark)
+	if seen == "" && reviewed != nil {
+		at, err := reviewed()
+		if err != nil {
+			return Code{}, err
+		}
+		if seen, was = reviewedAt(ctx, dir, at, onto); seen == "" {
+			return c, nil
+		}
+	}
+	c.Seen, c.Fresh = fresh(ctx, dir, seen, was, c.Tree, c.Base)
 	return c, nil
+}
+
+// reviewedAt: at, fetched when it isn't there (force-pushed away, say), and
+// what it forked off; "": gone
+func reviewedAt(ctx context.Context, dir, at, onto string) (seen, was string) {
+	if at == "" {
+		return "", ""
+	}
+	if commit(ctx, dir, at) == "" {
+		_, _ = git(ctx, 120*time.Second, dir, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", at)
+	}
+	if seen = commit(ctx, dir, at); seen == "" {
+		return "", ""
+	}
+	forked, err := git(ctx, 0, dir, "merge-base", seen, onto)
+	if err != nil {
+		return "", ""
+	}
+	return seen, strings.TrimSpace(forked)
 }
 
 // Mark: tree seen, forked off base ("": nothing): the commit it's kept as.

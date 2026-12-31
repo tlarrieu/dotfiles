@@ -105,7 +105,17 @@ var native = map[string]func(a args) (string, error){
 		return marshal(work.CodeOf(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3), a.list[min(4, len(a.list)):]...))
 	},
 	"pr_code": func(a args) (string, error) {
-		return marshal(work.PRCode(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3), a.at(4)))
+		reviewed := func() (string, error) {
+			c, err := github.Default()
+			if err != nil {
+				return "", err
+			}
+			return c.LastReviewed(a.ctx, a.at(0), a.number(1))
+		}
+		if !strings.HasPrefix(a.at(2), "pull:") { // mine: comments on it aren't a review of it
+			reviewed = nil
+		}
+		return marshal(work.PRCode(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3), a.at(4), reviewed))
 	},
 	"work_mark": func(a args) (string, error) { return work.Mark(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3)) },
 	"work_uncommitted": func(a args) (string, error) {

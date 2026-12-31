@@ -14,9 +14,10 @@ import (
 )
 
 // The Code tab, one of two diffs, 3 going from one to the other: Code, all of
-// a row's work, and Unseen, what changed since I last marked it seen (space). From
-// where it's checked out, as it is there; checked out nowhere, or behind its
-// pull request: GitHub's diff, Unseen then told from its clone here.
+// a row's work, and Unseen, what changed since I last marked it seen (space), or
+// last reviewed it when I never did. From where it's checked out, as it is
+// there; checked out nowhere, or behind its pull request: GitHub's diff, Unseen
+// then told from its clone here.
 
 // codeDir: the checkout r's code is in ("": none); a pull request's, its
 // agent's, else the only one

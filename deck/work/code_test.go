@@ -265,9 +265,11 @@ func TestPRCode(t *testing.T) {
 		them.git("push", "-qf", "origin", "HEAD:refs/pull/7/head")
 		return them.head()
 	}
+	last := ""
+	reviewed := func() (string, error) { return last, nil }
 	code := func(head string) Code {
 		t.Helper()
-		c, err := PRCode(context.Background(), "acme/api", "7", "pull:acme/api#7", "", head)
+		c, err := PRCode(context.Background(), "acme/api", "7", "pull:acme/api#7", "", head, reviewed)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -280,7 +282,48 @@ func TestPRCode(t *testing.T) {
 	if c.Seen != "" || c.Fresh != "" {
 		t.Fatalf("never seen: %+v", c)
 	}
-	r.see(c)
+
+	// Never marked, reviewed: new since then; rebased since, from a commit
+	// no longer on it; one that's gone: never seen
+	last = them.head()
+	if c := code(them.head()); c.Seen != last || c.Fresh != "" {
+		t.Errorf("reviewed as it is: %+v", c)
+	}
+	them.write("r.txt", "since\n")
+	them.commit("since")
+	if c := code(push()); c.Seen != last || changed(c.Fresh) != "+since" {
+		t.Errorf("since my review: %+v", c)
+	}
+	them.git("checkout", "-q", "main")
+	them.write("early.txt", "early\n")
+	them.commit("base moves early")
+	them.git("push", "-q", "origin", "main")
+	them.git("checkout", "-q", "theirs")
+	them.git("rebase", "-q", "main")
+	if c := code(push()); c.Seen != last || changed(c.Fresh) != "+since" {
+		t.Errorf("rebased since my review: %+v", c)
+	}
+	run(t, up, "config", "uploadpack.allowAnySHA1InWant", "true") // as GitHub
+	them.write("r.txt", "since\nread\n")
+	them.commit("read")
+	last = push()
+	them.write("r.txt", "since\nread\nafter\n")
+	them.git("commit", "-qa", "--amend", "-m", "after")
+	head := push()
+	if commit(context.Background(), r.dir, last) != "" {
+		t.Fatal("already in my clone")
+	}
+	if c := code(head); c.Seen != last || changed(c.Fresh) != "+after" {
+		t.Errorf("reviewed, not in my clone: %+v", c)
+	}
+	last = strings.Repeat("1", 40)
+	if c := code(them.head()); c.Seen != "" || c.Fresh != "" || c.Tree == "" {
+		t.Errorf("reviewed, gone: %+v", c)
+	}
+	them.git("reset", "-q", "--hard", "HEAD~1")
+	last = push() // on a mark, never asked about
+	r.see(code(last))
+	reviewed = func() (string, error) { t.Error("asked, though marked"); return "", nil }
 	them.write("n.txt", "one\ntwo\n")
 	them.commit("two")
 	if got := changed(code(push()).Fresh); got != "+two" {
@@ -299,7 +342,7 @@ func TestPRCode(t *testing.T) {
 	if r.git("rev-parse", "refs/remotes/origin/main") != was || strings.Contains(r.git("for-each-ref"), "refs/deck/base") {
 		t.Error("my clone's refs touched, or deck's left there")
 	}
-	if _, err := PRCode(context.Background(), "acme/none", "7", "x", "", "x"); err == nil {
+	if _, err := PRCode(context.Background(), "acme/none", "7", "x", "", "x", nil); err == nil {
 		t.Error("no clone, no error")
 	}
 }
