@@ -171,7 +171,11 @@ func (w *world) stale(r result, dir, when, why string) {
 	}
 }
 
-func ago(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
+// started: ago's now: the same date each time a test asks for it, a second
+// passing in between or not (a request is known by its date)
+var started = time.Now()
+
+func ago(d time.Duration) string { return started.Add(-d).UTC().Format(time.RFC3339) }
 
 func write(t *testing.T, path, data string) {
 	t.Helper()
