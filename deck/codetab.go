@@ -176,10 +176,10 @@ func (m *model) codeCount(r *board.Row, tab int) string {
 	return ""
 }
 
-// codeName: its tab's, with its count, told apart when never marked seen: what's
-// new since is the Unseen side's to tell
-func (m *model) codeName(r *board.Row, tab int) string {
-	name := pillName(tab) + m.codeCount(r, tab)
+// codeName: the Code tab's, on both its sides, with the count of all of it; told
+// apart when never marked seen: what's new since is its side pill's to tell
+func (m *model) codeName(r *board.Row) string {
+	name := tabNames[tabDiff] + m.codeCount(r, tabDiff)
 	if m.newOf(r) == nil && m.codeUnseen(r) {
 		name = gUnseen + " " + name
 	}

@@ -50,7 +50,7 @@ func TestJobsTab(t *testing.T) {
 		}
 	}
 	v := screen(m)
-	wantIn(t, v, "Agent │"+pillCount(4)+gCapRight+gCapRight, "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
+	wantIn(t, v, " Agent"+gCapRight+pillCount(4)+gCapRight, "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
 		"monitor · 18m left ─╮", "start -> running (ticks=481)", "╰─ … 3 more ─", gAgentRunning+" Rounding review", "subagent · 2m10 · 61k", "Grep round(", "╰─ … 11 more ─",
 		"╭─ Over · 2 done, 1 failed ─", "│ "+gFailure+" Run the slow specs", "exit 1")
 	for _, width := range []int{20, 34, 60, 120} {

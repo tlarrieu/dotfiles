@@ -34,7 +34,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	wantIn(t, view, "Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Activity │ "+pickDigits[0].glyph)
+		"Activity │ "+pickDigits[1].glyph)
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}

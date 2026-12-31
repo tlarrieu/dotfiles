@@ -303,7 +303,7 @@ func TestTicketNews(t *testing.T) {
 		t.Fatalf("on %d, unseen %v", m.shownTab(), m.unseen(r))
 	}
 	v := screen(m)
-	inOrder(t, v, gSideOn+" Activity │ "+pickDigits[1].glyph, "Waiting on you", "Two customers", "Looking into it", "New since", "space: seen", "assigned it to Dave")
+	inOrder(t, v, " Activity │ ", "Waiting on you", "Two customers", "Looking into it", "New since", "space: seen", "assigned it to Dave")
 	if strings.Contains(v, "Odd") || strings.Contains(v, "Triage to Todo") {
 		t.Errorf("a label's, mine:\n%s", v)
 	}
@@ -347,7 +347,7 @@ func TestNewsPending(t *testing.T) {
 		t.Fatalf("on %d, %+v", m.shownTab(), n)
 	}
 	v := screen(m)
-	wantIn(t, v, gSideOn+" "+gDraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
+	wantIn(t, v, gDraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
 	if strings.Contains(v, "Still open") {
 		t.Errorf("waiting too:\n%s", v)
 	}

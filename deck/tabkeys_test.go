@@ -1,12 +1,17 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"deck/board"
 	"deck/transcript"
@@ -154,15 +159,7 @@ func TestTabEdges(t *testing.T) {
 			t.Fatalf("clicked: on %d, want %d", m.shownTab(), want)
 		}
 	}
-	for _, c := range []struct {
-		tab, other int
-		lit        bool
-	}{{tabDiff, tabNew, true}, {tabNew, tabDiff, false}} {
-		if other, lit, ok := m.otherSide(r, c.tab); other != c.other || lit != c.lit || !ok {
-			t.Errorf("%d: other side %d, lit %v, %v", c.tab, other, lit, ok)
-		}
-	}
-	if _, _, ok := m.otherSide(r, tabMain); ok {
+	if _, ok := m.sideCount(r, tabMain); ok {
 		t.Error("Overview has another side")
 	}
 
@@ -193,8 +190,8 @@ func TestTabEdges(t *testing.T) {
 	}
 	whole := m.wholeOf(r)
 	whole.files = append(whole.files, whole.files[0], whole.files[0])
-	if got, ok := m.sideCount(r, tabNew); got != pillCount(len(whole.files)) || !ok {
-		t.Errorf("Unseen's other side, nothing waiting: %q", got)
+	if got, ok := m.sideCount(r, tabNew); got != pillCount(1) || !ok || m.codeName(r) != "Code"+pillCount(len(whole.files)) {
+		t.Errorf("on Unseen: %q, %q", m.codeName(r), got)
 	}
 	m.diffs[workKey(m.codeDir(r))].fresh = nil
 	if none, _ := bar(tabMain, 100); strings.Contains(none, gCapRight+gCapRight) || strings.Contains(none, side(1)) {
@@ -275,7 +272,7 @@ func TestTabOpenedEarly(t *testing.T) {
 		t.Fatalf("not there yet: on %d", m.shownTab())
 	}
 	m.details[key] = d
-	if v := screen(m); m.shownTab() != tabNews || !strings.Contains(v, gSideOn+" Activity") {
+	if screen(m); m.shownTab() != tabNews {
 		t.Errorf("there: on %d", m.shownTab())
 	}
 	press(m, "2")
@@ -325,56 +322,81 @@ func TestSideCodeMissing(t *testing.T) {
 		if failed {
 			m.Update(diffMsg{key: diffKey(r), err: "no network"})
 		}
-		if count, ok := m.sideCount(r, tabNew); count != "" || !ok || m.sideMark(r, tabNew) != gSideOn+" " {
+		if count, ok := m.sideCount(r, tabNew); count != pillCount(1) || !ok {
 			t.Errorf("failed %v: %q %v", failed, count, ok)
 		}
 	}
 }
 
-// What's told of each tab's other side: nothing when it's empty, or not known
-// yet; there without a count when none tells what's in it
+// What each side pill counts, the same from both sides; none when nothing's
+// there, 0 when it counts none of what is
 func TestSideCount(t *testing.T) {
 	m, r := newsModel(t)
-	is := func(what string, r *board.Row, tab int, want string, wantOK bool) {
+	is := func(what string, r *board.Row, tabs [2]int, want string, wantOK bool) {
 		t.Helper()
-		if got, ok := m.sideCount(r, tab); got != want || ok != wantOK {
-			t.Errorf("%s: %q %v, want %q %v", what, got, ok, want, wantOK)
+		for _, tab := range tabs {
+			if got, ok := m.sideCount(r, tab); got != want || ok != wantOK {
+				t.Errorf("%s, from %d: %q %v, want %q %v", what, tab, got, ok, want, wantOK)
+			}
 		}
 	}
-	is("a pull request's threads", r, tabNews, pillCount(1), true)
-	m.details[detailKey(r)].Threads[0].Resolved = true
-	is("all resolved", r, tabNews, "", true)
+	talk, agent := [2]int{tabActivity, tabNews}, [2]int{tabAgent, tabJobs}
+	is("a pull request's news", r, talk, pillCount(m.newsOf(r).count()), true)
+	d := m.details[detailKey(r)]
+	d.Threads[0].Draft, d.Reviews, d.History = true, nil, nil
+	is("my drafts alone", r, talk, pillCount(0), true)
 
 	ticket := &board.Row{Key: "linear:X-9", Ticket: &board.Ticket{ID: "X-9"}}
-	is("a ticket's, not fetched", ticket, tabNews, "", false)
+	is("a ticket's, not fetched", ticket, talk, "", false)
+	m.seen[ticket.Key] = seenMark{m.now.Add(-time.Hour), "1"}
 	m.tickets["X-9"] = &ticketDetail{fetched: fetched{at: m.now}}
-	is("its history alone", ticket, tabNews, "", true)
-	if got := m.sideMark(ticket, tabNews); got != gSideOn+" " {
-		t.Errorf("its history alone: marked %q", got)
-	}
-	m.tickets["X-9"].Comments = make([]ticketComment, 2)
-	is("its comments", ticket, tabNews, pillCount(2), true)
+	is("nothing new", ticket, talk, "", false)
+	m.tickets["X-9"].History = []ticketEvent{{"assignee_change", "Erin", m.now, []string{"Assigned it to ", "Dave", ""}, false}}
+	is("its history alone", ticket, talk, pillCount(1), true)
 
 	r.Session = "s-jobs"
-	is("no jobs", r, tabAgent, "", false)
+	is("no jobs", r, agent, "", false)
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubRunning}}}
-	for tab, want := range map[int]string{tabAgent: gSideOff + " ", tabJobs: gSideOn + " ", tabMain: "", tabNews: gSideOn + " "} {
-		if got := m.sideMark(r, tab); got != want {
-			t.Errorf("tab %d: marked %q, want %q", tab, got, want)
-		}
-	}
-	is("one running", r, tabAgent, pillCount(1), true)
-	is("one running, from its jobs", r, tabJobs, "", true)
+	is("one running", r, agent, pillCount(1), true)
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubDone, Last: m.now}}}
-	is("over, listed still", r, tabAgent, "", true)
-	pills := func(tab int, name string) string {
-		return ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tab, name, true, keys)} }, []int{tab}, tab, 100)[0])
-	}
+	is("over, listed still", r, agent, pillCount(0), true)
 	m.cursor = slices.Index(m.visible, r)
-	if v := pills(tabAgent, "Agent"); !strings.HasSuffix(v, gCapRight+gCapRight) {
-		t.Errorf("jobs over: no edge: %q", v)
+	if v := ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tabAgent, "Agent", true, keys)} }, []int{tabAgent}, tabAgent, 100)[0]); !strings.HasSuffix(v, gCapRight+pillCount(0)+gCapRight) {
+		t.Errorf("jobs over: no 0: %q", v)
 	}
-	if v := pills(tabNews, "Activity"); !strings.HasSuffix(v, gCapRight+gCapRight) {
-		t.Errorf("threads all resolved: no edge: %q", v)
+}
+
+// A side pill's color: the mode's, whole while its side is shown, softer while
+// it isn't; grey behind a tab not shown. Nothing moves from one to the other
+func TestSideLit(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	none := loadPalette()
+	t.Cleanup(func() { lipgloss.SetColorProfile(was); none.apply(); useMode(modeNormal) })
+	if err := os.MkdirAll(themeDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	theme := `{"accent":"#d9541c","band":"#ebbfa7","bg":"#f4ede4","fg":"#2b2826","green":"#5f7a2a","blue":"#3a5f94","magenta":"#b05462","cyan":"#2f7d6d","red":"#c23a2e","yellow":"#b07a12"}`
+	if err := os.WriteFile(filepath.Join(themeDir(), "theme.json"), []byte(theme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loadPalette().apply()
+	for mode, c := range map[barMode]string{modeNormal: "#d9541c", modeInsert: "#5f7a2a", modeVisual: "#3a5f94", modeCommand: "#b05462", modeLines: "#2f7d6d"} {
+		useMode(mode)
+		draw := func(on, lit bool) string { return edged(tabPill(tabAgent, "Agent", on, true), pillCount(1), on, lit) }
+		lit, off, other := draw(true, true), draw(true, false), draw(false, false)
+		if !strings.Contains(lit, bandLit.text.Render(pillCount(1))) || bandLit.text.GetBackground() != lipgloss.Color(c) {
+			t.Errorf("mode %d, shown: %q", mode, lit)
+		}
+		if soft := lipgloss.Color(blend(c, "#f4ede4", 0.5)); bandSide.GetBackground() != soft || !strings.Contains(off, bandSide.Render(pillCount(1))) {
+			t.Errorf("mode %d, not shown: %q", mode, off)
+		}
+		if !strings.Contains(other, behind.Render(pillCount(1))) {
+			t.Errorf("mode %d, another tab's: %q", mode, other)
+		}
+		if ansi.Strip(lit) != ansi.Strip(off) || ansi.Strip(off) != ansi.Strip(other) {
+			t.Errorf("mode %d: moved: %q, %q, %q", mode, lit, off, other)
+		}
 	}
 }

@@ -198,8 +198,8 @@ func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Ren
 type tabSpot struct{ x, end, tab int }
 
 // tabBar: pills two cells apart, their spots noted, to be joined by a cell: the
-// other is each one's, its other side's edge there when something's in it, wider
-// by that side's count. Too wide: those counts go first, the edges kept, then
+// other is each one's, its side pill's edge there when something's on that side,
+// wider by its count. Too wide: those counts go first, the edges kept, then
 // keys, then the last tabs; the active one kept.
 func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int) []string {
 	pills, sides := build(true), map[int]string{} // by tab: those with an edge
@@ -241,8 +241,7 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	for i, p := range pills {
 		spot := tabSpot{x, x + w(p), tabs[i]}
 		if count, ok := sides[tabs[i]]; ok {
-			_, lit, _ := m.otherSide(m.selected(), tabs[i])
-			pills[i] = edged(p, count, tabs[i] == on, lit)
+			pills[i] = edged(p, count, tabs[i] == on, tabs[i] == on && newSide(on))
 			spot.end += w(count) + 1
 		} else if i < len(pills)-1 {
 			pills[i] += " "
@@ -253,77 +252,56 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	return pills
 }
 
-// edged: a second card behind p, a tab's pill, a cell more than count, told
-// on it ("": its edge alone); lit: what's on it waits
+// edged: p's side pill behind it, a cell more than count, told on it ("": its
+// edge alone). Of the tab shown (on): in the mode's color, whole once lit (its
+// side the one shown), else between the pill's and that; of another: grey
 func edged(p, count string, on, lit bool) string {
-	back, text := behind, plain()
-	if lit {
-		back, text = accent, bandLit.text
-	}
-	c, front := back.GetForeground(), pillCap
+	side, front := behind, pillCap
 	if on {
-		front = bandCap
+		side, front = bandSide, bandCap
+		if lit {
+			side = bandLit.text
+		}
 	}
 	under, ok := strings.CutSuffix(p, front.Render(gCapRight))
-	if behind.GetForeground() == (lipgloss.NoColor{}) || !ok { // no theme: no two tones to tell the cards apart by
-		if !lit {
-			back = dim
+	if behind.GetBackground() == (lipgloss.NoColor{}) || !ok { // no theme: no two tones to tell the cards apart by
+		side = dim
+		if lit {
+			side = bandCap.Bold(true)
 		}
-		return p + back.Render(count+")")
+		return p + side.Render(count+")")
 	}
+	c := side.GetBackground()
 	if count != "" {
-		count = text.Background(c).Render(count)
+		count = side.Render(count)
 	}
-	return under + front.Background(c).Render(gCapRight) + count + back.Render(gCapRight)
+	return under + front.Background(c).Render(gCapRight) + count + lipgloss.NewStyle().Foreground(c).Render(gCapRight)
 }
 
-// otherSide: the tab t's key goes to from it. lit: something new there, or
-// jobs running. ok false: it has no other side
-func (m *model) otherSide(r *board.Row, t int) (other int, lit, ok bool) {
-	if r == nil {
-		return 0, false, false
-	}
-	switch t {
-	case tabActivity:
-		return tabNews, true, m.newsOf(r).any()
-	case tabNews:
-		return tabActivity, false, true
-	case tabDiff:
-		return tabNew, true, m.newOf(r) != nil
-	case tabNew:
-		return tabDiff, false, true
-	case tabAgent:
-		return tabJobs, m.jobsRunning(r) > 0, m.jobsShown(r)
-	case tabJobs:
-		return tabAgent, false, true
-	}
-	return 0, false, false
-}
+// newSide: whether t is the side of a tab its side pill is for: what's new,
+// unseen, or the jobs
+func newSide(t int) bool { return t == tabNews || t == tabNew || t == tabJobs }
 
-// sideCount: the count of the tab t's other side, as on its own pill; ok false:
-// none, or nothing in it. "", ok: something no count tells (jobs all over, still
-// listed; an Activity of history alone, or threads resolved; news of my drafts
-// alone; all of the code, not fetched, or failed to be; an agent's transcript)
+// sideCount: what the side pill of t's tab counts, the same from both its
+// sides; ok false: none, nothing there. 0: something it doesn't count (jobs all
+// over, still listed; my drafts alone)
 func (m *model) sideCount(r *board.Row, t int) (count string, ok bool) {
-	other, _, ok := m.otherSide(r, t)
+	if r == nil {
+		return "", false
+	}
+	switch {
+	case talkTab(t):
+		n := m.newsOf(r)
+		count, ok = pillCount(n.count()), n.any()
+	case codeTab(t):
+		count, ok = m.codeCount(r, tabNew), m.newOf(r) != nil
+	case agentSide(t):
+		count, ok = m.jobsCount(r), m.jobsShown(r)
+	}
 	if !ok {
 		return "", false
 	}
-	switch other {
-	case tabActivity:
-		count = m.talkCount(r)
-	case tabNews:
-		count = pillCount(m.newsOf(r).count())
-	case tabDiff, tabNew:
-		count = m.codeCount(r, other)
-	case tabJobs:
-		count = m.jobsCount(r)
-	}
-	ok = count != "" && talkTab(other) || agentSide(other) || other == tabDiff && m.tabBlank(r, tabDiff)
-	if count == pillCount(0) {
-		count = ""
-	}
-	return count, ok || count != ""
+	return count, true
 }
 
 // talkCount: the Activity tab's: a ticket's comments, a pull request's open
@@ -2420,26 +2398,22 @@ func (m *model) viewDetail(width int) string {
 		count := ""
 		switch i {
 		case tabDiff, tabNew:
-			name = m.codeName(r, i)
+			name = m.codeName(r)
 		case tabAgent, tabJobs:
-			name = m.agentName(r, i)
+			name = m.agentName(r)
 		}
 		if fetched {
 			switch i {
 			case tabMain:
 				count = pillCount(checksCount(d.Checks))
 			case tabActivity, tabNews:
-				told := m.newsOf(r).count()
-				count = pillCount(told)
-				if i == tabActivity {
-					count = m.talkCount(r)
-				}
+				count = m.talkCount(r)
 				if n := drafts(d.Threads); n > 0 {
 					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
 				}
 			}
 		}
-		names = append(names, m.sideMark(r, i)+name+count)
+		names = append(names, name+count)
 		ids = append(ids, i)
 	}
 	tabs := m.tabBar(func(keys bool) []string {

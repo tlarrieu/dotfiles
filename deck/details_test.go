@@ -224,7 +224,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, gSideOn+" Activity │ ", "rspec", "(not counted)", "1 skipped")
+	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, " Activity │ ", "rspec", "(not counted)", "1 skipped")
 	if strings.Index(v, "rspec") > strings.Index(v, "build") {
 		t.Error("failing check not first")
 	}
@@ -401,7 +401,7 @@ func TestActivity(t *testing.T) {
 	// in parens
 	m.details["pr:acme/api#4127"] = &d
 	pick(t, m, "#4127")
-	if want := gDraftComment + " Activity │" + pillCount(m.newsOf(m.selected()).count()) + "(3)"; !shown(m, want) {
+	if want := gDraftComment + " Activity │" + m.talkCount(m.selected()) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	quiet(m, "pr:acme/api#4127")

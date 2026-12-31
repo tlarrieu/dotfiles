@@ -140,7 +140,6 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 		}
 	}
 	talk := "Activity" + m.talkCount(r)
-	told := m.newsOf(r).count()
 	return m.pane(r, []paneTab{
 		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
 		{tabActivity, talk, func() []string {
@@ -151,7 +150,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 				return ticketTalkStops(d, r.Ticket.PRs, r.URL, width, m.now, m.spin.View(), m.lookSince)
 			})
 		}, false},
-		{tabNews, pillName(tabNews) + pillCount(told), func() []string {
+		{tabNews, talk, func() []string {
 			return m.tabStops(r.Key, tabNews, width, func() ([]string, []stop) { return m.newsStops(r, width) })
 		}, false},
 	}, width, height)
@@ -169,12 +168,12 @@ type paneTab struct {
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
 	for _, tab := range []int{tabDiff, tabNew} {
-		tabs = append(tabs, paneTab{tab, m.codeName(r, tab), func() []string { return m.diffContent(r, tab, width) }, false})
+		tabs = append(tabs, paneTab{tab, m.codeName(r), func() []string { return m.diffContent(r, tab, width) }, false})
 	}
 	if m.jobsShown(r) {
-		tabs = append(tabs, paneTab{tabJobs, m.agentName(r, tabJobs), func() []string { return m.jobsContent(r, width) }, false})
+		tabs = append(tabs, paneTab{tabJobs, m.agentName(r), func() []string { return m.jobsContent(r, width) }, false})
 	}
-	byTab := map[int]paneTab{tabAgent: {tabAgent, m.agentName(r, tabAgent), nil, false}}
+	byTab := map[int]paneTab{tabAgent: {tabAgent, m.agentName(r), nil, false}}
 	for _, t := range tabs {
 		byTab[t.tab] = t
 	}
@@ -191,7 +190,7 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	pills := m.tabBar(func(keys bool) []string {
 		var pills []string
 		for _, i := range ids {
-			pills = append(pills, tabPill(i, m.sideMark(r, i)+byTab[i].name, i == on.tab, keys))
+			pills = append(pills, tabPill(i, byTab[i].name, i == on.tab, keys))
 		}
 		return pills
 	}, ids, on.tab, width)

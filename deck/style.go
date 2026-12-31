@@ -129,13 +129,6 @@ const (
 // md magnify: the search
 const gSearch = string(rune(0xF0349))
 
-// A tab's two sides, as a switch: on, the one of what's new, unseen or running;
-// off, the one of all of it. Filled and outlined, told apart at a glance
-const (
-	gSideOn  = "󰔡" // md toggle switch
-	gSideOff = "󰨙" // md toggle switch off outline
-)
-
 // md creation (sparkles): a row's activity new since I last looked, last of
 // its icons
 const gUnseen = string(rune(0xF0674))
