@@ -218,6 +218,22 @@ that this path gets it (its callers, the scopes and limits on the way).
 Can't name both: leave it out. A cost only a hypothetical caller would pay
 is no point.
 
+Look beyond the diff for what it breaks: the code it leaves untouched but
+that relies on what it changes. For each thing changed, renamed or removed
+(a signature, a return value or its shape, an error raised, a default, a
+constant, a column, a validation, a callback, a scope, an event or job's
+payload, an API's response, a config key, a shared component or style), search
+the whole repository for its users and read them: callers, subclasses and
+overrides, code reaching it by name (metaprogramming, strings, routes,
+templates, translations), jobs and scheduled tasks, scripts, other apps or
+packages of the repository, the tests and factories. Check too what each side
+assumes of the other: data stored before the change, jobs enqueued and clients
+still running the old code while it deploys, sibling paths needing the same
+change. A breakage point names the untouched code that breaks (file and line)
+and the case where it does, read there, not guessed from a search's hits.
+Can't: leave it out. A user of it outside the repository, that you can't read,
+is no point: name it as unchecked.
+
 Stay consistent with what the user said on it already (see the task): never
 report as a point something going against an earlier comment of theirs (a
 change they asked for, an approach they agreed to or turned down in a reply).
@@ -304,6 +320,13 @@ numbering across the sections below). For each:
 
 Write it tersely, for someone reading fast: no preamble, no closing summary,
 no repeating a point in other words.
+
+Then, in a separate section, what it breaks outside the diff, the most severe
+first (same format: its file and lines, and its excerpt, those of the change
+that causes it, so that it can be commented on there; its why naming the
+untouched code that breaks, with its file and line, and when). End it with one
+line: what you searched for and whose users you read, and what you could not
+check (nothing breaks: that line alone).
 
 Then, in a separate section, performance issues, the most costly first (same
 format, its why naming the data size or call pattern that makes it hurt;

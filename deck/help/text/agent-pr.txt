@@ -11,7 +11,9 @@ worktree at its latest commit, for one of these tasks:
            then merges the base branch in and pushes, then asks me
            (the only push it makes unasked)
   review   review it (someone else's), critically: design and naming first,
-           bugs on the side; in the session, changing nothing. It first
+           then what it breaks in the code it leaves untouched (whose users
+           of what changed it looks up), performance, bugs on the side; in
+           the session, changing nothing. It first
            goes over what I said on it already, telling whether each point
            was addressed, and never contradicts me: it flags that for me to
            settle instead (neither is ever posted). Asked to
