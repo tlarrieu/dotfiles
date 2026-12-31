@@ -374,16 +374,17 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		if strings.HasPrefix(p.text, "! ") {
 			lead = ""
 		}
-		lines := wrap(lead+p.text, inner, faint)
-		state := "sending"
 		if p.queued {
-			state = gPromptQueued + " queued"
+			lead = gPromptQueued + " "
 		}
+		lines := wrap(lead+p.text, inner, faint)
 		card := cardBox(lines, width)
 		if i == on {
 			card = m.workingCard(lines, m.thinkingLabel(p.at, 0), width)
 		}
-		card[0] = cardLabel(state, width)
+		if !p.queued {
+			card[0] = cardLabel("sending", width)
+		}
 		out = append(out, card...)
 	}
 	return out

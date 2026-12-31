@@ -847,7 +847,7 @@ func (m *model) landPrompt(content []string, room int) {
 		if dir < 0 && i >= start || dir > 0 && to >= 0 {
 			break
 		}
-		if (dir < 0 || i > start) && strings.HasPrefix(ansi.Strip(content[i]), "╭") && strings.HasPrefix(ansi.Strip(content[i+1]), "│ "+gPrompt+" ") {
+		if (dir < 0 || i > start) && strings.HasPrefix(ansi.Strip(content[i]), "╭") && opensPrompt(content[i+1]) {
 			to = i
 		}
 	}
@@ -869,7 +869,7 @@ const pinnedPromptLines = 3
 // pinned: which lines its first rows are of (-1: none's)
 func stickyPrompt(full []string, start int, lines []string, width int) (out []string, pinned []int) {
 	top, bottom, ok := stickyCard(full, start)
-	if !ok || !strings.HasPrefix(ansi.Strip(full[top+1]), "│ "+gPrompt+" ") {
+	if !ok || !opensPrompt(full[top+1]) {
 		return lines, nil
 	}
 	rule := top + 1
@@ -904,4 +904,10 @@ func stickyPrompt(full []string, start int, lines []string, width int) (out []st
 	}
 	out = append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)
 	return append(append(out, full[rule]), lines[head:]...), append(pinned[:len(prompt)+1:len(prompt)+1], -1)
+}
+
+// opensPrompt: a card's first line, of a prompt of mine, waiting maybe
+func opensPrompt(line string) bool {
+	l := ansi.Strip(line)
+	return strings.HasPrefix(l, "│ "+gPrompt+" ") || strings.HasPrefix(l, "│ "+gPromptQueued+" ")
 }
