@@ -59,6 +59,7 @@ const (
 	gAnnotation     = "" // cod note: my note on a row
 	gMain           = ""
 	gUnpushed       = "󰄝"
+	gVerify         = "󰶚" // md shield search: my code checked before its push
 	gLeftover       = "󰩺" // md trash can outline: a backup branch no longer needed
 	gChangesLocal   = "󰴓"
 	gAgentRunning   = "󱚣"

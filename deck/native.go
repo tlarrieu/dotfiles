@@ -10,6 +10,7 @@ import (
 
 	"deck/agentd/wire"
 	"deck/agents"
+	codecheck "deck/check"
 	"deck/github"
 	"deck/linear"
 	"deck/sentry"
@@ -129,6 +130,12 @@ var native = map[string]func(a args) (string, error){
 			return "", err
 		}
 		return "", work.Send(a.ctx, a.at(0), p)
+	},
+	// My code checked before its push (deck/check), by the daemon
+	"check_start": func(a args) (string, error) { return checkStart(a.at(0), a.at(1), a.at(2)) },
+	"check_read":  func(a args) (string, error) { return marshal(codecheck.Read(a.at(0))) },
+	"check_stop": func(a args) (string, error) {
+		return "", wire.Do(wire.Request{Do: "check-stop", Dir: a.at(0)})
 	},
 	"work_to_default": func(a args) (string, error) {
 		return work.ToDefault(a.ctx, a.at(0))

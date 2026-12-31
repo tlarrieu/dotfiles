@@ -1107,11 +1107,11 @@ var keyRows = []struct {
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"ctrl+s", "git status"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled, code seen"},
-			{"p", "push (no PR)"}, {"x", "delete backup branch"}}, nil},
+			{"p", "verify, push (no PR)"}, {"x", "delete backup branch"}}, nil},
 		{agentGroup, [][2]string{{"I", "new (anywhere)"}, {"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"x", "Jobs: stop, then clear"}, {"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
-			{"p", "agent: push, resolve"}, {"O", "open merge queue"}}, nil},
+			{"p", "verify, agent pushes"}, {"O", "open merge queue"}}, nil},
 		{"Linear", [][2]string{{"s", "status"}, {"p", "priority"},
 			{"a", "assignee, project's lead"}, {"l", "labels"}, {"P", "move to a project"}, {"v", "project's status update"},
 			{"gp", "pin projects (anywhere)"}}, nil},
@@ -1374,6 +1374,7 @@ func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipglo
 		loader = m.spin.View()
 	}
 	out := indicators(m.withSubagents(m.withNewsCounts(r)), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, loader, pulse, g)
+	out = m.verifyMark(r, pulse) + out
 	if put := m.putMark(r); put != "" {
 		return glowed(dim, g).Render(put+" ") + out
 	}
@@ -2269,7 +2270,7 @@ func (m *model) viewList(width int) string {
 	for i := range lines {
 		if draw := drawn[m.offset+i]; draw != nil {
 			lines[i] = draw()
-			if at, ok := rowOf[m.offset+i]; ok && at >= 0 && (i > 0 || sticky < 0) && shippedGlows() && rowGlows(m.visible[at]) {
+			if at, ok := rowOf[m.offset+i]; ok && at >= 0 && (i > 0 || sticky < 0) && shippedGlows() && (rowGlows(m.visible[at]) || m.verifyRuns(ownRow(m.visible[at]))) {
 				m.glowRows[i] = func() string { return fit(draw()) }
 			}
 		}

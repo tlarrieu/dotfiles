@@ -133,6 +133,7 @@ func main() {
 		m.drafts = loadDrafts(m.draftsDir)
 		m.loadUnsent(unsentDir())
 		m.clearedFile = clearedFile()
+		verifyLog = verifyLogFile()
 		m.jobsCleared = loadCleared(m.clearedFile)
 		m.keptDir = keptDir()
 		m.loadKept(m.keptDir, keptKeys(m))

@@ -133,6 +133,9 @@ func eventLines(t transcript.Task) (lines []string, more int) {
 }
 
 func (m *model) jobsShown(r *board.Row) bool {
+	if r != nil && m.verifies[r.Key] != nil {
+		return true
+	}
 	if r == nil || r.Session == "" {
 		return false
 	}
@@ -144,8 +147,13 @@ func (m *model) jobsShown(r *board.Row) bool {
 	})
 }
 
+// checkAlone: its code's check, no agent: a Jobs tab without its other side
+func (m *model) checkAlone(r *board.Row) bool {
+	return r.Session == "" && m.eggFor(r) == noEgg && m.verifies[r.Key] != nil
+}
+
 func (m *model) jobsUp(r *board.Row) bool {
-	return m.jobsShown(r) && m.tabRow == r.Key && m.tab != tabAgent && (m.tab == tabJobs || m.overAgent == r.Key)
+	return m.checkAlone(r) || m.jobsShown(r) && m.tabRow == r.Key && m.tab != tabAgent && (m.tab == tabJobs || m.overAgent == r.Key)
 }
 
 func agentSide(t int) bool { return t == tabAgent || t == tabJobs }
@@ -163,7 +171,7 @@ func (m *model) agentName(r *board.Row) string {
 func (m *model) jobsCount(r *board.Row) string { return pillCount(m.jobsRunning(r)) }
 
 func (m *model) jobsRunning(r *board.Row) int {
-	n := 0
+	n := b2i(m.verifyRuns(r))
 	for _, s := range m.crews[r.Session].Subagents {
 		n += b2i(s.State == transcript.SubRunning)
 	}
@@ -175,7 +183,7 @@ func (m *model) jobsRunning(r *board.Row) int {
 
 func (m *model) jobsContent(r *board.Row, width int) []string {
 	running, over := m.jobs(r.Session)
-	var out []string
+	out := m.verifyCards(r, width)
 	for _, j := range running {
 		out = append(out, j.card(width)...)
 	}

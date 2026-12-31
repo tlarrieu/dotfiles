@@ -182,6 +182,7 @@ type model struct {
 	coming map[string]*coming
 	// When each checkout was last pushed by p
 	pushedAt map[string]time.Time
+	verifies map[string]*verify // by row
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them: by row key
 	edits map[string][]*rowEdit
@@ -1287,7 +1288,7 @@ func noPR(r *board.Row) bool {
 // agentTabShown: whether r's Agent tab has anything to show: its agent's
 // transcript, or why one wasn't started
 func (m *model) agentTabShown(r *board.Row) bool {
-	return r != nil && (r.Session != "" || m.eggFor(r) != noEgg)
+	return r != nil && (r.Session != "" || m.eggFor(r) != noEgg || m.checkAlone(r))
 }
 
 // shownTab: the tab shown: the one chosen on the row, while it has it; else
@@ -1339,6 +1340,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case toPushMsg:
 		m.gotToPush(msg)
+	case verifyStartedMsg:
+		return m, m.verifyStarted(msg)
+	case verifyReadMsg:
+		return m, m.verifyRead(msg)
 	case projectReadyMsg:
 		return m, m.gotProjectReady(msg)
 	case projectSpawnedMsg:
@@ -1942,7 +1947,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "alt+,", "ctrl+,": // ctrl+,: kitty sends alt+, in deck
 		return m.editSettings()
 	case "h":
-		if m.detailShown() && m.shownTab() == tabAgent {
+		if m.detailShown() && agentSide(m.shownTab()) {
 			m.toggleTools()
 			return nil
 		}

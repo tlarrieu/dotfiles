@@ -67,6 +67,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 		return m.agentPR(r, r.Task, "--send")
 	case "x":
+		if v := m.verifies[r.Key]; v != nil && m.detailShown() && m.shownTab() == tabJobs {
+			return m.verifyX(v)
+		}
 		if m.detailShown() && m.shownTab() == tabJobs && r.Session != "" {
 			return m.stopJobs(r)
 		}
@@ -78,6 +81,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		if q := m.requests[r.Session]; r.Session != "" && q != nil && m.answered[r.Session] != q.ID {
 			m.openAnswer(r.Session, q)
 			return nil
+		}
+		if v := m.toFix(r); v != nil {
+			return m.sendProblems(r, v)
 		}
 		if m.unsentNotes(r) > 0 {
 			return m.sendNotes(r)
@@ -124,7 +130,14 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 		m.warn("%s: nothing to push", r.Label())
 		return nil
 	}
-	return m.agentPR(r, "push")
+	if cmd, ok := m.pushAgain(r); ok {
+		return cmd
+	}
+	base := ""
+	if pr := m.prIn(m.checkoutOf(r)); pr != nil {
+		base = pr.Base
+	}
+	return m.verified(r, base, func() tea.Cmd { return m.agentPR(r, "push") })
 }
 
 // agentPR: task given to the agent on r, else to one spawned for it, its

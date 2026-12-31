@@ -229,7 +229,7 @@ func TestLead(t *testing.T) {
 	if m.action("x", pr); m.confirm != nil {
 		t.Error("x: closing its ticket's agent")
 	}
-	m.pushFor(pr)
+	drain(m, m.pushFor(pr)) // nothing there to check
 	if got := s.last(s.ran); got != "agent-pr --in "+dir+" push acme/api 1" || len(m.spawns) != 0 {
 		t.Errorf("p: %s, on their way %v", got, m.spawns)
 	}
