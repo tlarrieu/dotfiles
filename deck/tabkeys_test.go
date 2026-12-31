@@ -7,6 +7,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
+	"deck/transcript"
 )
 
 // bépo's ", «, », ( too. The chosen tab holds when its row loses another
@@ -127,18 +130,24 @@ func TestPillCount(t *testing.T) {
 	}
 }
 
-// A tab with another side: a card behind its pill, in the gap between two:
-// none moves as it comes and goes. Clicked again: the other side
+// A tab with another side: a card behind its pill, that side's count on it when
+// room, the tab shown or not; none with nothing in it. Clicked again,
+// there too: the other side
 func TestTabEdges(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
 	r := localWork(t, m, s, linesDiff, freshDiff)
 	press(m, "3")
+	end := false
 	click := func() {
 		_ = m.View()
 		listW, _ := m.panes()
 		i := slices.IndexFunc(m.tabSpots, func(s tabSpot) bool { return codeTab(s.tab) })
-		m.Update(tea.MouseMsg{X: listW + detailInset + m.tabSpots[i].x, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		x := m.tabSpots[i].x
+		if end = !end; end {
+			x = m.tabSpots[i].end - 1
+		}
+		m.Update(tea.MouseMsg{X: listW + detailInset + x, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	}
 	for _, want := range []int{tabDiff, tabNew, tabDiff} {
 		if click(); m.shownTab() != want {
@@ -158,16 +167,80 @@ func TestTabEdges(t *testing.T) {
 	}
 
 	ids := []int{tabDiff, tabMain}
-	bar := func() (string, int) {
+	bar := func(on, width int) (string, int) {
 		pills := m.tabBar(func(keys bool) []string {
-			return []string{tabPill(tabDiff, "Code", true, keys), tabPill(tabMain, "Overview", false, keys)}
-		}, slices.Clone(ids), tabDiff, 100)
-		return ansi.Strip(strings.Join(pills, " ")), m.tabSpots[1].x
+			return []string{tabPill(tabDiff, "Code", on == tabDiff, keys), tabPill(tabMain, "Overview", on == tabMain, keys)}
+		}, slices.Clone(ids), on, width)
+		text := strings.Join(pills, " ")
+		if at := m.tabSpots[1].x; !strings.Contains(ansi.Strip(ansi.TruncateLeft(text, at, "")), "Overview") {
+			t.Errorf("spots %v: %q", m.tabSpots, ansi.Strip(text))
+		}
+		return ansi.Strip(text), m.tabSpots[1].x
 	}
-	with, at := bar()
+	side := func(n int) string { return gCapRight + pillCount(n) + gCapRight }
+	counted, at := bar(tabDiff, 100)
+	if !strings.Contains(counted, side(1)) || strings.Contains(counted, "Unseen") {
+		t.Errorf("shown, its other side's count alone: %q", counted)
+	}
+	if other, was := bar(tabMain, 100); !strings.Contains(other, side(1)) || at != was {
+		t.Errorf("not shown: %q at %d, was %d", other, was, at)
+	}
+	if whole, _ := bar(tabDiff, w(counted)); whole != counted {
+		t.Errorf("just enough room: %q", whole)
+	}
+	if tight, _ := bar(tabDiff, w(counted)-1); strings.Contains(tight, side(1)) || !strings.Contains(tight, gCapRight+gCapRight) || !strings.Contains(tight, tabKeys[tabDiff].glyph) {
+		t.Errorf("no room, its count not the first to go: %q", tight)
+	}
+	whole := m.wholeOf(r)
+	whole.files = append(whole.files, whole.files[0], whole.files[0])
+	if got, ok := m.sideCount(r, tabNew); got != pillCount(len(whole.files)) || !ok {
+		t.Errorf("Unseen's other side, nothing waiting: %q", got)
+	}
 	m.diffs[workKey(m.codeDir(r))].fresh = nil
-	without, was := bar()
-	if w(with) != w(without) || at != was || with == without {
-		t.Errorf("moved: %q at %d, %q at %d", with, at, without, was)
+	if none, _ := bar(tabMain, 100); strings.Contains(none, gCapRight+gCapRight) || strings.Contains(none, side(1)) {
+		t.Errorf("no other side: %q", none)
+	}
+}
+
+// What's told of each tab's other side: nothing when it's empty, or not known yet
+func TestSideCount(t *testing.T) {
+	m, r := newsModel(t)
+	is := func(what string, r *board.Row, tab int, want string, wantOK bool) {
+		t.Helper()
+		if got, ok := m.sideCount(r, tab); got != want || ok != wantOK {
+			t.Errorf("%s: %q %v, want %q %v", what, got, ok, want, wantOK)
+		}
+	}
+	is("a pull request's threads", r, tabNews, pillCount(1), true)
+	m.details[detailKey(r)].Threads[0].Resolved = true
+	is("all resolved", r, tabNews, "", false)
+
+	ticket := &board.Row{Key: "linear:X-9", Ticket: &board.Ticket{ID: "X-9"}}
+	is("a ticket's, not fetched", ticket, tabNews, "", false)
+	m.tickets["X-9"] = &ticketDetail{fetched: fetched{at: m.now}}
+	is("nothing said", ticket, tabNews, "", false)
+	m.tickets["X-9"].Comments = make([]ticketComment, 2)
+	is("its comments", ticket, tabNews, pillCount(2), true)
+
+	r.Session = "s-jobs"
+	is("no jobs", r, tabAgent, "", false)
+	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubRunning}}}
+	for tab, want := range map[int]string{tabAgent: gSideOff + " ", tabJobs: gSideOn + " ", tabMain: "", tabNews: ""} { // Activity's empty
+		if got := m.sideMark(r, tab); got != want {
+			t.Errorf("tab %d: marked %q, want %q", tab, got, want)
+		}
+	}
+	is("one running", r, tabAgent, pillCount(1), true)
+	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubDone, Last: m.now}}}
+	is("over, listed still", r, tabAgent, "", true)
+	pills := func(tab int, name string) string {
+		return ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tab, name, true, keys)} }, []int{tab}, tab, 100)[0])
+	}
+	m.cursor = slices.Index(m.visible, r)
+	if v := pills(tabAgent, "Agent"); !strings.HasSuffix(v, gCapRight+gCapRight) {
+		t.Errorf("jobs over: no edge: %q", v)
+	}
+	if v := pills(tabNews, "News"); strings.HasSuffix(v, gCapRight+gCapRight) {
+		t.Errorf("nothing on Activity: an edge: %q", v)
 	}
 }

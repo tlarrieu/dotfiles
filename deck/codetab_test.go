@@ -40,7 +40,7 @@ func recode(m *model, s *stubs, out string) {
 	drain(m, m.fetchDetails())
 }
 
-// Unseen in the Code tab's place while there's any; 3 to the other and back;
+// Unseen in the Code tab's place, under its name while there's any; 3 to the other and back;
 // space on either: all of it seen
 func TestCodeFlips(t *testing.T) {
 	m, s := demoModel(t)
@@ -50,11 +50,11 @@ func TestCodeFlips(t *testing.T) {
 		t.Fatalf("tabs %v", got)
 	}
 	press(m, "3")
-	if v := screen(m); m.shownTab() != tabNew || !strings.Contains(v, " Unseen │") || !strings.Contains(v, "onze") || strings.Contains(v, "deux") {
+	if v := screen(m); m.shownTab() != tabNew || !strings.Contains(v, gSideOn+" Code │") || !strings.Contains(v, "onze") || strings.Contains(v, "deux") {
 		t.Fatalf("on %d:\n%s", m.shownTab(), v)
 	}
 	press(m, "3")
-	if v := screen(m); m.shownTab() != tabDiff || strings.Contains(v, gUnseen+" Code") || !strings.Contains(v, tabKeys[tabNew].glyph+" Unseen ") || !strings.Contains(v, "deux") {
+	if v := screen(m); m.shownTab() != tabDiff || strings.Contains(v, gUnseen+" Code") || !strings.Contains(v, gSideOff+" Code │") || !strings.Contains(v, gCapRight+pillCount(1)+gCapRight) || !strings.Contains(v, "deux") {
 		t.Fatalf("3 again, on %d:\n%s", m.shownTab(), v)
 	}
 	recode(m, s, codeReply(linesDiff, freshDiff))
@@ -63,7 +63,7 @@ func TestCodeFlips(t *testing.T) {
 	}
 	press(m, "3")
 	m.Update(pressed(" "))
-	if m.shownTab() != tabDiff || m.codeUnseen(r) || strings.Contains(screen(m), gUnseen+" Code") {
+	if m.shownTab() != tabDiff || m.codeUnseen(r) || strings.Contains(screen(m), gUnseen+" Code") || strings.Contains(screen(m), gSideOff+" Code") {
 		t.Errorf("space: not seen at once, on %d", m.shownTab())
 	}
 }
@@ -694,7 +694,7 @@ func TestCodeForReal(t *testing.T) {
 		fetch()
 		var names []string
 		for _, tab := range m.tabOrder(r) {
-			names = append(names, m.codeName(r, tab))
+			names = append(names, m.sideMark(r, tab)+m.codeName(r, tab))
 		}
 		n := 0
 		for _, f := range m.wholeOf(r).files {
@@ -710,12 +710,12 @@ func TestCodeForReal(t *testing.T) {
 	see()
 	state("seen", "Code"+pillCount(1), 2)
 	putFile(t, filepath.Join(dir, "a.rb"), "one\ntwo\n")
-	state("changed since", "Unseen"+pillCount(1), 3)
+	state("changed since", gSideOn+" Code"+pillCount(1), 3)
 	git("add", "-A")
 	git("commit", "-qm", "all")
-	state("committed", "Unseen"+pillCount(1), 3)
+	state("committed", gSideOn+" Code"+pillCount(1), 3)
 	git("push", "-q", "origin", "feat")
-	state("pushed", "Unseen"+pillCount(1), 0)
+	state("pushed", gSideOn+" Code"+pillCount(1), 0)
 	see()
 	state("seen again", "Code"+pillCount(2), 0)
 	if len(s.failed) > 0 {

@@ -139,10 +139,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 			return m.tabLines(r.Key, tab, width, build)
 		}
 	}
-	talk := "Activity"
-	if d != nil && d.has() {
-		talk += pillCount(len(d.Comments))
-	}
+	talk := "Activity" + m.talkCount(r)
 	told := m.newsOf(r).count()
 	return m.pane(r, []paneTab{
 		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
@@ -154,7 +151,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 				return ticketTalkStops(d, r.Ticket.PRs, r.URL, width, m.now, m.spin.View(), m.lookSince)
 			})
 		}, false},
-		{tabNews, "News" + pillCount(told), func() []string {
+		{tabNews, pillName(tabNews) + pillCount(told), func() []string {
 			return m.tabStops(r.Key, tabNews, width, func() ([]string, []stop) { return m.newsStops(r, width) })
 		}, false},
 	}, width, height)
@@ -175,7 +172,7 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 		tabs = append(tabs, paneTab{tab, m.codeName(r, tab), func() []string { return m.diffContent(r, tab, width) }, false})
 	}
 	if m.jobsShown(r) {
-		tabs = append(tabs, paneTab{tabJobs, "Jobs" + m.jobsCount(r), func() []string { return m.jobsContent(r, width) }, false})
+		tabs = append(tabs, paneTab{tabJobs, m.agentName(r), func() []string { return m.jobsContent(r, width) }, false})
 	}
 	byTab := map[int]paneTab{tabAgent: {tabAgent, m.agentName(r), nil, false}}
 	for _, t := range tabs {
@@ -194,7 +191,7 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	pills := m.tabBar(func(keys bool) []string {
 		var pills []string
 		for _, i := range ids {
-			pills = append(pills, tabPill(i, byTab[i].name, i == on.tab, keys))
+			pills = append(pills, tabPill(i, m.sideMark(r, i)+byTab[i].name, i == on.tab, keys))
 		}
 		return pills
 	}, ids, on.tab, width)

@@ -139,6 +139,31 @@ var tabKeys = map[int]pickDigitKey{
 	tabJobs:     {"$", "$", gDollar},
 }
 
+// pillName: t's, the same on both its sides: sideMark tells them apart
+func pillName(t int) string {
+	switch t {
+	case tabNews:
+		t = tabActivity
+	case tabNew:
+		t = tabDiff
+	case tabJobs:
+		t = tabAgent
+	}
+	return tabNames[t]
+}
+
+// sideMark: which of its two sides t is, before its name; "": nothing on the
+// other
+func (m *model) sideMark(r *board.Row, t int) string {
+	if _, ok := m.sideCount(r, t); !ok {
+		return ""
+	}
+	if t == tabNews || t == tabNew || t == tabJobs {
+		return gSideOn + " "
+	}
+	return gSideOff + " "
+}
+
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
 		if t != tabNews && t != tabNew && t != tabJobs && (k == d.digit || k == d.bepo) { // the Activity one's, the Code one's, the Agent one's

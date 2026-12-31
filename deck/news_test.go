@@ -112,7 +112,7 @@ func TestNewsTab(t *testing.T) {
 		}
 	}
 	press(m, "2")
-	wantIn(t, screen(m), " Activity", tabKeys[tabNews].glyph+" News ")
+	wantIn(t, screen(m), " Activity", gCapRight+pillCount(m.newsOf(r).count())+gCapRight)
 	press(m, "k", "j")
 	if m.shownTab() != tabNews {
 		t.Errorf("back on it: %d", m.shownTab())
@@ -303,7 +303,7 @@ func TestTicketNews(t *testing.T) {
 		t.Fatalf("on %d, unseen %v", m.shownTab(), m.unseen(r))
 	}
 	v := screen(m)
-	inOrder(t, v, "News │ "+pickDigits[1].glyph, "Waiting on you", "Two customers", "Looking into it", "New since", "space: seen", "assigned it to Dave")
+	inOrder(t, v, gSideOn+" Activity │ "+pickDigits[1].glyph, "Waiting on you", "Two customers", "Looking into it", "New since", "space: seen", "assigned it to Dave")
 	if strings.Contains(v, "Odd") || strings.Contains(v, "Triage to Todo") {
 		t.Errorf("a label's, mine:\n%s", v)
 	}
@@ -312,7 +312,7 @@ func TestTicketNews(t *testing.T) {
 		t.Fatalf("c: not on its thread, %+v", m.paneStops)
 	}
 	press(m, "esc", "«")
-	wantIn(t, screen(m), " Activity", tabKeys[tabNews].glyph+" News ", "Odd")
+	wantIn(t, screen(m), " Activity", gCapRight+pillCount(m.newsOf(r).count())+gCapRight, "Odd")
 	press(m, "«", " ")
 	if m.unseen(r) || m.newsOf(r).count() != 1 || m.seen["space:INV-31"] != m.seen[r.Key] {
 		t.Errorf("space: %d left, %+v", m.newsOf(r).count(), m.seen)
@@ -347,7 +347,7 @@ func TestNewsPending(t *testing.T) {
 		t.Fatalf("on %d, %+v", m.shownTab(), n)
 	}
 	v := screen(m)
-	wantIn(t, v, gDraftComment+" News", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
+	wantIn(t, v, gDraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
 	if strings.Contains(v, "Still open") {
 		t.Errorf("waiting too:\n%s", v)
 	}

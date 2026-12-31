@@ -168,13 +168,18 @@ func (m *model) withNew(r *board.Row, order []int) []int {
 	return order
 }
 
-// codeName: its tab's, with its count, told apart when never marked seen: what's
-// new since is the Unseen tab's to tell
-func (m *model) codeName(r *board.Row, tab int) string {
-	name := tabNames[tab]
+// codeCount: tab's files; "": not there yet
+func (m *model) codeCount(r *board.Row, tab int) string {
 	if d := m.tabDiffOf(r, tab); d != nil && (tab == tabNew || !d.at.IsZero()) {
-		name += pillCount(len(d.files) + d.left)
+		return pillCount(len(d.files) + d.left)
 	}
+	return ""
+}
+
+// codeName: its tab's, with its count, told apart when never marked seen: what's
+// new since is the Unseen side's to tell
+func (m *model) codeName(r *board.Row, tab int) string {
+	name := pillName(tab) + m.codeCount(r, tab)
 	if m.newOf(r) == nil && m.codeUnseen(r) {
 		name = gUnseen + " " + name
 	}

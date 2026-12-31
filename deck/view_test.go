@@ -36,9 +36,9 @@ func TestDetailNoRule(t *testing.T) {
 			}
 		}
 		tabs := string([]rune(lines[0])[left:])
-		lead := "  " + gDollar + " " + gSubagents + " Agent" // a cell of padding; with a theme, the pill's cap instead
+		lead := "  " + gDollar + " " + gSideOff + " " + gSubagents + " Agent" // a cell of padding; with a theme, the pill's cap instead
 		if pill.GetBackground() != (lipgloss.NoColor{}) {
-			lead = " " + gCapLeft + gDollar + " " + gSubagents + " Agent"
+			lead = " " + gCapLeft + gDollar + " " + gSideOff + " " + gSubagents + " Agent"
 		}
 		if !strings.HasPrefix(tabs, lead) {
 			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)

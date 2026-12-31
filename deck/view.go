@@ -198,22 +198,35 @@ func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Ren
 type tabSpot struct{ x, end, tab int }
 
 // tabBar: pills two cells apart, their spots noted, to be joined by a cell: the
-// other is each one's, its other side's edge there when it has one, so none
-// moves as it comes and goes. Too wide: keys go first, then the last tabs; the
-// active one kept.
+// other is each one's, its other side's edge there when something's in it, wider
+// by that side's count. Too wide: those counts go first, the edges kept, then
+// keys, then the last tabs; the active one kept.
 func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int) []string {
-	pills := build(true)
+	pills, sides := build(true), map[int]string{} // by tab: those with an edge
+	for _, t := range tabs {
+		if count, ok := m.sideCount(m.selected(), t); ok {
+			sides[t] = count
+		}
+	}
 	total := func() int {
 		n := 0
+		for _, t := range tabs {
+			n += w(sides[t])
+		}
 		for _, p := range pills {
 			n += w(p) + 2
 		}
 		if len(tabs) > 0 {
-			if _, _, ok := m.otherSide(m.selected(), tabs[len(tabs)-1]); ok {
+			if _, ok := sides[tabs[len(tabs)-1]]; ok {
 				n++
 			}
 		}
 		return n - 2
+	}
+	if total() > width {
+		for t := range sides {
+			sides[t] = ""
+		}
 	}
 	if total() > width {
 		pills = build(false)
@@ -226,25 +239,26 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	m.tabSpots = m.tabSpots[:0]
 	x := 0
 	for i, p := range pills {
-		end := x + w(p)
-		if _, lit, ok := m.otherSide(m.selected(), tabs[i]); ok {
-			pills[i] = edged(p, tabs[i] == on, lit)
-			end++
+		spot := tabSpot{x, x + w(p), tabs[i]}
+		if count, ok := sides[tabs[i]]; ok {
+			_, lit, _ := m.otherSide(m.selected(), tabs[i])
+			pills[i] = edged(p, count, tabs[i] == on, lit)
+			spot.end += w(count) + 1
 		} else if i < len(pills)-1 {
 			pills[i] += " "
 		}
-		m.tabSpots = append(m.tabSpots, tabSpot{x, end, tabs[i]})
-		x += w(p) + 2
+		m.tabSpots = append(m.tabSpots, spot)
+		x = max(spot.end+1, x+w(p)+2)
 	}
 	return pills
 }
 
-// edged: a second card behind p, a tab's pill, a cell more; lit: what's on it
-// waits
-func edged(p string, on, lit bool) string {
-	back := behind
+// edged: a second card behind p, a tab's pill, a cell more than count, told
+// on it ("": its edge alone); lit: what's on it waits
+func edged(p, count string, on, lit bool) string {
+	back, text := behind, plain()
 	if lit {
-		back = accent
+		back, text = accent, bandLit.text
 	}
 	c, front := back.GetForeground(), pillCap
 	if on {
@@ -255,9 +269,12 @@ func edged(p string, on, lit bool) string {
 		if !lit {
 			back = dim
 		}
-		return p + back.Render(")")
+		return p + back.Render(count+")")
 	}
-	return under + front.Background(c).Render(gCapRight) + back.Render(gCapRight)
+	if count != "" {
+		count = text.Background(c).Render(count)
+	}
+	return under + front.Background(c).Render(gCapRight) + count + back.Render(gCapRight)
 }
 
 // otherSide: the tab t's key goes to from it. lit: something new there, or
@@ -283,47 +300,52 @@ func (m *model) otherSide(r *board.Row, t int) (other int, lit, ok bool) {
 	return 0, false, false
 }
 
-// sideHint: the shown tab's other side, after its key; "": none
-func (m *model) sideHint() string {
-	r := m.selected()
-	other, lit, ok := m.otherSide(r, m.shownTab())
+// sideCount: the count of the tab t's other side, as on its own pill; ok false:
+// none, nothing in it, or not known yet. Jobs all over, still listed: "", ok
+func (m *model) sideCount(r *board.Row, t int) (count string, ok bool) {
+	other, _, ok := m.otherSide(r, t)
 	if !ok {
-		return ""
+		return "", false
 	}
-	name := tabNames[other]
 	switch other {
+	case tabActivity:
+		count = m.talkCount(r)
 	case tabNews:
-		name += pillCount(m.newsOf(r).count())
-	case tabNew:
-		name = m.codeName(r, tabNew)
-	case tabJobs:
-		name += m.jobsCount(r)
+		count = pillCount(m.newsOf(r).count())
+	case tabDiff, tabNew:
+		count = m.codeCount(r, other)
+	case tabJobs, tabAgent:
+		count = m.jobsCount(r)
 	}
-	style := dim
-	if lit {
-		style = accent
+	if count == pillCount(0) {
+		count = ""
 	}
-	return dim.Render(tabKeys[other].glyph+" ") + style.Render(strings.TrimRight(name, " ")+" ")
+	return count, count != "" || agentSide(other)
 }
 
-// keysHint: at line's right end when room, the shown tab's other side, then how
-// to list the keys, which goes first; none for a peek (its keys are on the
-// bottom line).
+// talkCount: the Activity tab's: a ticket's comments, a pull request's open
+// threads
+func (m *model) talkCount(r *board.Row) string {
+	if r.Ticket != nil {
+		if d := m.tickets[r.Ticket.ID]; d != nil && d.has() {
+			return pillCount(len(d.Comments))
+		}
+		return ""
+	}
+	if d := m.details[detailKey(r)]; d != nil && (d.has() || d.Checks != nil) {
+		return pillCount(unresolved(d.Threads))
+	}
+	return ""
+}
+
+// keysHint: how to list the keys, at line's right end when room; none for a peek
+// (its keys are on the bottom line).
 func (m *model) keysHint(line string, width int) string {
-	if m.peekOn != nil {
+	keys := dim.Render("g? keys")
+	if m.peekOn != nil || w(line)+2+w(keys) > width {
 		return line
 	}
-	keys := dim.Render("g? keys")
-	hints := []string{keys}
-	if side := m.sideHint(); side != "" {
-		hints = []string{side + dim.Render("· ") + keys, side}
-	}
-	for _, h := range hints {
-		if w(line)+2+w(h) <= width {
-			return pad(line, width-w(h)) + h
-		}
-	}
-	return line
+	return pad(line, width-w(keys)) + keys
 }
 
 // tabPill: a tab's name, its count after a bar. The active one on a pill,
@@ -335,9 +357,9 @@ func tabPill(tab int, name string, on, keys bool) string {
 		style = band.Bold(true)
 	}
 	mark := ""
-	if r, _ := utf8.DecodeRuneInString(name); r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000 {
-		mark, name, _ = strings.Cut(name, " ")
-		mark += " "
+	for r, _ := utf8.DecodeRuneInString(name); r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000; r, _ = utf8.DecodeRuneInString(name) {
+		glyph, rest, _ := strings.Cut(name, " ")
+		mark, name = mark+glyph+" ", rest
 	}
 	// The count after a bar: a hole through the pill, the bar its full cell
 	// height in the background's color.
@@ -2379,15 +2401,13 @@ func (m *model) viewDetail(width int) string {
 	var names []string
 	var ids []int
 	for _, i := range m.tabOrder(r) {
-		name := tabNames[i]
+		name := pillName(i)
 		count := ""
 		switch i {
 		case tabDiff, tabNew:
 			name = m.codeName(r, i)
-		case tabAgent:
+		case tabAgent, tabJobs:
 			name = m.agentName(r)
-		case tabJobs:
-			count = m.jobsCount(r)
 		}
 		if fetched {
 			switch i {
@@ -2397,14 +2417,14 @@ func (m *model) viewDetail(width int) string {
 				told := m.newsOf(r).count()
 				count = pillCount(told)
 				if i == tabActivity {
-					count = pillCount(unresolved(d.Threads))
+					count = m.talkCount(r)
 				}
 				if n := drafts(d.Threads); n > 0 {
 					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
 				}
 			}
 		}
-		names = append(names, name+count)
+		names = append(names, m.sideMark(r, i)+name+count)
 		ids = append(ids, i)
 	}
 	tabs := m.tabBar(func(keys bool) []string {
