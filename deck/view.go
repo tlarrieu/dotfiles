@@ -196,14 +196,21 @@ func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Ren
 
 type tabSpot struct{ x, end, tab int }
 
-// tabBar: pills two cells apart, their spots noted. Too wide: keys go first,
-// then the last tabs; the active one kept.
+// tabBar: pills two cells apart, their spots noted, to be joined by a cell: the
+// other is each one's, its other side's edge there when it has one, so none
+// moves as it comes and goes. Too wide: keys go first, then the last tabs; the
+// active one kept.
 func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int) []string {
 	pills := build(true)
 	total := func() int {
 		n := 0
 		for _, p := range pills {
 			n += w(p) + 2
+		}
+		if len(tabs) > 0 {
+			if _, _, ok := m.otherSide(m.selected(), tabs[len(tabs)-1]); ok {
+				n++
+			}
 		}
 		return n - 2
 	}
@@ -218,20 +225,104 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	m.tabSpots = m.tabSpots[:0]
 	x := 0
 	for i, p := range pills {
-		m.tabSpots = append(m.tabSpots, tabSpot{x, x + w(p), tabs[i]})
+		end := x + w(p)
+		if _, lit, ok := m.otherSide(m.selected(), tabs[i]); ok {
+			pills[i] = edged(p, tabs[i] == on, lit)
+			end++
+		} else if i < len(pills)-1 {
+			pills[i] += " "
+		}
+		m.tabSpots = append(m.tabSpots, tabSpot{x, end, tabs[i]})
 		x += w(p) + 2
 	}
 	return pills
 }
 
-// keysHint: the tabs' keys dimmed at line's right end when room; none for a
-// peek (its keys are on the bottom line).
+// edged: a second card behind p, a tab's pill, a cell more; lit: what's on it
+// waits
+func edged(p string, on, lit bool) string {
+	back := behind
+	if lit {
+		back = accent
+	}
+	c, front := back.GetForeground(), pillCap
+	if on {
+		front = bandCap
+	}
+	under, ok := strings.CutSuffix(p, front.Render(gCapRight))
+	if behind.GetForeground() == (lipgloss.NoColor{}) || !ok { // no theme: no two tones to tell the cards apart by
+		if !lit {
+			back = dim
+		}
+		return p + back.Render(")")
+	}
+	return under + front.Background(c).Render(gCapRight) + back.Render(gCapRight)
+}
+
+// otherSide: the tab t's key goes to from it. lit: something new there, or
+// jobs running. ok false: it has no other side
+func (m *model) otherSide(r *board.Row, t int) (other int, lit, ok bool) {
+	if r == nil {
+		return 0, false, false
+	}
+	switch t {
+	case tabActivity:
+		return tabNews, true, m.newsOf(r).any()
+	case tabNews:
+		return tabActivity, false, true
+	case tabDiff:
+		return tabNew, true, m.newOf(r) != nil
+	case tabNew:
+		return tabDiff, false, true
+	case tabAgent:
+		return tabJobs, m.jobsRunning(r) > 0, m.jobsShown(r)
+	case tabJobs:
+		return tabAgent, false, true
+	}
+	return 0, false, false
+}
+
+// sideHint: the shown tab's other side, after its key; "": none
+func (m *model) sideHint() string {
+	r := m.selected()
+	other, lit, ok := m.otherSide(r, m.shownTab())
+	if !ok {
+		return ""
+	}
+	name := tabNames[other]
+	switch other {
+	case tabNews:
+		name += pillCount(m.newsOf(r).count())
+	case tabNew:
+		name = m.codeName(r, tabNew)
+	case tabJobs:
+		name += m.jobsCount(r)
+	}
+	style := dim
+	if lit {
+		style = accent
+	}
+	return dim.Render(tabKeys[other].glyph+" ") + style.Render(strings.TrimRight(name, " ")+" ")
+}
+
+// keysHint: at line's right end when room, the shown tab's other side, then how
+// to list the keys, which goes first; none for a peek (its keys are on the
+// bottom line).
 func (m *model) keysHint(line string, width int) string {
-	keys := dim.Render("g? keys")
-	if m.peekOn != nil || w(line)+2+w(keys) > width {
+	if m.peekOn != nil {
 		return line
 	}
-	return pad(line, width-w(keys)) + keys
+	keys := dim.Render("g? keys")
+	hints := []string{keys}
+	if side := m.sideHint(); side != "" {
+		hints = []string{side + dim.Render("· ") + keys, side}
+	}
+	for _, h := range hints {
+		if w(line)+2+w(h) <= width {
+			return pad(line, width-w(h)) + h
+		}
+	}
+	return line
 }
 
 // tabPill: a tab's name, its count after a bar. The active one on a pill,
@@ -322,7 +413,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	m.paneDrop = 0
 	var top []string
 	if len(tabs) > 0 {
-		top = []string{m.keysHint(strings.Join(tabs, "  "), width), ""}
+		top = []string{m.keysHint(strings.Join(tabs, " "), width), ""}
 	}
 	card := len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭")
 	switch {
@@ -2295,8 +2386,6 @@ func (m *model) viewDetail(width int) string {
 				}
 				if n := drafts(d.Threads); n > 0 {
 					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
-				} else if i == tabActivity && told > 0 {
-					name = gUnseen + " " + name
 				}
 			}
 		}

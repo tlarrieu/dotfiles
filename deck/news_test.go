@@ -112,7 +112,7 @@ func TestNewsTab(t *testing.T) {
 		}
 	}
 	press(m, "2")
-	wantIn(t, screen(m), gUnseen+" Activity")
+	wantIn(t, screen(m), " Activity", tabKeys[tabNews].glyph+" News ")
 	press(m, "k", "j")
 	if m.shownTab() != tabNews {
 		t.Errorf("back on it: %d", m.shownTab())
@@ -312,7 +312,7 @@ func TestTicketNews(t *testing.T) {
 		t.Fatalf("c: not on its thread, %+v", m.paneStops)
 	}
 	press(m, "esc", "«")
-	wantIn(t, screen(m), gUnseen+" Activity", "Odd")
+	wantIn(t, screen(m), " Activity", tabKeys[tabNews].glyph+" News ", "Odd")
 	press(m, "«", " ")
 	if m.unseen(r) || m.newsOf(r).count() != 1 || m.seen["space:INV-31"] != m.seen[r.Key] {
 		t.Errorf("space: %d left, %+v", m.newsOf(r).count(), m.seen)

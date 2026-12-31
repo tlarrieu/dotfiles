@@ -1,9 +1,11 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -106,11 +108,11 @@ func TestTabPillKeys(t *testing.T) {
 		}
 		return out
 	}
-	wide := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, 200), "  "))
+	wide := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, 200), " "))
 	if !strings.Contains(wide, tabKeys[tabMain].glyph+" Overview") || !strings.Contains(wide, tabKeys[tabDiff].glyph+" Code") {
 		t.Fatalf("no keys: %q", wide)
 	}
-	narrow := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, w(wide)-1), "  "))
+	narrow := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, w(wide)-1), " "))
 	if strings.Contains(narrow, tabKeys[tabMain].glyph) || !strings.Contains(narrow, "Code") {
 		t.Fatalf("too wide: keys kept, or a pill dropped: %q", narrow)
 	}
@@ -122,5 +124,50 @@ func TestPillCount(t *testing.T) {
 		if got := pillCount(n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
+	}
+}
+
+// A tab with another side: a card behind its pill, in the gap between two:
+// none moves as it comes and goes. Clicked again: the other side
+func TestTabEdges(t *testing.T) {
+	m, s := demoModel(t)
+	resize(m, 160, 50)
+	r := localWork(t, m, s, linesDiff, freshDiff)
+	press(m, "3")
+	click := func() {
+		_ = m.View()
+		listW, _ := m.panes()
+		i := slices.IndexFunc(m.tabSpots, func(s tabSpot) bool { return codeTab(s.tab) })
+		m.Update(tea.MouseMsg{X: listW + detailInset + m.tabSpots[i].x, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	}
+	for _, want := range []int{tabDiff, tabNew, tabDiff} {
+		if click(); m.shownTab() != want {
+			t.Fatalf("clicked: on %d, want %d", m.shownTab(), want)
+		}
+	}
+	for _, c := range []struct {
+		tab, other int
+		lit        bool
+	}{{tabDiff, tabNew, true}, {tabNew, tabDiff, false}} {
+		if other, lit, ok := m.otherSide(r, c.tab); other != c.other || lit != c.lit || !ok {
+			t.Errorf("%d: other side %d, lit %v, %v", c.tab, other, lit, ok)
+		}
+	}
+	if _, _, ok := m.otherSide(r, tabMain); ok {
+		t.Error("Overview has another side")
+	}
+
+	ids := []int{tabDiff, tabMain}
+	bar := func() (string, int) {
+		pills := m.tabBar(func(keys bool) []string {
+			return []string{tabPill(tabDiff, "Code", true, keys), tabPill(tabMain, "Overview", false, keys)}
+		}, slices.Clone(ids), tabDiff, 100)
+		return ansi.Strip(strings.Join(pills, " ")), m.tabSpots[1].x
+	}
+	with, at := bar()
+	m.diffs[workKey(m.codeDir(r))].fresh = nil
+	without, was := bar()
+	if w(with) != w(without) || at != was || with == without {
+		t.Errorf("moved: %q at %d, %q at %d", with, at, without, was)
 	}
 }

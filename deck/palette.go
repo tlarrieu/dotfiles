@@ -27,6 +27,9 @@ var found, foundHere lipgloss.Style
 
 var pill, pillCap lipgloss.Style
 
+// behind: the card behind a pill with another side; no color: no theme
+var behind lipgloss.Style
+
 // frameLit: a selected comment's frame: the accent at 60% into the
 // background; brighter, it outshone what it frames, fainter, it faded
 var frameLit lipgloss.Style
@@ -66,7 +69,7 @@ func themeDir() string {
 // palette: a message too, for the program to apply
 type palette struct {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, copying, codeBack, codeInline lipgloss.Style
-	pill, pillCap                                                                            lipgloss.Style
+	pill, pillCap, behind                                                                    lipgloss.Style
 	frameLit, muted, soft, past                                                              lipgloss.Style
 	glowFrom, glowTo                                                                         string
 	glowTones                                                                                map[string]string
@@ -147,7 +150,7 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"6", "6"}}, modeInk: "0"}
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
 		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle(), magenta}
 	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.band.Faint(true), p.bandCap, p.cursorRow, p.frameLit, bandOnOf("5", "0")}}
 	for mode, c := range modeColors { // no theme: the terminal's color, reversed, as the accent's
@@ -215,6 +218,7 @@ func loadPalette() palette {
 	if c := blend(theme.Fg, theme.Bg, 0.07); c != "" {
 		p.pill = bg(c).Inherit(dim)
 		p.pillCap = fg(c)
+		p.behind = fg(blend(theme.Fg, theme.Bg, 0.25))
 	}
 	// The prompt's: older themes lack it, so a twentieth of the foreground
 	// into the background
@@ -297,7 +301,7 @@ func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, copying, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.copying, p.codeBack, p.codeInline
 	bandDim, bandLit = p.modes[modeNormal].bandDim, p.modes[modeNormal].on
 	frameLit, muted, soft, past, modeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
-	pill, pillCap = p.pill, p.pillCap
+	pill, pillCap, behind = p.pill, p.pillCap, p.behind
 	found, foundHere, boxLit = p.found, p.foundHere, p.boxLit
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones

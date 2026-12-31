@@ -514,8 +514,8 @@ func TestStatesOrdered(t *testing.T) {
 	}
 }
 
-// The tabs' line: g? keys at its right end, dimmed; none without room, or in
-// a peek.
+// The tabs' line: at its right end the shown tab's other side, then g? keys,
+// dimmed, the first to go without room; none in a peek.
 func TestTabsKeysHint(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, full := range []bool{false, true} {
@@ -525,16 +525,28 @@ func TestTabsKeysHint(t *testing.T) {
 			pickKey(t, m, key)
 			lines := strings.Split(m.View(), "\n")
 			top := ansi.Strip(lines[0])
-			if !strings.HasSuffix(top, "  g? keys ") || !strings.Contains(lines[0], dim.Render("g? keys")) || w(top) != 200 || strings.Contains(top, " deck") {
+			if !strings.HasSuffix(top, " · g? keys ") || !strings.Contains(lines[0], dim.Render("g? keys")) || w(top) != 200 || strings.Contains(top, " deck") {
 				t.Errorf("full %v, %s: %q", full, key, top)
 			}
 		}
 	}
-	if got := m.keysHint("tabs", 11); got != "tabs" {
-		t.Errorf("no room: %q", got)
+	side := ansi.Strip(m.sideHint())
+	if !strings.Contains(side, "Activity") {
+		t.Fatalf("on News: %q", side)
 	}
-	if got := ansi.Strip(m.keysHint("tabs", 13)); got != "tabs  g? keys" {
-		t.Errorf("just room: %q", got)
+	for _, c := range []struct {
+		width int
+		want  string
+	}{{6 + w(side) + 9, "tabs  " + side + "· g? keys"}, {6 + w(side) + 8, "tabs" + strings.Repeat(" ", 10) + side}, {6 + w(side), "tabs  " + side}, {5 + w(side), "tabs"}} {
+		if got := ansi.Strip(m.keysHint("tabs", c.width)); got != c.want {
+			t.Errorf("%d wide: %q, want %q", c.width, got, c.want)
+		}
+	}
+	showTab(m, tabMain)
+	for width, want := range map[int]string{12: "tabs", 13: "tabs  g? keys"} {
+		if got := ansi.Strip(m.keysHint("tabs", width)); got != want {
+			t.Errorf("no other side, %d wide: %q", width, got)
+		}
 	}
 	m.peekOn = m.selected()
 	if got := m.keysHint("tabs", 80); got != "tabs" {

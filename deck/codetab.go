@@ -14,9 +14,9 @@ import (
 )
 
 // The Code tab, one of two diffs, 3 going from one to the other: Code, all of
-// a row's work, and New, what changed since I last marked it seen (space). From
+// a row's work, and Unseen, what changed since I last marked it seen (space). From
 // where it's checked out, as it is there; checked out nowhere, or behind its
-// pull request: GitHub's diff, New then told from its clone here.
+// pull request: GitHub's diff, Unseen then told from its clone here.
 
 // codeDir: the checkout r's code is in ("": none); a pull request's, its
 // agent's, else the only one
@@ -96,7 +96,7 @@ func (m *model) seeing(r *board.Row) (key string, d *rowDiff) {
 	return key, m.diffs[key]
 }
 
-// newOf: the New tab's diff; nil: nothing new
+// newOf: the Unseen tab's diff; nil: nothing new
 func (m *model) newOf(r *board.Row) *rowDiff {
 	if _, d := m.seeing(r); d != nil && d.fresh != nil && !shipped(r) {
 		return d.fresh
@@ -151,7 +151,7 @@ func (m *model) codeShown(r *board.Row) bool {
 	return d.err != "" || len(d.files)+d.left > 0
 }
 
-// newUp: whether New shows in the Code tab's place: by default; never put
+// newUp: whether Unseen shows in the Code tab's place: by default; never put
 // under me as I read the other
 func (m *model) newUp(r *board.Row) bool {
 	if m.newOf(r) == nil {
@@ -167,14 +167,14 @@ func (m *model) withNew(r *board.Row, order []int) []int {
 	return order
 }
 
-// codeName: its tab's, with its count, told apart when there's something to
-// mark seen
+// codeName: its tab's, with its count, told apart when never marked seen: what's
+// new since is the Unseen tab's to tell
 func (m *model) codeName(r *board.Row, tab int) string {
 	name := tabNames[tab]
 	if d := m.tabDiffOf(r, tab); d != nil && (tab == tabNew || !d.at.IsZero()) {
 		name += pillCount(len(d.files) + d.left)
 	}
-	if m.codeUnseen(r) {
+	if m.newOf(r) == nil && m.codeUnseen(r) {
 		name = gUnseen + " " + name
 	}
 	return name
@@ -567,7 +567,7 @@ func (m *model) onGitHub(r *board.Row, tab int, path string, first, last lineRef
 	return was, first, last, ""
 }
 
-// diffContent: the Code tab's lines, or New's. Said while fetching, and when
+// diffContent: the Code tab's lines, or Unseen's. Said while fetching, and when
 // failed, unless fetched once already (that one is shown).
 func (m *model) diffContent(r *board.Row, tab, width int) []string {
 	d := m.tabDiffOf(r, tab)

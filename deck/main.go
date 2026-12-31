@@ -153,13 +153,13 @@ func main() {
 		if *detail != "" {
 			m.tab = -1
 			for i, n := range tabNames {
-				if strings.EqualFold(n, *detail) || i == tabActivity && slices.ContainsFunc([]string{"discussion", "threads"}, func(s string) bool { return strings.EqualFold(*detail, s) }) || i == tabDiff && strings.EqualFold(*detail, "diff") ||
+				if strings.EqualFold(n, *detail) || i == tabActivity && slices.ContainsFunc([]string{"discussion", "threads"}, func(s string) bool { return strings.EqualFold(*detail, s) }) || i == tabDiff && strings.EqualFold(*detail, "diff") || i == tabNew && strings.EqualFold(*detail, "new") ||
 					i == tabMain && slices.ContainsFunc([]string{"pr", "checks", "description"}, func(s string) bool { return strings.EqualFold(*detail, s) }) { // their old names
 					m.tab = i
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, news, overview, activity, code, new or jobs")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, news, overview, activity, code, unseen or jobs")
 				os.Exit(2)
 			}
 			if r := m.selected(); r != nil {

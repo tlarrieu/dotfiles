@@ -144,9 +144,6 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 		talk += pillCount(len(d.Comments))
 	}
 	told := m.newsOf(r).count()
-	if told > 0 {
-		talk = gUnseen + " " + talk
-	}
 	return m.pane(r, []paneTab{
 		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
 		{tabActivity, talk, func() []string {

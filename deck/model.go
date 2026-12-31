@@ -39,7 +39,7 @@ const (
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "", "", "News", "New"}
+var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "", "", "News", "Unseen"}
 
 type model struct {
 	rows     []*board.Row
@@ -1191,6 +1191,8 @@ func (m *model) click(msg tea.MouseMsg) bool {
 				m.setTab(s.tab)
 			} else if talkTab(s.tab) { // as its key again
 				m.showTabKind(tabActivity)
+			} else if codeTab(s.tab) {
+				m.showTabKind(tabDiff)
 			} else if agentSide(s.tab) {
 				m.showTabKind(tabAgent)
 			}
@@ -1276,7 +1278,7 @@ func (m *model) agentTabShown(r *board.Row) bool {
 }
 
 // shownTab: the tab shown: the one chosen on the row, while it has it; else
-// where the row lands (-1: none). A Code or New tab chosen before its diff is
+// where the row lands (-1: none). A Code or Unseen tab chosen before its diff is
 // fetched lands meanwhile; the choice kept till it's there
 func (m *model) shownTab() int {
 	r := m.selected()

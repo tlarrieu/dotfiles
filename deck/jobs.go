@@ -163,7 +163,9 @@ func (m *model) agentName(r *board.Row) string {
 	return name
 }
 
-func (m *model) jobsCount(r *board.Row) string {
+func (m *model) jobsCount(r *board.Row) string { return pillCount(m.jobsRunning(r)) }
+
+func (m *model) jobsRunning(r *board.Row) int {
 	n := 0
 	for _, s := range m.crews[r.Session].Subagents {
 		n += b2i(s.State == transcript.SubRunning)
@@ -171,7 +173,7 @@ func (m *model) jobsCount(r *board.Row) string {
 	for _, t := range m.crews[r.Session].Tasks {
 		n += b2i(t.State == transcript.SubRunning)
 	}
-	return pillCount(n)
+	return n
 }
 
 func (m *model) jobsContent(r *board.Row, width int) []string {

@@ -18,7 +18,7 @@ func (m *model) tabOrder(r *board.Row) []int {
 	return out
 }
 
-// tabPlace: the News tab where the Activity one is, the New one where the Code
+// tabPlace: the News tab where the Activity one is, the Unseen one where the Code
 // one is; the others as numbered (kept on disk: not renumbered)
 func tabPlace(t int) int {
 	switch t {
