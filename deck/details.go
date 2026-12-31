@@ -355,7 +355,7 @@ func detailKey(r *board.Row) string {
 }
 
 func (m *model) fetchDetails() tea.Cmd {
-	return tea.Batch(m.fetchDiff(), m.fetchWork(), m.fetchNew(), m.fetchRowDetails())
+	return tea.Batch(m.seeFirst(), m.fetchDiff(), m.fetchWork(), m.fetchNew(), m.fetchRowDetails())
 }
 
 // fetchRowDetails: the shown row's details, but not its diff.

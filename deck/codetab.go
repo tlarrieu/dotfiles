@@ -15,7 +15,7 @@ import (
 
 // The Code tab, one of two diffs, 3 going from one to the other: Code, all of
 // a row's work, and Unseen, what changed since I last marked it seen (space), or
-// last reviewed it when I never did. From where it's checked out, as it is
+// last reviewed it, or first had it shown when I never did. From where it's checked out, as it is
 // there; checked out nowhere, or behind its pull request: GitHub's diff, Unseen
 // then told from its clone here.
 
@@ -176,14 +176,10 @@ func (m *model) codeCount(r *board.Row, tab int) string {
 	return ""
 }
 
-// codeName: the Code tab's, on both its sides, with the count of all of it; told
-// apart when never marked seen: what's new since is its side pill's to tell
+// codeName: the Code tab's, on both its sides, with the count of all of it:
+// what's new since is its side pill's to tell
 func (m *model) codeName(r *board.Row) string {
-	name := tabNames[tabDiff] + m.codeCount(r, tabDiff)
-	if m.newOf(r) == nil && m.codeUnseen(r) {
-		name = gUnseen + " " + name
-	}
-	return name
+	return tabNames[tabDiff] + m.codeCount(r, tabDiff)
 }
 
 // prIn: the pull request a checkout is of: one diff for its row and its
@@ -353,6 +349,24 @@ func (m *model) seeCode(r *board.Row) tea.Cmd {
 		m.say("Nothing new in its code")
 	}
 	return nil
+}
+
+// seeFirst: code never marked seen is once its tab shows it: what's new is told
+// from there. Tried once: failing, it'd be again at each tick
+func (m *model) seeFirst() tea.Cmd {
+	r := m.selected()
+	if r == nil || !m.detailShown() || m.shownTab() != tabDiff || m.newOf(r) != nil || !m.codeUnseen(r) {
+		return nil
+	}
+	s := m.codeNow(r)
+	if m.marking[s.key] || m.firstSeen[s] {
+		return nil
+	}
+	if m.firstSeen == nil {
+		m.firstSeen = map[codeSeen]bool{}
+	}
+	m.firstSeen[s] = true
+	return m.markCode(s)
 }
 
 // markCode: seen at once; its git ref behind. Nothing for the zero codeSeen

@@ -44,15 +44,16 @@ var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code",
 
 type model struct {
 	tabPick
-	rows     []*board.Row
-	visible  []*board.Row
-	status   board.Status
-	details  map[string]*detail   // the detail tabs' data, by pull request
-	diffs    map[string]*rowDiff  // the Code tab's, by row
-	marking  map[string]bool      // those being marked seen
-	codeNext map[string]time.Time // a checkout's code: not read again for a change before then
-	codeLate map[string]bool      // a change put off till then
-	fetching map[string]bool
+	rows      []*board.Row
+	visible   []*board.Row
+	status    board.Status
+	details   map[string]*detail   // the detail tabs' data, by pull request
+	diffs     map[string]*rowDiff  // the Code tab's, by row
+	marking   map[string]bool      // those being marked seen
+	firstSeen map[codeSeen]bool    // those marked seen as first shown
+	codeNext  map[string]time.Time // a checkout's code: not read again for a change before then
+	codeLate  map[string]bool      // a change put off till then
+	fetching  map[string]bool
 	// details fetched before they're shown, off in tests and the demo;
 	// prefetching: those being so fetched
 	prefetch    bool

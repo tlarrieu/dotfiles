@@ -121,20 +121,31 @@ func TestCodeMarkedMeanwhile(t *testing.T) {
 	}
 }
 
-// Never seen: all its code, told new, till space
+// Never seen: seen once its tab shows it, not before; failing, not tried again
 func TestCodeNeverSeen(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
 	r := localWork(t, m, s, linesDiff, "")
 	recode(m, s, codeReply(linesDiff, "", unseenCode))
-	press(m, "3")
-	if v := screen(m); m.shownTab() != tabDiff || !strings.Contains(v, gUnseen+" Code │") {
-		t.Fatalf("on %d:\n%s", m.shownTab(), v)
+	drain(m, m.fetchDetails())
+	if m.shownTab() == tabDiff || len(s.calls("work_mark")) != 0 {
+		t.Fatalf("on %d: marked before it's shown", m.shownTab())
+	}
+	s.replies["work_mark"] = "!disk full"
+	showTab(m, tabDiff)
+	drain(m, m.fetchDetails())
+	drain(m, m.fetchDetails())
+	if n := len(s.calls("work_mark")); n != 1 || !m.codeUnseen(r) {
+		t.Errorf("failing: tried %d times", n)
 	}
 	s.replies["work_mark"] = "s1"
-	press(m, " ")
-	if m.codeUnseen(r) || s.lastOf("work_mark") == "" {
-		t.Error("space: not seen")
+	recode(m, s, codeReply(linesDiff, "", unseenCode, func(c *work.Code) { c.Tree = "t2" }))
+	drain(m, m.fetchDetails())
+	if got := s.lastOf("work_mark"); m.codeUnseen(r) || got != "work_mark /w branch:b t2 b1" {
+		t.Errorf("shown: not seen, %q", got)
+	}
+	if v := screen(m); strings.Contains(v, gUnseen+" Code") {
+		t.Errorf("told new:\n%s", v)
 	}
 	recode(m, s, codeReply("", "", unseenCode))
 	if m.codeUnseen(r) || m.codeShown(r) {
@@ -706,7 +717,7 @@ func TestCodeForReal(t *testing.T) {
 	}
 	state("no change", "", 0)
 	putFile(t, filepath.Join(dir, "new.rb"), "x\ny\n")
-	state("a file untracked", gUnseen+" Code"+pillCount(1), 2)
+	state("a file untracked", "Code"+pillCount(1), 2)
 	see()
 	state("seen", "Code"+pillCount(1), 2)
 	putFile(t, filepath.Join(dir, "a.rb"), "one\ntwo\n")
