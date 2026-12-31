@@ -134,6 +134,7 @@ var native = map[string]func(a args) (string, error){
 	// My code checked before its push (deck/check), by the daemon
 	"check_start": func(a args) (string, error) { return checkStart(a.at(0), a.at(1), a.at(2)) },
 	"check_read":  func(a args) (string, error) { return marshal(codecheck.Read(a.at(0))) },
+	"check_tree":  func(a args) (string, error) { return checkTree(a.at(0)) },
 	"check_stop": func(a args) (string, error) {
 		return "", wire.Do(wire.Request{Do: "check-stop", Dir: a.at(0)})
 	},

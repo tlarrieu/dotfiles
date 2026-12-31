@@ -38,7 +38,11 @@ taken back if it doesn't find enough that convinces (checks.jsonl tells).
 - They failed, or ran out of time: not pushed, told so; p again pushes.
 - Not checked out here: pushed unchecked, told so.
 
-A branch without a pull request: pushed as before, not checked. Deck closed meanwhile: p again, what was answered is kept.
+A branch without a pull request: pushed as before, not checked.
+
+Deck closed meanwhile: started again, it shows what it showed (a file each,
+~/.local/state/deck/verifies), and goes on: over by then with nothing sure, it
+pushes, if the code is still that one. Several deck: pushed by one of them.
 
 ## How they run
 

@@ -33,6 +33,19 @@ func verifyOn(t *testing.T) (m *model, s *stubs, r func() *board.Row, press_ fun
 	}
 }
 
+// deckAgain: deck started again, on the same pull request, before it runs; read:
+// what its first commands tell taken in
+func deckAgain(t *testing.T, dir string) (m *model, s *stubs, r *board.Row, read func()) {
+	t.Helper()
+	m, s = demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	r = m.selected()
+	r.At, r.Dir, r.Changed, r.Task, r.Session, r.Agent = dir, dir, 2, "fix", "pushes", "idle"
+	r.SetLevel(board.None)
+	m.loadVerifies()
+	return m, s, r, func() { drain(m, m.resumeVerifies()) }
+}
+
 func reportOf(over bool, cut string, problems ...codecheck.Problem) string {
 	r := codecheck.Job{Tree: "t"}.Report()
 	r.Parts[0].State, r.Parts[0].Problems = codecheck.Done, problems
@@ -205,4 +218,95 @@ func TestVerifyAlone(t *testing.T) {
 	for _, width := range []int{20, 40, 90} {
 		fitsWidth(t, m.verifyCards(r, width), width)
 	}
+}
+
+func TestVerifyKept(t *testing.T) {
+	sure, doubt := codecheck.Problem{Title: "Totals are lost", Sure: true}, codecheck.Problem{Title: "Maybe"}
+	// one under way, deck closed, then what its report is by the next start
+	start := func(t *testing.T) (dir, file string) {
+		verifyDir = t.TempDir()
+		t.Cleanup(func() { verifyDir = "" })
+		m, s, r, _ := verifyOn(t)
+		file = filepath.Join(t.TempDir(), "1.json")
+		s.replies["check_start"] = file
+		m.Update(m.pushFor(r())())
+		if len(keptIn(t)) != 1 {
+			t.Fatal("not kept")
+		}
+		return r().Dir, file
+	}
+	t.Run("under way", func(t *testing.T) {
+		dir, file := start(t)
+		putFile(t, file, reportOf(false, "")) // by us, alive
+		m, _, r, _ := deckAgain(t, dir)
+		showTab(m, tabJobs)
+		wantIn(t, screen(m), "Verifying before the push", "What people see")
+		if !m.verifyRuns(r) {
+			t.Error("not running")
+		}
+	})
+	t.Run("over since, clean", func(t *testing.T) {
+		dir, file := start(t)
+		putFile(t, file, reportOf(true, ""))
+		m, s, _, read := deckAgain(t, dir)
+		other, s2, _, read2 := deckAgain(t, dir) // another deck
+		for _, x := range []*stubs{s, s2} {
+			x.replies["check_read"], x.replies["check_tree"] = reportOf(true, ""), "t"
+		}
+		read()
+		read2()
+		if pushes(s) != 1 || pushes(s2) != 0 || len(m.verifies)+len(other.verifies)+len(keptIn(t)) != 0 {
+			t.Errorf("%d and %d pushes, left %v", pushes(s), pushes(s2), keptIn(t))
+		}
+	})
+	t.Run("over since, then the code changed", func(t *testing.T) {
+		dir, file := start(t)
+		putFile(t, file, reportOf(true, ""))
+		m, s, r, read := deckAgain(t, dir)
+		s.replies["check_read"], s.replies["check_tree"] = reportOf(true, ""), "other"
+		if read(); pushes(s) != 0 || m.verifies[r.Key].state != verifyChanged {
+			t.Errorf("%d pushes of code not checked", pushes(s))
+		}
+	})
+	t.Run("held", func(t *testing.T) {
+		dir, file := start(t)
+		putFile(t, file, reportOf(true, "", sure))
+		_, s, _, read := deckAgain(t, dir)
+		s.replies["check_read"] = reportOf(true, "", sure)
+		read()
+		m, s, r, read := deckAgain(t, dir)
+		if read(); r.Level != board.Blocked || len(s.called) > 0 && s.times("check_") != 0 {
+			t.Errorf("level %v, asked %q", r.Level, s.called)
+		}
+		showTab(m, tabJobs)
+		wantIn(t, screen(m), "Not pushed: 1 problem found", "Totals are lost")
+		press(m, "x")
+		if r.Level == board.Blocked || len(keptIn(t)) != 0 {
+			t.Error("let go of, still there")
+		}
+	})
+	t.Run("doubts", func(t *testing.T) {
+		dir, file := start(t)
+		putFile(t, file, reportOf(true, "", doubt))
+		_, s, _, read := deckAgain(t, dir)
+		s.replies["check_read"], s.replies["check_tree"] = reportOf(true, "", doubt), "t"
+		if read(); pushes(s) != 1 {
+			t.Fatalf("%d pushes", pushes(s))
+		}
+		m, s, _, read := deckAgain(t, dir)
+		read()
+		showTab(m, tabJobs)
+		if wantIn(t, screen(m), "Pushed, with 1 doubt"); pushes(s) != 0 {
+			t.Error("pushed twice")
+		}
+	})
+}
+
+func keptIn(t *testing.T) []string {
+	t.Helper()
+	all, err := filepath.Glob(filepath.Join(verifyDir, "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
 }

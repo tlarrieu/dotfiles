@@ -148,6 +148,8 @@ func main() {
 		m.focusFiles = loadFocusMarks(prMarksFile("code-focus"))
 		m.notesDir = notesDir()
 		m.notes = loadNotes(m.notesDir)
+		verifyDir = verifyKeptDir()
+		m.loadVerifies() // before the levels: held, a row's is by it
 		m.levelsFile = levelsFile()
 		m.levelMarks = loadLevels(m.levelsFile) // over the board's first guesses
 		m.levelsKept = files.Keep(m.levelMarks)
