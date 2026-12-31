@@ -104,6 +104,14 @@ type checkNode struct {
 	}
 }
 
+// workflow: its name, empty for another app's check.
+func (c *checkNode) workflow() string {
+	if c.CheckSuite == nil || c.CheckSuite.WorkflowRun == nil || c.CheckSuite.WorkflowRun.Workflow == nil {
+		return ""
+	}
+	return Deref(c.CheckSuite.WorkflowRun.Workflow.Name)
+}
+
 type rollup struct {
 	StatusCheckRollup *struct {
 		ID   string
@@ -259,6 +267,7 @@ type Check struct {
 	Completed *string `json:"completed"`
 	Ignored   bool    `json:"ignored"`
 	State     string  `json:"state"`
+	Workflow  string  `json:"workflow,omitempty"`
 }
 
 type Comment struct {
@@ -584,7 +593,7 @@ func shownChecks(env DetailsEnv, r *rollup) []Check {
 			state = "SUCCESS"
 		}
 		out = append(out, Check{Name: c.Name, URL: c.DetailsURL, Started: c.StartedAt, Completed: c.CompletedAt,
-			Ignored: l.review || ignoredCheck(env, c), State: state})
+			Ignored: l.review || ignoredCheck(env, c), State: state, Workflow: c.workflow()})
 	}
 	for _, c := range statuses {
 		state := "SUCCESS"

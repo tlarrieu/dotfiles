@@ -375,11 +375,11 @@ func TestFocusReviewsFaded(t *testing.T) {
 
 // Not counted, but failing the CI all the same
 func TestChecksCancelled(t *testing.T) {
-	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "SUCCESS"},
+	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "PENDING"},
 		{Name: "Ruby tests (2)", State: "FAILURE"}, {Name: "Ruby tests (3)", State: "CANCELLED"}}
 	lines := plainText(checkLines(checks, 60))
-	failed, cancelled, passed := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, gCanceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
-	if failed < 0 || cancelled < failed || passed < cancelled {
+	failed, cancelled, running := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, gCanceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
+	if failed < 0 || running < failed || cancelled < running {
 		t.Errorf("order, glyphs:\n%s", lines)
 	}
 	if n := checksCount(checks); n != 1 {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -2591,7 +2592,7 @@ func drafts(threads []thread) int {
 }
 
 // checkOrder: failing, running, cancelled (another run's, a merge queue
-// entry gone: none of their own), passing; skipped ones counted at the end.
+// entry gone: none of their own), passing (shards only, the others by workflow).
 var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "CANCELLED": 2, "SUCCESS": 3}
 
 func reviewsPart(d *detail, inner int) []string {
@@ -2607,11 +2608,11 @@ func reviewsPart(d *detail, inner int) []string {
 
 func checksParts(d *detail, inner int) [][]string {
 	var queue, own []check
-	skipped := 0
+	var skipped []check
 	for _, c := range d.Checks {
 		switch {
 		case c.State == "SKIPPED":
-			skipped++
+			skipped = append(skipped, c)
 		case c.Queue:
 			queue = append(queue, c)
 		default:
@@ -2625,7 +2626,7 @@ func checksParts(d *detail, inner int) [][]string {
 	}
 	title := "Checks"
 	if len(queue) > 0 {
-		part(checksPart(bold.Render("In the merge queue"), queue, 0, inner)...)
+		part(checksPart(bold.Render("In the merge queue"), queue, nil, inner)...)
 		title = "On the pull request"
 	}
 	head := bold.Render(title)
@@ -2637,26 +2638,166 @@ func checksParts(d *detail, inner int) [][]string {
 	return parts
 }
 
-// Ignored checks decide nothing.
-func checksPart(head string, checks []check, skipped, inner int) []string {
-	settled := !slices.ContainsFunc(checks, func(c check) bool { return !c.Ignored && (c.State == "FAILURE" || c.State == "PENDING") })
-	var shown []check
+// shardName: a job split in numbered ones: "Ruby tests (3)".
+var shardName = regexp.MustCompile(`^(.+) \(\d+\)$`)
+
+// foldShards: a job's shards still to finish on one line, those passed once
+// none is, the longest's time on it; those failed or cancelled keep theirs,
+// for their log.
+func foldShards(checks []check) []check {
+	type job struct {
+		name    string
+		ignored bool
+	}
+	jobOf := func(c check) (job, bool) {
+		m := shardName.FindStringSubmatch(c.Name)
+		if m == nil {
+			return job{}, false
+		}
+		return job{m[1], c.Ignored}, true
+	}
+	shards, done, passed := map[job]int{}, map[job]int{}, map[job]int{}
 	for _, c := range checks {
-		if !settled || c.State != "SUCCESS" {
+		if j, ok := jobOf(c); ok {
+			shards[j]++
+			done[j] += b2i(c.State != "PENDING")
+			passed[j] += b2i(c.State == "SUCCESS")
+		}
+	}
+	var out []check
+	at := map[job]int{}
+	for _, c := range checks {
+		j, ok := jobOf(c)
+		state, n := "PENDING", done[j]
+		if n == shards[j] {
+			state, n = "SUCCESS", passed[j] // not the failed ones, on lines of their own
+		}
+		if ok && c.State == "SUCCESS" && state == "PENDING" {
+			continue // in that line's count
+		}
+		if !ok || c.State != state || shards[j] == 1 {
+			out = append(out, c)
+			continue
+		}
+		i, seen := at[j]
+		if !seen {
+			at[j] = len(out)
+			c.Name, c.Shards, c.Done = j.name, shards[j], n
+			out = append(out, c)
+			continue
+		}
+		out[i].Running = out[i].Running || c.Running
+		out[i].Took = max(out[i].Took, c.Took)
+	}
+	return out
+}
+
+// checksMost: a section's checks take no more lines, logs aside, unless those
+// failing, running, cancelled or sharded do by themselves.
+const checksMost = 15
+
+// workflowLines: the checks passed and skipped with no line of their own: one
+// per workflow with several, most passed first, the others together on the
+// last, for the lines to add up to the title's counts; none when no workflow
+// has several. Past most lines, the smallest workflows go with the others.
+func workflowLines(checks []check, most, width int) []string {
+	type tally struct {
+		name            string
+		passed, skipped int
+	}
+	by := map[string]*tally{}
+	for _, c := range checks {
+		t := by[c.Workflow]
+		if t == nil {
+			t = &tally{name: c.Workflow}
+			by[c.Workflow] = t
+		}
+		t.passed += b2i(c.State == "SUCCESS")
+		t.skipped += b2i(c.State == "SKIPPED")
+	}
+	var lines []*tally
+	others := &tally{name: "Others"}
+	fold := func(t *tally) {
+		others.passed += t.passed
+		others.skipped += t.skipped
+	}
+	for name, t := range by {
+		if name != "" && t.passed+t.skipped > 1 {
+			lines = append(lines, t)
+		} else {
+			fold(t)
+		}
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+	byPassed := func(a, b *tally) int {
+		return cmp.Or(b.passed-a.passed, b.skipped-a.skipped, strings.Compare(a.name, b.name))
+	}
+	if len(lines)+b2i(others.passed+others.skipped > 0) > most {
+		slices.SortFunc(lines, func(a, b *tally) int {
+			return cmp.Or(b.passed+b.skipped-a.passed-a.skipped, byPassed(a, b))
+		})
+		kept := max(most-1, 0)
+		for _, t := range lines[kept:] {
+			fold(t)
+		}
+		lines = lines[:kept]
+	}
+	slices.SortFunc(lines, byPassed)
+	if others.passed+others.skipped > 0 {
+		lines = append(lines, others)
+	}
+	// In columns, one no line has left out
+	cell := func(n, most int, word string) string {
+		text := func(n int) string { return fmt.Sprintf("  %d %s", n, word) }
+		switch {
+		case most == 0:
+			return ""
+		case n == 0:
+			return strings.Repeat(" ", w(text(most)))
+		}
+		return strings.Repeat(" ", w(text(most))-w(text(n))) + text(n)
+	}
+	var mostPassed, mostSkipped int
+	for _, t := range lines {
+		mostPassed, mostSkipped = max(mostPassed, t.passed), max(mostSkipped, t.skipped)
+	}
+	var out []string
+	for _, t := range lines {
+		f, style := face{glyph: gSkipped, style: dim}, dim
+		if t.passed > 0 {
+			f, style = faces["SUCCESS"], plain()
+		}
+		right := cell(t.passed, mostPassed, "passed") + cell(t.skipped, mostSkipped, "skipped")
+		room := max(width-w(right)-3, 1)
+		out = append(out, f.style.Render(f.glyph+" ")+" "+pad(style.Render(cut(t.name, room)), room)+dim.Render(right))
+	}
+	return out
+}
+
+func checksPart(head string, checks, skipped []check, inner int) []string {
+	passed := count(checks, func(c check) bool { return c.State == "SUCCESS" })
+	var shown []check
+	tallied := slices.Clone(skipped)
+	for _, c := range foldShards(checks) {
+		if c.State == "SUCCESS" && c.Shards == 0 {
+			tallied = append(tallied, c)
+		} else {
 			shown = append(shown, c)
 		}
 	}
 	var counts []string
-	if passed := len(checks) - len(shown); passed > 0 {
+	if passed > 0 {
 		counts = append(counts, fmt.Sprintf("%d passed", passed))
 	}
-	if skipped > 0 {
-		counts = append(counts, fmt.Sprintf("%d skipped", skipped))
+	if len(skipped) > 0 {
+		counts = append(counts, fmt.Sprintf("%d skipped", len(skipped)))
 	}
 	if len(counts) > 0 {
 		head += " " + dim.Render(strings.Join(counts, ", "))
 	}
-	return append([]string{head, checksBar(checks, skipped, inner)}, checkLines(shown, inner)...)
+	return slices.Concat([]string{head, checksBar(checks, len(skipped), inner)}, checkLines(shown, inner), workflowLines(tallied, checksMost-len(shown), inner))
 }
 
 // checksBar: checks, skipped ones too, as GitHub's merge box shows them: a
@@ -2843,6 +2984,9 @@ func checkLines(checks []check, width int) []string {
 			style = dim
 		}
 		took = dim.Render(took)
+		if c.Shards > 0 {
+			took = strings.TrimRight(style.Render(fmt.Sprintf("%d/%d", c.Done, c.Shards))+"  "+took, " ")
+		}
 		out = append(out, f.style.Render(f.glyph+" ")+" "+
 			pad(style.Render(cut(name, max(width-w(took)-4, 1))), width-w(took)-3)+took)
 		// Its log's excerpt, wrapped, behind a bar.

@@ -112,13 +112,15 @@ func (f *fetched) stale() {
 }
 
 type check struct {
-	Name, State string // State: SUCCESS, FAILURE, CANCELLED, PENDING, SKIPPED
-	Took        time.Duration
-	Running     bool // Took: so far
-	Ignored     bool // left out of the CI's state
-	Queue       bool // its merge group's checks, not the pull request's
-	URL         string
-	Log         []logLine
+	Name, State  string // State: SUCCESS, FAILURE, CANCELLED, PENDING, SKIPPED
+	Took         time.Duration
+	Running      bool // Took: so far
+	Ignored      bool // left out of the CI's state
+	Queue        bool // its merge group's checks, not the pull request's
+	URL          string
+	Workflow     string // empty: another app's check
+	Log          []logLine
+	Done, Shards int // several on one line, see foldShards: how many finished (passed, once all did), of how many
 }
 
 // State: REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.
@@ -596,10 +598,10 @@ func firstLine(s string) string {
 
 func parseDetails(data []byte, now time.Time) (*detail, error) {
 	type rawCheck struct {
-		Name, URL, State string
-		Started          *time.Time
-		Completed        *time.Time
-		Ignored          bool
+		Name, URL, State, Workflow string
+		Started                    *time.Time
+		Completed                  *time.Time
+		Ignored                    bool
 	}
 	var raw struct {
 		Checks      []rawCheck
@@ -657,7 +659,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	d.History = raw.History
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
-		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue}
+		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue, Workflow: c.Workflow}
 		switch {
 		case c.Started != nil && c.Completed != nil:
 			ch.Took = max(c.Completed.Sub(*c.Started), 0)

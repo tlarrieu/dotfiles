@@ -111,8 +111,8 @@ func TestDetails(t *testing.T) {
 	_ = json.Unmarshal(out, &got)
 	_ = json.Unmarshal([]byte(`{
   "checks": [
-    {"name": "lint", "url": null, "started": null, "completed": null, "ignored": false, "state": "SUCCESS"},
-    {"name": "robot", "url": null, "started": null, "completed": null, "ignored": true, "state": "PENDING"},
+    {"name": "lint", "url": null, "started": null, "completed": null, "ignored": false, "state": "SUCCESS", "workflow": "CI"},
+    {"name": "robot", "url": null, "started": null, "completed": null, "ignored": true, "state": "PENDING", "workflow": "Robot review"},
     {"name": "flaky", "url": null, "started": null, "completed": null, "ignored": true, "state": "CANCELLED"},
     {"name": "deploy", "url": "https://ci.example/1", "started": null, "completed": null, "ignored": false, "state": "FAILURE"}],
   "description": "Hello", "queue_checks": [],

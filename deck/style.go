@@ -14,6 +14,7 @@ const (
 	gSuccess        = "󰗡" // md check circle outline: the size of the md glyphs around it
 	gFailure        = "󰅚" // md close circle outline: as gSuccess
 	gCanceled       = "󰜺" // md cancel: a check cancelled (as GitHub's, not a failure of its own)
+	gSkipped        = "" // codicon: a slashed circle, the size of gSuccess (oct skip, GitHub's own, is larger)
 	gPending        = "󰦖"
 	gConflict       = ""
 	gDraft          = ""

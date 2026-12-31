@@ -225,7 +225,7 @@ func TestFetchDetails(t *testing.T) {
 	}
 	v := m.View()
 	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, "News │ ", "rspec", "(not counted)", "1 skipped")
-	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
+	if strings.Index(v, "rspec") > strings.Index(v, "build") {
 		t.Error("failing check not first")
 	}
 	tab := m.tab
@@ -457,7 +457,7 @@ func TestChecksOrder(t *testing.T) {
 			got = append(got, f[1]) // the check's glyph, its name
 		}
 	}
-	want := "rspec optional-red lint security-scan green optional-green"
+	want := "rspec optional-red lint security-scan"
 	if strings.Join(got, " ") != want {
 		t.Errorf("order %q, want %q", strings.Join(got, " "), want)
 	}
@@ -485,7 +485,7 @@ func TestQueueChecks(t *testing.T) {
 		t.Fatalf("checks: %+v", d)
 	}
 	v := m.View()
-	order := []string{"Overview │ " + pickDigits[0].glyph, "In the merge queue", "lockfile", "queue-lint", "On the pull request 2 passed"}
+	order := []string{"Overview │ " + pickDigits[0].glyph, "In the merge queue 1 passed", "lockfile", "On the pull request 2 passed"}
 	inOrder(t, v, order...)
 	d.Checks[0].State = "SUCCESS"
 	if n := checksCount(d.Checks); n != 0 {
@@ -729,9 +729,9 @@ func TestOverviewTab(t *testing.T) {
 	}
 }
 
-// Checks none failing nor running: their bar alone, with how many passed by
-// their title (cancelled ones still listed); one failing, all listed.
-func TestChecksSettled(t *testing.T) {
+// Those passed are counted by the title, not listed (but shards, and by
+// workflow); the others are.
+func TestChecksPassed(t *testing.T) {
 	text := func(checks ...check) string {
 		return plainText(checksParts(&detail{Checks: checks}, 60)[0])
 	}
@@ -748,8 +748,130 @@ func TestChecksSettled(t *testing.T) {
 		t.Errorf("one not counted failing:\n%s", optional)
 	}
 	red := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "rspec", State: "FAILURE"})
-	if strings.Contains(red, "passed") || !strings.Contains(red, "lint") || !strings.Contains(red, "rspec") {
+	if !strings.Contains(red, "1 passed") || strings.Contains(red, "lint") || !strings.Contains(red, "rspec") {
 		t.Errorf("one failing:\n%s", red)
+	}
+}
+
+// The lines add up to the title's counts.
+func TestChecksByWorkflow(t *testing.T) {
+	var checks []check
+	add := func(workflow, state string, names ...string) {
+		for _, n := range names {
+			checks = append(checks, check{Name: n, State: state, Workflow: workflow})
+		}
+	}
+	add("Tests", "SUCCESS", "Ruby tests (1)", "Lint", "Types", "Ruby tests (2)", "Browser tests (1)")
+	add("Tests", "PENDING", "Browser tests (2)")
+	add("Tests", "SKIPPED", "Report")
+	add("App", "SKIPPED", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j")
+	add("Gems", "SUCCESS", "gate")
+	add("Gems", "SKIPPED", "specs")
+	add("Labels", "SKIPPED", "label")
+	add("", "SUCCESS", "scan", "secrets")
+	lines := strings.Split(plainText(checksParts(&detail{Checks: checks}, 50)[0]), "\n")
+	var got []string
+	for i, l := range lines {
+		if n := w(l); n > 50 {
+			t.Errorf("%d cells wide: %q", n, l)
+		}
+		if i != 1 { // the bar
+			got = append(got, strings.Join(strings.Fields(l), " "))
+		}
+	}
+	want := []string{"Checks 8 passed, 13 skipped", gPending + " Browser tests 1/2", gSuccess + " Ruby tests 2/2",
+		gSuccess + " Tests 2 passed 1 skipped", gSuccess + " Gems 1 passed 1 skipped", gSkipped + " App 10 skipped",
+		gSuccess + " Others 2 passed 1 skipped"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if a, b := strings.Index(lines[4], "passed"), strings.Index(lines[7], "passed"); a != b {
+		t.Errorf("not in columns:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// Past the most lines, the workflows with the fewest checks go with the
+// others; a check with its own line never does.
+func TestChecksCapped(t *testing.T) {
+	for _, c := range []struct{ running, workflows, lines int }{
+		{0, 15, 15}, {0, 16, 15}, {3, 12, 15}, {3, 20, 15}, {14, 5, 15}, {20, 5, 21},
+	} {
+		var checks []check
+		for i := range c.running {
+			checks = append(checks, check{Name: fmt.Sprintf("job-%d", i), State: "PENDING"})
+		}
+		passed, skipped := 0, 0
+		for i := range c.workflows {
+			for range i + 2 { // the first the smallest
+				checks = append(checks, check{Name: "a", State: "SUCCESS", Workflow: fmt.Sprintf("wf-%d", i)})
+				passed++
+			}
+			checks = append(checks, check{Name: "b", State: "SKIPPED", Workflow: fmt.Sprintf("wf-%d", i)})
+			skipped++
+		}
+		text := plainText(checksParts(&detail{Checks: checks}, 60)[0])
+		lines := strings.Split(text, "\n")[2:]
+		if len(lines) != c.lines {
+			t.Errorf("%+v: %d lines\n%s", c, len(lines), text)
+		}
+		if n := strings.Count(text, "job-"); n != c.running {
+			t.Errorf("%+v: %d running listed", c, n)
+		}
+		folded := c.running+c.workflows > checksMost
+		if strings.Contains(text, "Others") != folded || folded && strings.Contains(text, "wf-0 ") {
+			t.Errorf("%+v: the smallest not folded\n%s", c, text)
+		}
+		for _, l := range lines {
+			f := strings.Fields(l)
+			for i, word := range f {
+				n, _ := strconv.Atoi(f[max(i-1, 0)])
+				switch word {
+				case "passed":
+					passed -= n
+				case "skipped":
+					skipped -= n
+				}
+			}
+		}
+		if passed != 0 || skipped != 0 {
+			t.Errorf("%+v: off by %d passed, %d skipped\n%s", c, passed, skipped, text)
+		}
+	}
+}
+
+func TestChecksShards(t *testing.T) {
+	checks := []check{
+		{Name: "Ruby tests (1)", State: "PENDING", Running: true, Took: 2 * time.Minute},
+		{Name: "Ruby tests (2)", State: "SUCCESS", Took: time.Minute},
+		{Name: "Ruby tests (3)", State: "FAILURE", Took: time.Minute},
+		{Name: "Ruby tests (10)", State: "PENDING", Running: true, Took: 5 * time.Minute},
+		{Name: "Ruby tests (11)", State: "PENDING"},
+		{Name: "Browser tests (1)", State: "PENDING"},
+		{Name: "Browser tests (2)", State: "PENDING"},
+		{Name: "Build (with assets)", State: "PENDING"},
+		{Name: "Build (without assets)", State: "PENDING"},
+		{Name: "Deploy (1)", State: "PENDING"},
+		{Name: "Seeds (1)", State: "SUCCESS"},
+		{Name: "Store tests (1)", State: "SUCCESS", Took: time.Minute},
+		{Name: "Store tests (2)", State: "SUCCESS", Took: 3 * time.Minute},
+		{Name: "Flaky tests (1)", State: "SUCCESS", Took: time.Minute},
+		{Name: "Flaky tests (2)", State: "FAILURE", Took: 2 * time.Minute},
+	}
+	var got []string
+	for _, l := range strings.Split(plainText(checksParts(&detail{Checks: checks}, 60)[0]), "\n")[2:] {
+		if n := w(l); n > 60 {
+			t.Errorf("%d cells wide: %q", n, l)
+		}
+		got = append(got, strings.Join(strings.Fields(l)[1:], " "))
+	}
+	want := []string{"Ruby tests (3) 1m", "Flaky tests (2) 2m", "Ruby tests 2/5 running 5m", "Browser tests 0/2",
+		"Build (with assets)", "Build (without assets)", "Deploy (1)",
+		"Store tests 2/2 3m", "Flaky tests 1/2 1m"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if checks[0].Name != "Ruby tests (1)" || checks[0].Shards != 0 {
+		t.Errorf("the pull request's own checks changed: %+v", checks[0])
 	}
 }
 
