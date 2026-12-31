@@ -57,7 +57,8 @@ func Outcome(id string, failed bool, text string) (string, error) {
 	if failed {
 		state = "failed"
 	}
-	return notifyOver(id, "--app-name=agents.spawn."+state, "--urgency=normal", "--", "deck", escapeMarkup.Replace(text))
+	args := append([]string{"--app-name=agents.spawn." + state, "--urgency=normal"}, iconArg(asset("deck.png"))...)
+	return notifyOver(id, append(args, "--", "deck", escapeMarkup.Replace(text))...)
 }
 
 func spawningMark(pr string) string {

@@ -47,8 +47,10 @@ func brand(h, what string) string {
 }
 
 // iconOf: notify-send's option for harness h's icon, if it has one
-func iconOf(h string) []string {
-	if icon := brand(h, "icon"); icon != "" {
+func iconOf(h string) []string { return iconArg(brand(h, "icon")) }
+
+func iconArg(icon string) []string {
+	if icon != "" {
 		return []string{"--icon=" + icon}
 	}
 	return nil
