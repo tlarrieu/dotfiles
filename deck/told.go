@@ -1,6 +1,6 @@
 package main
 
-// Notification at the bottom center, where the agents' are: green, red once
+// Notification at the top center, where the agents' are: green, red once
 // failed, each replacing the last.
 
 type toldNote struct {

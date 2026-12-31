@@ -61,7 +61,7 @@ return {
     require('notifications').config({
       padding = {
         base = { top = 12, bottom = 12, left = 12, right = 12 },
-        bottom_middle = { bottom = 96 },
+        top_middle = { top = 92 },
       },
       spacing = 10,
     })
@@ -73,16 +73,16 @@ return {
     -- - job notifications from nvim (git, see config/nvim/lua/plug/git.lua; rspec, see config/nvim/ftplugin/ruby.lua):
     --   blue when started, green when done, red when failed (still expiring, unlike errors);
     -- - agents' alike for their spawns (see spawnNotify in deck/agents; their failures are
-    --   critical), and all of theirs show at the bottom center, apart from the rest (see deck/agents).
+    --   critical), and all of theirs show at the top center, apart from the rest and off deck's prompt (see deck/agents).
     --   What came of something asked of deck looks as a spawn's (see Outcome there).
     local notifications = {
       ['nvim.job.started'] = { color = colors.blue },
       ['nvim.job.done'] = { color = colors.green },
       ['nvim.job.failed'] = { color = colors.red },
-      ['agents'] = { position = 'bottom_middle' },
-      ['agents.spawn.started'] = { color = colors.blue, position = 'bottom_middle' },
-      ['agents.spawn.launched'] = { color = colors.green, position = 'bottom_middle' },
-      ['agents.spawn.failed'] = { color = colors.red, position = 'bottom_middle' },
+      ['agents'] = { position = 'top_middle' },
+      ['agents.spawn.started'] = { color = colors.blue, position = 'top_middle' },
+      ['agents.spawn.launched'] = { color = colors.green, position = 'top_middle' },
+      ['agents.spawn.failed'] = { color = colors.red, position = 'top_middle' },
     }
     for appname, settings in pairs(notifications) do
       local preset = { position = settings.position }
