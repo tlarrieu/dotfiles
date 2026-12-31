@@ -42,10 +42,11 @@ func (m *model) glowing() bool {
 	return log != nil && log.err == "" && len(log.entries) > 0 || m.sending(r.Session) >= 0
 }
 
-// rowsGlow: a row to mark done, or one's face pulsing, in the list shown.
+// rowsGlow: a row to mark done, or one's face or subagents pulsing, in the list
+// shown.
 func (m *model) rowsGlow() bool {
 	listW, _ := m.panes()
-	return listW > 0 && shippedGlows() && slices.ContainsFunc(m.visible, rowGlows)
+	return listW > 0 && shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool { return rowGlows(r) || m.subagents(ownRow(r)) > 0 })
 }
 
 func rowGlows(r *board.Row) bool {

@@ -1536,7 +1536,7 @@ func TestPRFace(t *testing.T) {
 	}
 }
 
-// Running checks, an agent at work: their glyphs pulse smoothly in the theme's
+// Running checks, an agent at work, its subagents: their glyphs pulse smoothly in the theme's
 // colors, on a faded row too, frames due for them; faint every other second
 // without
 func TestFacesPulse(t *testing.T) {
@@ -1548,8 +1548,9 @@ func TestFacesPulse(t *testing.T) {
 		r     board.Row
 		glyph string
 	}{
-		"checks": {board.Row{Key: "pr:o/api#1", Number: 1, Repo: "o/api", Title: "T", Review: "DRAFT", CI: "PENDING", Faded: true}, gDraft},
-		"agent":  {board.Row{Key: "k", Title: "T", Agent: "running", Session: "s", Faded: true}, gAgentRunning},
+		"checks":    {board.Row{Key: "pr:o/api#1", Number: 1, Repo: "o/api", Title: "T", Review: "DRAFT", CI: "PENDING", Faded: true}, gDraft},
+		"agent":     {board.Row{Key: "k", Title: "T", Agent: "running", Session: "s", Faded: true}, gAgentRunning},
+		"subagents": {board.Row{Key: "k", Title: "T", Agent: "idle", Session: "s", Subagents: 2, Faded: true}, gSubagents + " 2"},
 	} {
 		m, _ := demoModel(t)
 		resize(m, 160, 40)

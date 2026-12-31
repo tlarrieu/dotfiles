@@ -1481,7 +1481,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	if t := r.Ticket; t != nil && t.Shipped() && !(r.Child && r.Parent != nil && r.Parent.Number != 0) {
 		out = append(out, paint(map[bool]lipgloss.Style{false: magenta, true: dim}[t.Landing], gMerged))
 	}
-	count(blue, gSubagents, r.Subagents)
+	if r.Subagents > 0 { // lit on a faded row too, as its agent's face
+		out = append(out, pulse(blue).Render(gSubagents+" "+itoa(r.Subagents)+" "))
+	}
 	// The agent's face, by its state, last: an egg on its way; a red one not
 	// started.
 	switch f, ok := agentFace(r); {

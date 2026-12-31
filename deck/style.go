@@ -65,7 +65,7 @@ const (
 	gAgentDone      = "󱜙"
 	gAgentAttention = "󱚟"
 	gAgentSpawning  = "󱏲"
-	gSubagents      = "󱘎" // md family tree: an agent's subagents at work
+	gSubagents      = "󱨚" // md robot industrial outline: an agent's subagents at work
 	gAgentSilent    = "󱚠"
 
 	gLevel      = ""
