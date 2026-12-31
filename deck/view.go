@@ -1107,7 +1107,7 @@ var keyRows = []struct {
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"ctrl+s", "git status"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled, code seen"},
-			{"p", "verify, push (no PR)"}, {"x", "delete backup branch"}}, nil},
+			{"p", "push (no PR)"}, {"x", "delete backup branch"}}, nil},
 		{agentGroup, [][2]string{{"I", "new (anywhere)"}, {"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"x", "Jobs: stop, then clear"}, {"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},

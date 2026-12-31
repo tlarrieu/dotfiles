@@ -19,7 +19,7 @@ import (
 	"deck/source"
 )
 
-// My code checked on p, by the daemon (deck/check), before it goes out:
+// My pull request's code checked on p, by the daemon (deck/check), before it goes out:
 // nothing sure found, pushed; else held, for me to send to its agent (i), to
 // push as it is (p), or to let go of (x). Kept by row; deck closed meanwhile:
 // p again, the same code isn't checked twice.

@@ -13,8 +13,7 @@ import (
 	"deck/work"
 )
 
-// verifyOn: an agent's own row, a commit to push in its checkout; p pressed,
-// and confirmed
+// verifyOn: my pull request's row, changes to push in its checkout; p pressed
 func verifyOn(t *testing.T) (m *model, s *stubs, r func() *board.Row, press_ func()) {
 	t.Helper()
 	was := verifyPoll
@@ -23,17 +22,14 @@ func verifyOn(t *testing.T) (m *model, s *stubs, r func() *board.Row, press_ fun
 	t.Cleanup(func() { verifyPoll, verifyLog = was, "" })
 	m, s = demoModel(t)
 	dir := t.TempDir()
-	pickKey(t, m, "agent:1")
-	m.selected().Dir, m.selected().Agent = dir, "idle"
-	m.selected().SetLevel(board.None)
-	out, _ := json.Marshal(work.Push{Branch: "feat", To: "origin/feat", Tip: "t", At: "o", Commits: commitsOf(1, "C")})
-	s.replies["work_to_push"] = string(out)
-	return m, s, func() *board.Row { return rowOf(t, m, "agent:1") }, func() {
+	pickKey(t, m, "pr:acme/api#4127")
+	pr := m.selected()
+	pr.At, pr.Dir, pr.Changed, pr.Task, pr.Base = dir, dir, 2, "fix", "parent"
+	pr.Session, pr.Agent = "pushes", "idle"
+	pr.SetLevel(board.None)
+	return m, s, func() *board.Row { return rowOf(t, m, "pr:acme/api#4127") }, func() {
 		t.Helper()
 		press(m, "p")
-		if m.confirm != nil {
-			press(m, "y")
-		}
 	}
 }
 
@@ -50,13 +46,14 @@ func reportOf(over bool, cut string, problems ...codecheck.Problem) string {
 	return string(out)
 }
 
-func pushes(s *stubs) int { return s.times("work_push") }
+// pushes: how many times its agent was told to
+func pushes(s *stubs) int { return strings.Count(strings.Join(s.ran, "\n"), " push acme/api 4127") }
 
 func TestVerifyClean(t *testing.T) {
 	m, s, r, p := verifyOn(t)
 	s.replies["check_start"], s.replies["check_read"] = "/r/1.json", reportOf(true, "")
 	p()
-	if pushes(s) != 1 || m.verifies[r().Key] != nil || !strings.Contains(s.last(s.told), "commit pushed") || !strings.Contains(strings.Join(s.told, "\n"), "verified in 3m40") {
+	if pushes(s) != 1 || m.verifies[r().Key] != nil || !strings.Contains(strings.Join(s.told, "\n"), "verified in 3m40") {
 		t.Errorf("nothing found: %d pushes, told %q", pushes(s), s.told)
 	}
 	if got, _ := os.ReadFile(verifyLog); !strings.Contains(string(got), `"did":"pushed, nothing sure"`) || !strings.Contains(string(got), `"took":220`) {
@@ -127,11 +124,8 @@ func TestVerifyDoubts(t *testing.T) {
 func TestVerifyRunning(t *testing.T) {
 	m, s, r, _ := verifyOn(t)
 	s.replies["check_start"], s.replies["check_read"] = "/r/1.json", reportOf(false, "")
-	press(m, "p")
-	yes := m.confirm.onYes
-	m.confirm = nil
 	step := func(cmd func() any) { m.Update(cmd()) }
-	start := yes()
+	start := m.pushFor(r())
 	step(func() any { return start() })
 	v := m.verifies[r().Key]
 	step(func() any { return m.readVerify(v, 0)() })
@@ -172,16 +166,25 @@ func TestVerifyFailed(t *testing.T) {
 
 // My pull request's: its agent pushes, once checked against its base
 func TestVerifyPullRequest(t *testing.T) {
-	m, s := demoModel(t)
-	verifyPoll = 0
-	pickKey(t, m, "pr:acme/api#4127")
-	r := m.selected()
-	dir := t.TempDir()
-	r.At, r.Dir, r.Changed, r.Task, r.Base = dir, dir, 2, "fix", "parent"
+	m, s, r, p := verifyOn(t)
 	s.replies["check_start"], s.replies["check_read"] = "/r/1.json", reportOf(true, "")
+	p()
+	if got := s.lastOf("check_start"); !strings.HasPrefix(got, "check_start "+r().At+" parent ") {
+		t.Errorf("asked %q, at %q", got, m.checkoutOf(r()))
+	}
+}
+
+// No pull request: pushed once confirmed, not checked
+func TestVerifyNoPullRequest(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "agent:1")
+	m.selected().Dir = t.TempDir()
+	out, _ := json.Marshal(work.Push{Branch: "feat", To: "origin/feat", Tip: "t", At: "o", Commits: commitsOf(1, "C")})
+	s.replies["work_to_push"] = string(out)
 	press(m, "p")
-	if got := s.lastOf("check_start"); !strings.HasPrefix(got, "check_start "+dir+" parent ") {
-		t.Errorf("asked %q, at %q", got, m.checkoutOf(r))
+	press(m, "y")
+	if s.times("work_push") != 1 || s.times("check_start") != 0 {
+		t.Errorf("asked %q", s.called)
 	}
 }
 

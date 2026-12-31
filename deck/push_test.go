@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/work"
@@ -94,12 +93,6 @@ func TestPushWork(t *testing.T) {
 	}
 }
 
-// yesVerified: the push's command, nothing there to check
-func yesVerified(m *model) tea.Cmd {
-	_, cmd := m.Update(m.confirm.onYes()())
-	return cmd
-}
-
 // An agent's own row, its commits counted apart from the tracker's
 func TestPushAgentRow(t *testing.T) {
 	m, s := demoModel(t)
@@ -114,7 +107,7 @@ func TestPushAgentRow(t *testing.T) {
 	if m.confirm == nil || s.lastOf("work_to_push") != "work_to_push "+dir {
 		t.Fatalf("asked %q", s.called)
 	}
-	cmd := yesVerified(m)
+	cmd := m.confirm.onYes()
 	m.confirm = nil
 	if r = m.selected(); r.Ahead != 0 {
 		t.Errorf("not at once: %d", r.Ahead)
@@ -138,7 +131,7 @@ func TestPushCountedMeanwhile(t *testing.T) {
 	out, _ := json.Marshal(work.Push{Branch: "main", To: "origin/main", Tip: "t", At: "o", Commits: commitsOf(1, "C")})
 	s.replies["work_to_push"] = string(out)
 	press(m, "p")
-	cmd := yesVerified(m)
+	cmd := m.confirm.onYes()
 	m.confirm = nil
 	m.keepCount(countIn(m.sh, dir))
 	late := countIn(m.sh, dir)

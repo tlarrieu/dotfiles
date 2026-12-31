@@ -38,8 +38,7 @@ taken back if it doesn't find enough that convinces (checks.jsonl tells).
 - They failed, or ran out of time: not pushed, told so; p again pushes.
 - Not checked out here: pushed unchecked, told so.
 
-On a branch without a pull request: after the confirmation that lists its
-commits. Deck closed meanwhile: p again, what was answered is kept.
+A branch without a pull request: pushed as before, not checked. Deck closed meanwhile: p again, what was answered is kept.
 
 ## How they run
 
@@ -77,7 +76,7 @@ While they run, on the row and in its panes, unlike an agent at work:
   question (what people see, what it counts as, what can go wrong): running,
   or done with its count. Beside its title, its keys ("p: push now"). Counted
   on the pill as one job. x there stops it, and nothing is pushed. The tab is there for a
-  check alone too: a branch without an agent, an agent without jobs.
+  check alone too: a pull request without an agent, an agent without jobs.
 - The bottom line at the press: "Verifying before the push".
 
 Once over:

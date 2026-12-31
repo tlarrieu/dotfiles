@@ -27,9 +27,6 @@ func (m *model) push(r *board.Row) tea.Cmd {
 	if r.Backup || m.busyOn(r) {
 		return nil
 	}
-	if cmd, ok := m.pushAgain(r); ok {
-		return cmd
-	}
 	args := []string{m.checkoutOf(r)}
 	if args[0] == "" {
 		if r.Branch == "" || r.Home == "" {
@@ -91,7 +88,7 @@ func (m *model) gotToPush(msg toPushMsg) {
 		lines = append(lines, "", dim.Render(plural(p.Changed, "file")+" not committed: not pushed."))
 	}
 	m.confirm = &confirm{about: syncKey(r), title: headed("push "+plural(len(p.Commits), "commit")+" to ", p.To), lines: lines, most: 100, yes: yes,
-		onYes: func() tea.Cmd { return m.verified(r, "", func() tea.Cmd { return m.pushNow(r, msg.dir, p) }) }}
+		onYes: func() tea.Cmd { return m.pushNow(r, msg.dir, p) }}
 }
 
 func (m *model) pushNow(r *board.Row, dir string, p work.Push) tea.Cmd {
