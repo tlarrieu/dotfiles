@@ -101,8 +101,13 @@ var native = map[string]func(a args) (string, error){
 	"github_prune_pr_refs": func(a args) (string, error) {
 		return strings.Join(work.PrunePRRefs(a.ctx, a.list), "\n"), nil
 	},
-	"work_diff":    func(a args) (string, error) { return work.Diff(a.ctx, a.at(0)) },
-	"work_pending": func(a args) (string, error) { return work.Pending(a.ctx, a.at(0), a.list[min(1, len(a.list)):]...) },
+	"work_code": func(a args) (string, error) {
+		return marshal(work.CodeOf(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3), a.list[min(4, len(a.list)):]...))
+	},
+	"pr_code": func(a args) (string, error) {
+		return marshal(work.PRCode(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3), a.at(4)))
+	},
+	"work_mark": func(a args) (string, error) { return work.Mark(a.ctx, a.at(0), a.at(1), a.at(2), a.at(3)) },
 	"work_uncommitted": func(a args) (string, error) {
 		return marshal(work.Uncommitted(a.ctx, a.at(0)))
 	},

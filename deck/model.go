@@ -31,14 +31,15 @@ const (
 	tabJobs  // what its agent runs in the background: in the Agent tab's place, $ going from one to the other
 	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
 	tabActivity
-	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's)
-	tabPending     // its checkout's work not on origin yet
-	tabUncommitted // of it, what no commit has
-	tabNews        // of the Activity tab, what's to read: in its place, 2 going from one to the other
+	tabDiff // a pull request's, the work checked out (local, a ticket's, an issue's)
+	_       // Pending and Uncommitted once: kept on disk by number
+	_
+	tabNews // of the Activity tab, what's to read: in its place, 2 going from one to the other
+	tabNew  // of the Code tab, what's new: in its place, 3 going from one to the other
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "Pending", "Uncommitted", "News"}
+var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "", "", "News", "New"}
 
 type model struct {
 	rows     []*board.Row
@@ -46,6 +47,7 @@ type model struct {
 	status   board.Status
 	details  map[string]*detail  // the detail tabs' data, by pull request
 	diffs    map[string]*rowDiff // the Code tab's, by row
+	marking  map[string]bool     // those being marked seen
 	fetching map[string]bool
 	// details fetched before they're shown, off in tests and the demo;
 	// prefetching: those being so fetched
@@ -110,6 +112,7 @@ type model struct {
 	looking     string
 	overAgent   string    // the row whose Jobs tab I chose over its Agent one
 	overNews    string    // the row whose Activity tab I chose over its news
+	overNew     string    // the one whose code I chose whole, over what's new in it
 	lookSince   time.Time // when I looked at it before (zero: never)
 	hiddenDone  map[string]int
 	hiddenTaken map[string]int
@@ -429,7 +432,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			if d := m.diffs[diffKey(r)]; ok && d != nil {
 				d.stale()
 			}
-			if d := m.diffs[pendingKey(r.Dir)]; ok && d != nil {
+			if d := m.diffs[workKey(m.codeDir(r))]; ok && d != nil {
 				d.stale()
 			}
 		}
@@ -485,7 +488,8 @@ func (m *model) forget() {
 	kept := map[string]bool{}
 	for _, r := range rows {
 		kept[diffKey(r)] = true
-		kept[pendingKey(r.Dir)] = true
+		kept[workKey(m.codeDir(r))] = true
+		kept[newKey(r)] = true
 	}
 	for key := range m.diffs {
 		if !kept[key] && !m.fetching[key] {
@@ -1054,6 +1058,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 			return m.snooze(r)
 		}
 		return m.archive(r)
+	case k == " " && m.detailShown() && codeTab(m.shownTab()): // the tab shown's alone
+		return m.seeCode(r)
 	case k == " " && newsRow(r) && m.isNew(r): // first: what's to acknowledge, the next one
 		m.markSeen(r)
 	case k == " " && len(r.ToEnable) > 0:
@@ -1236,6 +1242,10 @@ func (m *model) setTab(t int) {
 			m.overNews = r.Key
 		case tabNews:
 			m.overNews = ""
+		case tabDiff:
+			m.overNew = r.Key
+		case tabNew:
+			m.overNew = ""
 		case tabJobs:
 			m.overAgent = r.Key
 		case tabAgent:
@@ -1266,32 +1276,30 @@ func (m *model) agentTabShown(r *board.Row) bool {
 }
 
 // shownTab: the tab shown: the one chosen on the row, while it has it; else
-// where the row lands (-1: none). A Code or Pending tab chosen before its
-// diff is fetched lands meanwhile; the choice kept till it's there
+// where the row lands (-1: none). A Code or New tab chosen before its diff is
+// fetched lands meanwhile; the choice kept till it's there
 func (m *model) shownTab() int {
 	r := m.selected()
 	if r == nil {
 		return m.tab
 	}
-	early := m.tab == tabDiff && workDiff(r) && (m.diffs[diffKey(r)] == nil || m.pendingAwaited(r)) ||
-		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil || // local work's: there already
-		m.tab == tabUncommitted && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil ||
+	early := m.tab == tabDiff && workDiff(r) && m.wholeOf(r) == nil && !m.codeShown(r) ||
 		m.tab == tabJobs && r.Session != "" && !m.crewRead(r.Session)
 	if m.tabRow == r.Key && early {
 		return m.landTab(r)
 	}
 	order := m.tabOrder(r)
-	if m.tabRow == r.Key && m.tab == tabDiff && !slices.Contains(order, tabDiff) && slices.Contains(order, tabPending) {
-		m.tab = tabPending // its work all pending: its Code there
-	}
-	if m.tabRow == r.Key && m.tab == tabUncommitted && !slices.Contains(order, tabUncommitted) && slices.Contains(order, tabPending) {
-		m.tab = tabPending // committed since
+	if m.tabRow == r.Key && m.tab == tabNew && !slices.Contains(order, tabNew) {
+		if key, d := m.seeing(r); d == nil && key != "" && slices.Contains(order, tabDiff) { // chosen early: all of it meanwhile
+			return tabDiff
+		}
+		m.tab = tabDiff // all seen
 	}
 	if m.tabRow == r.Key && m.tab == tabNews && !slices.Contains(order, tabNews) {
 		m.tab = tabActivity // all read
 	}
 	if m.tabRow != r.Key {
-		m.overNews, m.overAgent = "", ""
+		m.overNews, m.overAgent, m.overNew = "", "", ""
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key
@@ -1372,20 +1380,22 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case crewMsg:
 		return m, m.gotCrew(msg)
 	case notesSentMsg:
-		m.gotNotesSent(msg)
-		return m, nil
+		return m, m.gotNotesSent(msg)
 	case promptSentMsg:
 		m.gotPromptSent(msg)
 	case diffMsg:
 		m.gotDiff(msg)
+		return m, tea.Batch(m.fetchWork(), m.fetchNew()) // its commit known now
+	case codeMarkedMsg:
+		return m, m.gotCodeMarked(msg)
 	case noiseMsg:
 		m.gotNoise(msg)
 	case viewedMsg:
 		return m, m.gotViewed(msg)
 	case viewSyncedMsg:
 		return m, m.gotViewSynced(msg)
-	case pendingChangedMsg:
-		return m, m.gotPendingChanged(msg)
+	case codeChangedMsg:
+		return m, m.gotCodeChanged(msg)
 	case detailMsg: // the next prefetch at once: not on the next second
 		m.gotDetails(msg)
 		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key), m.prefetchDetails())
@@ -1477,7 +1487,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case nvimStopped:
 		return m, m.gotNvimStopped(msg)
 	case notesSpawned:
-		m.gotNotesSpawned(msg)
+		return m, m.gotNotesSpawned(msg)
 	case spawnEndedMsg:
 		if !msg.underWay { // none coming: why, told
 			m.notSpawned(msg.key, msg.at)
@@ -1501,6 +1511,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !msg.failed && msg.reviewed != "" {
 			m.linger(msg.reviewed)
 		}
+		var marked tea.Cmd
+		if !msg.failed {
+			marked = m.markCode(msg.seen)
+		}
 		if !msg.failed && msg.edit != nil && !msg.shown { // on its row at once, until listed
 			m.awaitTrackers(msg.key)
 			m.editRows(msg.key, msg.edit)
@@ -1511,7 +1525,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.editListed(msg.key)
 			}
 			m.release(msg.key)
-			return m, nil
+			return m, marked
 		}
 		rerun, key := m.refresh(msg.rerun...), msg.key
 		synced := func(edit bool) tea.Cmd {
@@ -1522,11 +1536,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.edit != nil && !msg.held { // saved: its details too, as they are now
 			m.release(key)
-			return m, tea.Batch(synced(true), m.staleRow(key))
+			return m, tea.Batch(synced(true), m.staleRow(key), marked)
 		}
 		// Before its trackers are over, to show at once, and after: what
 		// they tell may change them (a merge group's commit, say)
-		return m, tea.Batch(m.startSpinner(), synced(false), m.staleRow(key))
+		return m, tea.Batch(m.startSpinner(), synced(false), m.staleRow(key), marked)
 	case listMsg:
 		m.gotList(msg)
 	case reviewersMsg:
@@ -1832,8 +1846,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "c":
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch tab := m.shownTab(); {
-			case m.focused() && m.linesHere(r): // a work's: notes for its agent
-				return m.enterLines(r)
+			case m.focused() && m.linesHere(r):
+				return m.enterLines(r, false)
 			case talkTab(tab):
 				return m.enterTalk()
 			case tab == tabMain && (prRow(r) || onLinear(r)):
@@ -1841,8 +1855,13 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case "C":
-		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && talkTab(m.shownTab()) {
-			return m.newComment(r)
+		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
+			switch {
+			case m.focused() && m.linesHere(r):
+				return m.enterLines(r, true)
+			case talkTab(m.shownTab()):
+				return m.newComment(r)
+			}
 		}
 	case "v":
 		if r := m.selected(); r != nil && !m.busyOn(r) {

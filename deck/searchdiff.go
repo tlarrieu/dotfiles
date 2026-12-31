@@ -147,15 +147,7 @@ func (m *model) diffShown() (*board.Row, *rowDiff) {
 	if r == nil {
 		return nil, nil
 	}
-	switch m.shownTab() {
-	case tabDiff:
-		return r, m.diffs[diffKey(r)]
-	case tabPending:
-		return r, m.pendingOf(r)
-	case tabUncommitted:
-		return r, m.uncommittedOf(r)
-	}
-	return r, nil
+	return r, m.tabDiffOf(r, m.shownTab())
 }
 
 func (m *model) searchesDiff() bool {
@@ -187,11 +179,11 @@ func (m *model) focusPath() string {
 
 // diffFolds: the resolved threads, on their stops' lines.
 func (m *model) diffFolds(q string) []fold {
-	if m.shownTab() != tabDiff {
+	if !codeTab(m.shownTab()) {
 		return nil
 	}
 	byID := map[string]thread{}
-	for _, t := range m.diffThreads(m.selected()) {
+	for _, t := range m.diffThreads(m.selected(), m.shownTab()) {
 		if t.Resolved && t.ID != "" {
 			byID[t.ID] = t
 		}
@@ -275,11 +267,7 @@ func (m *model) diffCounts(r *board.Row, d *rowDiff, q string) map[string]int {
 		return s.diffCounts
 	}
 	threads := map[string][]thread{}
-	on := m.noteThreads(r, m.shownTab())
-	if m.shownTab() == tabDiff {
-		on = m.diffThreads(r)
-	}
-	for _, t := range on {
+	for _, t := range m.diffThreads(r, m.shownTab()) {
 		threads[t.Path] = append(threads[t.Path], t)
 	}
 	if code := (diffCountKey{d, foldsKey{r.Key, q, 0}}); s.codeFor != code || len(s.codeCounts) != len(d.files) {

@@ -14,8 +14,7 @@ func notesModel(t *testing.T, session string) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
 	resize(m, 150, 40)
-	s.replies["work_diff"] = linesDiff
-	s.replies["work_pending"] = "# base pushed\n" + linesDiff
+	s.replies["work_code"] = codeReply(linesDiff, "")
 	s.replies["agent_free"] = ""
 	pick(t, m, "web")
 	r := m.selected()
@@ -46,7 +45,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	if m.ask == nil || !strings.HasPrefix(ansi.Strip(m.ask.lead+m.ask.heading), "note on a.rb") || m.ask.talk == nil {
 		t.Fatalf("not a note's box: %v", m.ask != nil)
 	}
-	if v := screen(m); !strings.Contains(v, gAnnotation+"  a note for the agent") { // its glyph, as the note kept: no title
+	if v := screen(m); !strings.Contains(v, gAgents+"  a note for the agent") { // its glyph, as the note kept: no title
 		t.Fatalf("not the note's glyph before its input:\n%s", v)
 	}
 	typed(m, text)
@@ -65,7 +64,7 @@ func TestWorkNotes(t *testing.T) {
 		t.Fatalf("notes: %+v", notes)
 	}
 	lines := strings.Split(screen(m), "\n")
-	if code, said := lineOf(lines, "deux"), lineOf(lines, gAnnotation+"  Say two"); code < 0 || said <= code || lineOf(lines, gAnnotation+" note") >= 0 { // no head: its glyph before its text
+	if code, said := lineOf(lines, "deux"), lineOf(lines, "Say two"); code < 0 || said <= code || lineOf(lines, gAgents+" not sent") != said-2 {
 		note := said
 		t.Fatalf("not under its line (%d, %d, %d):\n%s", code, note, said, strings.Join(lines, "\n"))
 	}
@@ -117,7 +116,7 @@ func TestWorkNotesSent(t *testing.T) {
 	typed(m, "Look")
 	drawn(m, "enter")
 	want := "agent_prompt 1 Look\n\nNotes on your changes (2):\n\na.rb:2\n```\n+ deux\n```\nSay two\n\na.rb:11\n```\n+ onze\n```\nWhy onze?"
-	if got := s.last(s.called); got != want {
+	if got := s.lastOf("agent_prompt"); got != want {
 		t.Fatalf("sent %q, want %q", got, want)
 	}
 	if m.lines != nil || m.shownTab() != tabAgent {
@@ -127,7 +126,7 @@ func TestWorkNotesSent(t *testing.T) {
 		t.Errorf("not marked sent: %+v", m.workNotes)
 	}
 	showTab(m, tabDiff)
-	if v := screen(m); !strings.Contains(v, gAnnotation+"  ") || strings.Contains(v, "note · sent") { // sent: dimmed, no head
+	if v := screen(m); !strings.Contains(v, gAgents+" sent") {
 		t.Errorf("not drawn as sent:\n%s", v)
 	}
 	drawn(m, "i") // none unsent: its prompt, as ever
@@ -218,29 +217,6 @@ func TestFollowNotes(t *testing.T) {
 }
 
 func got(m *model) []*workNote { return m.workNotes[m.notesKey(m.selected())] }
-
-// Its branch never pushed, so its Pending tab shows all of it, notes there
-// as on the Code tab.
-func TestWorkNotesPending(t *testing.T) {
-	m, s := demoModel(t)
-	resize(m, 150, 40)
-	r := localWork(t, m, s, linesDiff, "unpushed")
-	showTab(m, tabPending)
-	press(m, "tab")
-	_ = m.View()
-	if !m.notesHere(r, tabPending) {
-		t.Fatal("no notes on its Pending tab")
-	}
-	noteOn(t, m, 2, "Say two")
-	if v := screen(m); !strings.Contains(v, gAnnotation+"  Say two") || m.unsentNotes(r) != 1 {
-		t.Fatalf("not drawn:\n%s", v)
-	}
-	lineOnStop(t, m, "note\x00"+itoa(got(m)[0].id))
-	drawn(m, "x")
-	if m.unsentNotes(r) != 0 {
-		t.Error("its stop not reached on the Pending tab")
-	}
-}
 
 // a note's box open on a line, or left, bars the line as a kept note does;
 // ctrl+c drops it, its bar gone; ctrl+z goes back.

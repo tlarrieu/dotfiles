@@ -259,7 +259,7 @@ func tabPill(tab int, name string, on, keys bool) string {
 	} else {
 		text = style.Render(mark + name)
 	}
-	if key, ok := tabKeys[tab]; ok && keys { // the Uncommitted tab: none
+	if key, ok := tabKeys[tab]; ok && keys {
 		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // two cells wide: its space styled with it
 	}
 	switch {
@@ -854,12 +854,11 @@ func (m *model) notRefreshed(r *board.Row) string {
 		} else if d := m.details[detailKey(r)]; d != nil {
 			f = &d.fetched
 		}
-	case tabDiff:
-		if d := m.diffs[diffKey(r)]; d != nil {
-			f = &d.fetched
+	case tabDiff, tabNew:
+		if d := m.diffs[workKey(m.codeDir(r))]; d != nil && d.code.Behind && diffPR(r) != nil {
+			return "As on GitHub: its checkout here is behind, what's changed there isn't shown"
 		}
-	case tabPending, tabUncommitted:
-		if d := m.pendingOf(r); d != nil {
+		if d := m.wholeOf(r); d != nil {
 			f = &d.fetched
 		}
 	}
@@ -923,7 +922,7 @@ func (m *model) diffSize(r *board.Row) []string {
 		}
 		return dim.Render(glyph+" ") + counts(n)
 	}
-	if d := m.diffs[diffKey(r)]; d != nil && !d.at.IsZero() && d.left == 0 && (len(d.files) > 0 || !pr) {
+	if d := m.wholeOf(r); d != nil && !d.at.IsZero() && d.left == 0 && (len(d.files) > 0 || !pr) {
 		view := m.codeView(r)
 		noise, spec := view.noise, noiseMatcher(m.specs) // local work's specs too: apart, though shown as code
 		var code, specs, noisy [2]int
@@ -1003,7 +1002,7 @@ var keyRows = []struct {
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"ctrl+s", "git status"}, {"o", "open in browser"}, {"yy", "copy link"},
-			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled"},
+			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled, code seen"},
 			{"p", "push (no PR)"}, {"x", "delete backup branch"}}, nil},
 		{agentGroup, [][2]string{{"I", "new (anywhere)"}, {"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"x", "Jobs: stop, then clear"}, {"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
@@ -1015,18 +1014,18 @@ var keyRows = []struct {
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
 	{"Side pane", []keyGroup{
-		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"}, {"2 again", "news / activity"}, {"$ again", "jobs / agent"},
+		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-3/$", "tab by number"}, {"2/3 again", "news, new code / all"}, {"$ again", "jobs / agent"},
 			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
 			{"ctrl+t", "pick a diff file"}}, nil},
 		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk, prompt"}, {"ctrl+n/p", "next / prev file"},
-			{"c", "Code: line mode"}, {"ctrl+k", "Code: spec / code"}}, nil},
+			{"c/C", "Code: lines, agent / GitHub"}, {"ctrl+k", "Code: spec / code"}}, nil},
 		{"Tabs", [][2]string{{"c", "edit description"}, {"c", "comment mode"}, {"cc", "edit my latest"}, {"C", "new comment"},
 			{"h", "toggle noise, tools"}, {"w", "mark viewed"}, {"ctrl+c", "interrupt"}},
 			[]string{"Overview", "Activity", "", "", "Code", "", "Agent"}},
 	}},
 	{"Modes", []keyGroup{
 		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
-			{"v", "range (é: to a match)"}, {"c", "comment / reply (agent: note)"}, {"x", "resolve comment / drop note"},
+			{"v", "range (é: to a match)"}, {"c", "note / comment, reply"}, {"x", "resolve comment / drop note"},
 			{"i", "agent: send notes"}, {"t", "nvim on this line"}, {"esc", "leave"}}, nil},
 		{"Comment mode", [][2]string{{"j/k", "next / prev comment"}, {"J/K", "next / prev thread"},
 			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve / delete mine"},
@@ -2277,12 +2276,8 @@ func (m *model) viewDetail(width int) string {
 		name := tabNames[i]
 		count := ""
 		switch i {
-		case tabDiff:
-			count = m.diffCount(r)
-		case tabPending:
-			count = m.pendingCount(r)
-		case tabUncommitted:
-			count = m.uncommittedCount(r)
+		case tabDiff, tabNew:
+			name = m.codeName(r, i)
 		case tabAgent:
 			name = m.agentName(r)
 		case tabJobs:
@@ -2322,12 +2317,8 @@ func (m *model) viewDetail(width int) string {
 		content = empty(gNoPR, "No pull request", "", inner, h)
 	case tab == tabAgent:
 		content = m.agentContent(r, inner)
-	case tab == tabDiff:
-		content = m.diffContent(r, inner)
-	case tab == tabPending:
-		content = m.pendingContent(r, inner)
-	case tab == tabUncommitted:
-		content = m.uncommittedContent(r, inner)
+	case codeTab(tab):
+		content = m.diffContent(r, tab, inner)
 	case tab == tabJobs:
 		content = m.jobsContent(r, inner)
 	case !fetched && d != nil && d.err != "":

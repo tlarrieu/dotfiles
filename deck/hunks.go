@@ -108,7 +108,7 @@ func hunkArrow(lines []string, start, at int) []string {
 }
 
 // codeTab: whether t shows a diff
-func codeTab(t int) bool { return t == tabDiff || t == tabPending || t == tabUncommitted }
+func codeTab(t int) bool { return t == tabDiff || t == tabNew }
 
 // diffBuilt: built again only when what it's drawn from changes: a large one
 // takes 100ms, held j would pile up.
@@ -120,9 +120,7 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []th
 		m.tabCache.marks = marks
 		return lines, stops
 	})
-	if codeTab(tab) { // the Pending tab's: notes
-		m.paneStops = stops
-	}
+	m.paneStops = stops
 	marks := m.tabCache.marks
 	m.paneHunks, m.paneFiles = marks.hunks, marks.files
 	m.focusSwitch(r, tab)

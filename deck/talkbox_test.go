@@ -296,7 +296,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	typed(l, "Hmm")
 	press(l, "esc")
 	lines = strings.Split(ansi.Strip(l.View()), "\n")
-	line, top, head, body := lineOf(lines, "│   one"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gDraftComment+" draft"), lineOf(lines, "┆ "+gDraftComment+"  Hmm")
+	line, top, head, body := lineOf(lines, "│   one"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gGitHub+" draft"), lineOf(lines, "┆ "+gGitHub+"  Hmm")
 	if line < 0 || top != line+1 || head >= 0 || body != top+1 || !strings.Contains(lines[body+1], "╰┄") {
 		t.Errorf("a line's not under it, as a thread dashed (%d, %d, %d, %d):\n%s", line, top, head, body, strings.Join(lines, "\n"))
 	}

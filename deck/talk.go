@@ -181,7 +181,7 @@ const ccWithin = 300 * time.Millisecond
 // talkOpen: what the search unfolds, else the cursor's stop; "": nothing,
 // mode off
 func (m *model) talkOpen() string {
-	if open := m.searchOpen(); open != "" && (m.shownTab() == tabActivity || m.shownTab() == tabDiff) {
+	if open := m.searchOpen(); open != "" && (m.shownTab() == tabActivity || codeTab(m.shownTab())) {
 		return open
 	}
 	if m.peekOn != nil {

@@ -18,16 +18,16 @@ func (m *model) tabOrder(r *board.Row) []int {
 	return out
 }
 
-// tabPlace: the Uncommitted tab right after the Agent one, its latest go; the
-// News one where the Activity one is; the others as numbered (kept on disk: not renumbered)
-func tabPlace(t int) float64 {
+// tabPlace: the News tab where the Activity one is, the New one where the Code
+// one is; the others as numbered (kept on disk: not renumbered)
+func tabPlace(t int) int {
 	switch t {
-	case tabUncommitted:
-		return tabAgent + 0.5
 	case tabNews:
 		return tabActivity
+	case tabNew:
+		return tabDiff
 	}
-	return float64(t)
+	return t
 }
 
 // r's tabs, in the order its task wants them
@@ -35,19 +35,13 @@ func (m *model) tabPriority(r *board.Row) []int {
 	if r == nil {
 		return nil
 	}
-	return m.withNews(r, m.tabsWanted(r))
+	return m.withNew(r, m.withNews(r, m.tabsWanted(r)))
 }
 
 func (m *model) tabsWanted(r *board.Row) []int {
 	var out []int
 	if m.agentTabShown(r) {
 		out = append(out, tabAgent)
-	}
-	if m.uncommittedShown(r) {
-		out = append(out, tabUncommitted)
-	}
-	if m.pendingShown(r) {
-		out = append(out, tabPending)
 	}
 	code := func() []int {
 		if m.codeShown(r) {
@@ -134,12 +128,12 @@ func talkWaits(d *detail, review bool) bool {
 }
 
 // tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
-// tab; none for the Uncommitted one. Its glyph: the digit in a circle (md has no $ circle).
+// tab. Its glyph: the digit in a circle (md has no $ circle).
 var tabKeys = map[int]pickDigitKey{
 	tabMain:     {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"},
 	tabActivity: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
 	tabDiff:     {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
-	tabPending:  {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"},
+	tabNew:      {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
 	tabNews:     {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
 	tabAgent:    {"$", "$", gDollar},
 	tabJobs:     {"$", "$", gDollar},
@@ -147,7 +141,7 @@ var tabKeys = map[int]pickDigitKey{
 
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
-		if t != tabNews && t != tabJobs && (k == d.digit || k == d.bepo) { // the Activity one's, the Agent one's
+		if t != tabNews && t != tabNew && t != tabJobs && (k == d.digit || k == d.bepo) { // the Activity one's, the Code one's, the Agent one's
 			return t
 		}
 	}
@@ -164,6 +158,11 @@ func (m *model) showTabKind(t int) {
 		shown := m.detailShown() && talkTab(m.shownTab())
 		if m.newsUp(r) != shown { // on it: the other one
 			t = tabNews
+		}
+	} else if t == tabDiff && m.newOf(r) != nil {
+		shown := m.detailShown() && codeTab(m.shownTab())
+		if m.newUp(r) != shown { // on it: the other one
+			t = tabNew
 		}
 	} else if t == tabAgent && m.jobsShown(r) {
 		shown := m.detailShown() && agentSide(m.shownTab())

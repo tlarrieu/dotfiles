@@ -144,91 +144,6 @@ func PrunePRRefs(ctx context.Context, keep []string) []string {
 
 var diff = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff"}
 
-// Diff: from where its branch forked off origin's default one, with what's
-// uncommitted, untracked files aside. No default branch known: what's
-// uncommitted alone
-func Diff(ctx context.Context, dir string) (string, error) {
-	base := forked(ctx, dir)
-	if base == "" {
-		base = "HEAD"
-	}
-	return git(ctx, 0, dir, append(diff, base)...)
-}
-
-// forked: "": the default branch not known
-func forked(ctx context.Context, dir string) string {
-	base, err := git(ctx, 0, dir, "merge-base", "HEAD", "origin/HEAD")
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(base)
-}
-
-// Pending: the work in dir not on origin yet: its commits no remote branch
-// has (from the first of them on), what's uncommitted, files untracked (as
-// added), as one unified diff, after a line telling whether its branch was
-// pushed ever ("# base pushed": an upstream, or origin's branch of its
-// name; else "# base unpushed"), or, pushed, that it's all its work, none
-// of its own on origin (Diff's no more: the default branch, always):
-// "# base whole": work_pending. So too when what's pushed is on one of prs,
-// pull requests' branches: theirs to show. Then, when some of it is
-// uncommitted: "# all uncommitted", no commit in it, else "# uncommitted" and
-// that alone, as another diff
-func Pending(ctx context.Context, dir string, prs ...string) (string, error) {
-	kind := "unpushed"
-	branch, _ := git(ctx, 0, dir, "symbolic-ref", "-q", "--short", "HEAD")
-	branch = strings.TrimSpace(branch)
-	if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "@{upstream}"); err == nil {
-		kind = "pushed"
-	} else if branch != "" {
-		if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+branch); err == nil {
-			kind = "pushed"
-		}
-	}
-	base := "HEAD"
-	list, _ := git(ctx, 0, dir, "rev-list", "--reverse", "HEAD", "--not", "--remotes")
-	if first, _, _ := strings.Cut(list, "\n"); first != "" {
-		parent, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", first+"^")
-		if err != nil {
-			parent = emptyTree(ctx, dir)
-		}
-		base = strings.TrimSpace(parent)
-	}
-	if kind == "pushed" {
-		at, _ := git(ctx, 0, dir, "rev-parse", "-q", "--verify", base)
-		if fork := forked(ctx, dir); fork == "" || fork == strings.TrimSpace(at) {
-			kind = "whole"
-		}
-	}
-	if len(prs) > 0 {
-		args := []string{"for-each-ref", "--count=1", "--format=%(refname)", "--contains", base}
-		for _, b := range prs {
-			args = append(args, "refs/remotes/origin/"+b)
-		}
-		if on, err := git(ctx, 0, dir, args...); err == nil && strings.TrimSpace(on) != "" {
-			kind = "whole"
-		}
-	}
-	all, err := git(ctx, 0, dir, append(diff, base)...)
-	out := "# base " + kind + "\n" + all
-	if err != nil {
-		return out, err
-	}
-	added := untracked(ctx, dir)
-	out += added
-	if base == "HEAD" {
-		if all+added != "" {
-			out += "# all uncommitted\n"
-		}
-		return out, nil
-	}
-	latest, err := git(ctx, 0, dir, append(diff, "HEAD")...)
-	if latest += added; latest != "" {
-		out += "# uncommitted\n" + latest
-	}
-	return out, err
-}
-
 // deletedKept: how long a deleted branch stays logged: git drops its commits
 // after two weeks or more
 const deletedKept = 30 * 24 * time.Hour
@@ -346,20 +261,6 @@ func ToDefault(ctx context.Context, dir string) (behind string, err error) {
 		return err.Error(), nil
 	}
 	return "", nil
-}
-
-// untracked: dir's files untracked, as added, one unified diff
-func untracked(ctx context.Context, dir string) string {
-	var out strings.Builder
-	list, _ := git(ctx, 0, dir, "ls-files", "--others", "--exclude-standard", "-z")
-	for _, f := range strings.Split(list, "\x00") {
-		if f == "" {
-			continue
-		}
-		d, _ := git(ctx, 0, dir, append(diff, "--no-index", "--", "/dev/null", f)...) // differing: exit 1
-		out.WriteString(d)
-	}
-	return out.String()
 }
 
 // emptyTree: what a checkout without a commit is compared to

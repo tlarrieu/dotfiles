@@ -319,12 +319,12 @@ func TestFocusPicker(t *testing.T) {
 	}
 }
 
-// Local work, its Pending tab full screen: a file at a time too.
-func TestFocusPending(t *testing.T) {
+// Local work, what's new full screen: a file at a time too.
+func TestFocusNew(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
-	localWork(t, m, s, longDiff(2, 3), "pushed")
-	showTab(m, tabPending)
+	localWork(t, m, s, longDiff(3, 3), longDiff(2, 3))
+	showTab(m, tabNew)
 	press(m, "tab")
 	if shownFile(t, m) != "f1.rb" {
 		t.Fatalf("not f1: %s", shownFile(t, m))
@@ -336,11 +336,12 @@ func TestFocusPending(t *testing.T) {
 }
 
 func TestFocusLocalSpecs(t *testing.T) {
-	for _, tab := range []int{tabDiff, tabPending} {
+	for _, tab := range []int{tabDiff, tabNew} {
 		m, s := demoModel(t)
 		m.specs = settings.DefaultSpecs
 		resize(m, 160, 50)
-		localWork(t, m, s, oneHunkDiff("store/ledger.go", "store/rate.go", "store/ledger_test.go", "main_test.go"), "pushed")
+		code := oneHunkDiff("store/ledger.go", "store/rate.go", "store/ledger_test.go", "main_test.go")
+		localWork(t, m, s, code, code)
 		showTab(m, tab)
 		press(m, "tab")
 		for _, step := range [][2]string{{"", "store/ledger.go"}, {"ctrl+k", "store/ledger_test.go"}, {"ctrl+k", "store/ledger.go"},

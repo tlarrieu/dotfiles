@@ -25,63 +25,30 @@ type workNote struct {
 	text        string
 	sent        bool
 	outdated    bool
-	// on what's uncommitted: its lines' signs, its old numbers aren't those
-	// of the work's whole diff
-	uncommitted bool
+	fresh       bool // written on what's new: its signs and old lines are that diff's
 }
 
 // notesKey: its work's diff key, a pull request's its checkout's; "" for
 // none.
 func (m *model) notesKey(r *board.Row) string {
-	if workDiff(r) {
-		return diffKey(r)
-	}
-	if dir, ok := strings.CutPrefix(pendingKey(m.pendingDir(r)), "pending:"); ok {
-		return "work:" + dir
-	}
-	return ""
+	return workKey(m.codeDir(r))
 }
 
-// onUncommitted: whether r's tab shows what's uncommitted alone
-func (m *model) onUncommitted(r *board.Row, tab int) bool {
-	p := m.pendingOf(r)
-	return tab == tabUncommitted || tab == tabPending && p != nil && p.bare
-}
-
+// notesHere: whether r's code can be noted on, for its agent: checked out here,
+// and what's shown is what's there
 func (m *model) notesHere(r *board.Row, tab int) bool {
-	if m.notesKey(r) == "" {
-		return false
-	}
-	switch tab {
-	case tabDiff:
-		return workDiff(r)
-	case tabPending:
-		p := m.pendingOf(r)
-		return p != nil && (p.whole || p.bare)
-	case tabUncommitted:
-		return m.uncommittedOf(r) != nil
-	}
-	return false
+	key := m.notesKey(r)
+	d := m.diffs[key]
+	return codeTab(tab) && key != "" && (d == nil || !d.code.Behind)
 }
 
 func (m *model) linesHere(r *board.Row) bool {
 	tab := m.shownTab()
-	return tab == tabDiff && detailKey(r) != "" && !workDiff(r) || m.notesHere(r, tab)
+	return codeTab(tab) && (diffPR(r) != nil || m.notesHere(r, tab))
 }
 
 func (m *model) unsentNotes(r *board.Row) int {
 	return count(m.workNotes[m.notesKey(r)], func(n *workNote) bool { return !n.sent })
-}
-
-// noteDiff: nil if none fetched.
-func (m *model) noteDiff(r *board.Row, tab int) *rowDiff {
-	if tab == tabPending {
-		return m.pendingOf(r)
-	}
-	if tab == tabUncommitted {
-		return m.uncommittedOf(r)
-	}
-	return m.diffs[diffKey(r)]
 }
 
 // flatLine: numbers in the old code and the new; 0: not there.
@@ -160,12 +127,12 @@ func noteCode(d *rowDiff, path string, first, last lineRef) []diffLine {
 // saveNote: an existing note of mine there, not outdated, is rewritten and
 // unsent again.
 func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef, text string) {
-	key, latest := m.notesKey(r), m.onUncommitted(r, tab)
+	key, fresh := m.notesKey(r), tab == tabNew
 	if m.lines != nil {
 		m.lines.anchor = -1
 	}
 	for _, n := range m.workNotes[key] {
-		if n.path == path && n.first == first && n.last == last && !n.outdated && n.uncommitted == latest {
+		if n.path == path && n.first == first && n.last == last && !n.outdated && (n.fresh == fresh || n.onNew()) {
 			n.text, n.sent = text, false
 			return
 		}
@@ -175,7 +142,7 @@ func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef
 	}
 	m.noteIDs++
 	m.workNotes[key] = append(m.workNotes[key], &workNote{id: m.noteIDs, path: path, first: first, last: last,
-		code: noteCode(m.noteDiff(r, tab), path, first, last), text: text, uncommitted: latest})
+		code: noteCode(m.tabDiffOf(r, tab), path, first, last), text: text, fresh: fresh})
 }
 
 func (m *model) workNote(r *board.Row, id int) *workNote {
@@ -204,7 +171,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 	if !n.outdated {
 		for i, c := range m.paneCodes {
 			if c.path == n.path && !c.file && (c.left == n.last || c.right == n.last) {
-				cmd := m.linesBox(r, n.path, i, n.first, n.last)
+				cmd := m.linesBox(r, n.path, i, n.first, n.last, true)
 				if a := m.ask; a != nil && a.talk != nil {
 					a.talk.was = n.text // unchanged, esc keeps nothing
 					if strings.TrimSpace(a.input.Value()) == "" {
@@ -223,46 +190,38 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 	})
 	if m.ask != nil {
 		m.ask.lead = dim.Render("note on ") // as its box's glyph
-		m.ask.glyphPrompt(gAnnotation)
+		m.ask.glyphPrompt(gAgents)
 		m.ask.input.SetValue(n.text)
 		m.backTo(workNoteKey + itoa(id))
 	}
 	return cmd
 }
 
+// onNew: its lines are the new code's alone: the same ones in both diffs
+func (n *workNote) onNew() bool { return n.first.side != "LEFT" && n.last.side != "LEFT" }
+
 // followNotes: finds each note again by its code, in the work's re-fetched
-// diff. Not found: kept as outdated, or dropped when sent. One on what's
-// uncommitted, its file committed since: the whole work's from then on
+// diff. Not found: kept as outdated, or dropped when sent. One on what was new,
+// seen since: on all its code from then on
 func (m *model) followNotes(key string, d *rowDiff) {
-	dir, pending := strings.CutPrefix(key, "pending:")
-	latest := d
-	if pending {
-		key = "work:" + dir
-		if !d.bare {
-			latest = d.uncommitted
-		}
-	}
 	notes := m.workNotes[key]
 	if len(notes) == 0 {
 		return
 	}
 	kept := notes[:0]
 	for _, n := range notes {
-		if pending && d.bare && d.whole { // the Pending tab alone shows them
-			n.uncommitted = true
-		}
 		in := d
-		if pending && n.uncommitted {
-			in = latest
-			if !n.sent && fileOf(latest, n.path) == nil {
-				n.uncommitted, n.outdated, in = false, true, d
+		if n.fresh {
+			in = d.fresh
+		}
+		first, last, ok := findNote(in, n)
+		if !ok && n.fresh {
+			n.fresh = false
+			if first, last, ok = findNew(d, n); ok {
+				n.code = noteCode(d, n.path, first, last)
 			}
 		}
-		if n.uncommitted && !pending || !n.uncommitted && pending && !d.whole { // another diff's
-			kept = append(kept, n)
-			continue
-		}
-		if first, last, ok := findNote(in, n); ok {
+		if ok {
 			n.first, n.last, n.outdated = first, last, false
 			kept = append(kept, n)
 		} else if !n.sent {
@@ -271,6 +230,30 @@ func (m *model) followNotes(key string, d *rowDiff) {
 		}
 	}
 	m.workNotes[key] = kept
+}
+
+// findNew: as findNote, by the new code's lines alone, whatever their signs
+func findNew(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
+	f := fileOf(d, n.path)
+	if f == nil || !n.onNew() {
+		return first, last, false
+	}
+	plainly := func(lines []diffLine) []diffLine {
+		var out []diffLine
+		for _, l := range lines {
+			if l.sign != '-' {
+				out = append(out, diffLine{sign: ' ', num: l.num, text: l.text})
+			}
+		}
+		return out
+	}
+	bare := *n
+	bare.code = plainly(n.code)
+	in := diffFile{path: f.path}
+	for _, h := range f.hunks {
+		in.hunks = append(in.hunks, diffHunk{lines: plainly(h.lines)})
+	}
+	return findNote(&rowDiff{files: []diffFile{in}}, &bare)
 }
 
 // findNote: n's lines, found by code; ok false: not there.
@@ -320,9 +303,8 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 		b = a.talk
 	}
 	var out []thread
-	latest := m.onUncommitted(r, tab)
 	for _, n := range m.workNotes[m.notesKey(r)] {
-		if n.uncommitted != latest {
+		if n.fresh != (tab == tabNew) && (n.outdated || !n.onNew()) { // the other diff's alone
 			continue
 		}
 		if b != nil && !n.outdated && b.path == n.path && b.first == n.first && b.last == n.last {
@@ -471,18 +453,19 @@ type notesSentMsg struct {
 	err        error
 	busy       string
 	queued     bool
+	seen       codeSeen // read, as I sent notes on it
 }
 
 func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd {
-	ids := idsOf(notes)
+	ids, seen := idsOf(notes), m.codeNow(r)
 	if agentAt(r) == "" {
-		exited := m.run([]string{"AGENT_DIR=" + m.pendingDir(r), "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
+		exited := m.run([]string{"AGENT_DIR=" + m.codeDir(r), "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
 		if exited == nil {
 			return nil
 		}
 		m.spawnFor(r, prompt)
 		m.notesSent(r.Key, m.notesKey(r), ids)
-		msg := notesSpawned{row: r.Key, notes: m.notesKey(r), ids: ids, at: m.spawns[r.Key]}
+		msg := notesSpawned{row: r.Key, notes: m.notesKey(r), ids: ids, at: m.spawns[r.Key], seen: seen}
 		return func() tea.Msg {
 			msg.err = <-exited
 			return msg
@@ -499,7 +482,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 	m.sends++
 	id := m.sends
 	m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: prompt, at: time.Now(), queued: queued})
-	msg := notesSentMsg{key: syncKey(r), row: r.Key, notes: m.notesKey(r), session: session, turn: id, ids: ids}
+	msg := notesSentMsg{key: syncKey(r), row: r.Key, notes: m.notesKey(r), session: session, turn: id, ids: ids, seen: seen}
 	return m.workOn(r, func() tea.Msg {
 		if out, err := sh("agent_free", session); err != nil {
 			if busy := cmp.Or(strings.TrimSpace(out), "gone"); !freeEnough(busy) {
@@ -519,12 +502,13 @@ type notesSpawned struct {
 	ids        []int
 	at         time.Time
 	err        error
+	seen       codeSeen
 }
 
 // gotNotesSpawned: a failed spawn leaves its notes unsent again.
-func (m *model) gotNotesSpawned(msg notesSpawned) {
+func (m *model) gotNotesSpawned(msg notesSpawned) tea.Cmd {
 	if msg.err == nil {
-		return
+		return m.markCode(msg.seen)
 	}
 	for _, n := range m.workNotes[msg.notes] {
 		if slices.Contains(msg.ids, n.id) {
@@ -533,6 +517,7 @@ func (m *model) gotNotesSpawned(msg notesSpawned) {
 	}
 	m.notSpawned(msg.row, msg.at)
 	m.failed("Notes not sent: their agent didn't start")
+	return nil
 }
 
 // notesSent: marks them sent. Line mode stays on until then (i works from
@@ -548,17 +533,18 @@ func (m *model) notesSent(row, key string, ids []int) {
 	}
 }
 
-func (m *model) gotNotesSent(msg notesSentMsg) {
+func (m *model) gotNotesSent(msg notesSentMsg) tea.Cmd {
 	m.release(msg.key)
 	if msg.err == nil {
 		m.setQueued(msg.session, msg.turn, msg.queued)
 		m.notesSent(msg.row, msg.notes, msg.ids)
-		return
+		return m.markCode(msg.seen)
 	}
 	m.dropPending(msg.session, msg.turn)
 	if msg.busy != "" {
 		m.failed("Notes not sent: the agent is %s (see its Agent tab)", msg.busy)
-		return
+		return nil
 	}
 	m.failed("Notes not sent: %s", msg.err.Error())
+	return nil
 }

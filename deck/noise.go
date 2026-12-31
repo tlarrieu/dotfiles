@@ -176,7 +176,7 @@ func (m *model) prNoise(r *board.Row) func(path string) bool {
 }
 
 func (m *model) toggleNoise(r *board.Row) {
-	if m.shownTab() != tabDiff || !m.detailShown() || m.prNoise(r) == nil {
+	if !codeTab(m.shownTab()) || !m.detailShown() || m.prNoise(r) == nil {
 		m.say("h hides a pull request's noise, on its Code tab (see github.noise in %s)", settings.Shown())
 		return
 	}

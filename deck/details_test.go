@@ -372,7 +372,7 @@ func TestActivity(t *testing.T) {
 	m, _ := demoModel(t)
 	v := plainText(activityTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}))
 	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments · Batch this", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
-		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
+		"▎ ╭─", "▎ │ " + gGitHub + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
 		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
 	inOrder(t, v, order...)
 	if strings.Count(v, "bob") != 2 || strings.Contains(v, "▌") {
@@ -421,7 +421,7 @@ func TestActivity(t *testing.T) {
 		t.Errorf("comments clipped:\n%s", v)
 	}
 	if strings.TrimRight(ansi.Strip(lines[1]), " ") != "▎ + x" || !strings.HasPrefix(ansi.Strip(lines[2]), "▎ ╭─") ||
-		!strings.HasPrefix(ansi.Strip(lines[3]), "▎ │ "+gThread+" open · bob") || !strings.HasPrefix(ansi.Strip(lines[4]), "▎ ├─") ||
+		!strings.HasPrefix(ansi.Strip(lines[3]), "▎ │ "+gGitHub+" open · bob") || !strings.HasPrefix(ansi.Strip(lines[4]), "▎ ├─") ||
 		!strings.HasPrefix(ansi.Strip(lines[len(lines)-1]), "▎ ╰─") {
 		t.Errorf("not the code under where it is, then its state and author:\n%s", strings.Join(lines[:6], "\n"))
 	}

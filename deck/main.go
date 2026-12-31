@@ -159,7 +159,7 @@ func main() {
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, news, overview, activity, code, pending or jobs")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, news, overview, activity, code, new or jobs")
 				os.Exit(2)
 			}
 			if r := m.selected(); r != nil {
@@ -212,7 +212,7 @@ func main() {
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
 	startCode()
 	codes.wake = func() { p.Send(codeWantedMsg{}) }
-	pendingWatch.send = p.Send
+	codeWatch.send = p.Send
 	go watchPalette(p)
 	if *next { // once sized
 		go p.Send(nextMsg{top: true})

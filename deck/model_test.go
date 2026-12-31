@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 
 	"deck/board"
 	"deck/transcript"
+	"deck/work"
 )
 
 // The outside world, stubbed: each shell function answers from replies; "!"
@@ -33,6 +35,7 @@ type stubs struct {
 	diffs                               []string // github_pr_diff, apart from called: as a row's shown, whatever its tab
 	noise                               []string // github_noise, apart from called
 	viewed                              []string // github_viewed, github_mark_viewed, apart from called
+	codes                               []string
 	replies                             map[string]string
 	shown                               map[string]bool // pages a browser window shows
 	exited                              chan error      // the scripts' end, closed as act tells it
@@ -90,6 +93,11 @@ func demoModel(t *testing.T) (*model, *stubs) {
 			s.viewed = append(s.viewed, fn+" "+strings.Join(args, " "))
 			if _, ok := s.replies[fn]; !ok && fn == "github_viewed" {
 				return `{"id": "PR_1", "files": {}}`, nil
+			}
+		case "pr_code":
+			s.codes = append(s.codes, fn+" "+strings.Join(args, " "))
+			if _, ok := s.replies[fn]; !ok {
+				return "{}", nil
 			}
 		case "github_noise":
 			s.noise = append(s.noise, fn+" "+strings.Join(args, " "))
@@ -190,11 +198,20 @@ func alicesTicket(t *testing.T, m *model) {
 	pickKey(t, m, "space:INV-33")
 }
 
-// localWork: the local work on web selected; base: where it starts
-func localWork(t *testing.T, m *model, s *stubs, diff, base string) *board.Row {
+// codeReply: work_code's: seen once, unless with says otherwise
+func codeReply(whole, fresh string, with ...func(*work.Code)) string {
+	c := work.Code{Whole: whole, Fresh: fresh, Seen: "s1", Dir: "/w", Mark: "branch:b", Tree: "t1", Base: "b1", SameBase: true}
+	for _, f := range with {
+		f(&c)
+	}
+	out, _ := json.Marshal(c)
+	return string(out)
+}
+
+// localWork: the local work on web selected
+func localWork(t *testing.T, m *model, s *stubs, diff, fresh string) *board.Row {
 	t.Helper()
-	s.replies["work_diff"] = diff
-	s.replies["work_pending"] = "# base " + base + "\n" + diff
+	s.replies["work_code"] = codeReply(diff, fresh)
 	pick(t, m, "web")
 	r := m.selected()
 	r.Session, r.Dir = "1", t.TempDir()

@@ -272,14 +272,14 @@ func (m *model) stepFile(dir int) bool {
 
 func (m *model) alternate(r *board.Row) {
 	if r == nil || !m.focused() || len(m.specs) == 0 {
-		m.say("ctrl+k goes from code to its spec and back, full screen on a Code or Pending tab")
+		m.say("ctrl+k goes from code to its spec and back, full screen on its Code tab")
 		return
 	}
 	if m.focusAt < 0 {
 		return
 	}
 	spans, whole := m.focusSpans, "this pull request"
-	if m.shownTab() != tabDiff || m.prSpecs(r) == nil { // local work's, what's pending: its own pairs.
+	if m.prSpecs(r) == nil { // local work's: its own pairs.
 		spans, whole = m.pairedSpans(spans), "these changes"
 	}
 	f := spans[m.focusAt]
@@ -313,11 +313,13 @@ func (m *model) pickFile(r *board.Row) {
 	}
 	focused := m.focused()
 	if t := m.shownTab(); !focused && !codeTab(t) {
-		if !slices.Contains(m.tabOrder(r), tabDiff) {
+		order := m.tabOrder(r)
+		i := slices.IndexFunc(order, codeTab)
+		if i < 0 {
 			m.say("ctrl+t picks a file of a diff: none here")
 			return
 		}
-		m.setTab(tabDiff)
+		m.setTab(order[i])
 	}
 	if !focused && m.drawnTab != m.hunkTab() { // not drawn yet: once it is
 		m.filePick = m.hunkTab()

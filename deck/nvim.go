@@ -158,7 +158,7 @@ type nvimSpot struct {
 
 // nvimFile: the file t opens: line mode's, the cursor's line (on a
 // removed one, the nearest added or kept one down, then up); on a diff's
-// tab (Code, Pending), the file atop, at its first line in sight. ok
+// tab (Code, New), the file atop, at its first line in sight. ok
 // false: none (another tab, the list alone)
 func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	var codes []codeRow
@@ -190,7 +190,7 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	s.path = codes[at].path
 	s.line = nearest(codes, at, func(c codeRow) lineRef { return c.right })
 	s.oldLine = nearest(codes, at, func(c codeRow) lineRef { return c.left })
-	if d := m.diffs[diffKey(r)]; d != nil { // renamed: its old path
+	if d := m.tabDiffOf(r, t); d != nil { // renamed: its old path
 		for _, f := range d.files {
 			if f.path == s.path && f.from != "" {
 				s.from = f.from

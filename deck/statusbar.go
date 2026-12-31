@@ -260,6 +260,13 @@ func (m *model) viewBottom() string {
 		dark, midInk, mid = c[0], t.modeInk, c[1]
 	}
 	glyph := modeGlyphs[mode]
+	if m.lineOn() { // who c writes to
+		to := gGitHub
+		if m.lines.agent {
+			to = gAgents
+		}
+		glyph += " " + to
+	}
 	if m.chord != "" {
 		glyph += " " + m.chord
 	}

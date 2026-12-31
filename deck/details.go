@@ -265,6 +265,7 @@ type thread struct {
 	Sending   bool // edited here, not yet taken by GitHub
 	Note      int  // a note of mine on an agent's work, its id; deck's alone, not GitHub's
 	NoteSent  bool // that note sent, dimmed
+	ToAgent   bool // MarkOnly: a note's lines
 }
 
 // reaction: one of GitHub's on a comment. Content: THUMBS_UP, HEART…
@@ -336,7 +337,7 @@ func detailKey(r *board.Row) string {
 }
 
 func (m *model) fetchDetails() tea.Cmd {
-	return tea.Batch(m.fetchDiff(), m.fetchPending(), m.fetchRowDetails())
+	return tea.Batch(m.fetchDiff(), m.fetchWork(), m.fetchNew(), m.fetchRowDetails())
 }
 
 // fetchRowDetails: the shown row's details, but not its diff.

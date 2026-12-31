@@ -174,14 +174,8 @@ type paneTab struct {
 
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
-	if m.codeShown(r) {
-		tabs = append(tabs, paneTab{tabDiff, "Code" + m.diffCount(r), func() []string { return m.diffContent(r, width) }, false})
-	}
-	if m.pendingShown(r) {
-		tabs = append(tabs, paneTab{tabPending, "Pending" + m.pendingCount(r), func() []string { return m.pendingContent(r, width) }, false})
-	}
-	if m.uncommittedShown(r) {
-		tabs = append(tabs, paneTab{tabUncommitted, "Uncommitted" + m.uncommittedCount(r), func() []string { return m.uncommittedContent(r, width) }, false})
+	for _, tab := range []int{tabDiff, tabNew} {
+		tabs = append(tabs, paneTab{tab, m.codeName(r, tab), func() []string { return m.diffContent(r, tab, width) }, false})
 	}
 	if m.jobsShown(r) {
 		tabs = append(tabs, paneTab{tabJobs, "Jobs" + m.jobsCount(r), func() []string { return m.jobsContent(r, width) }, false})

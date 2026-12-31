@@ -147,7 +147,7 @@ func (m *model) checkoutOf(r *board.Row) string {
 	if r == nil {
 		return ""
 	}
-	dir := m.pendingDir(r)
+	dir := m.codeDir(r)
 	if !dirExists(dir) && r.Session != "" {
 		dir = source.ReadAgent(r.Session).Get("root")
 	}

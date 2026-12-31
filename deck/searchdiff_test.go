@@ -204,7 +204,7 @@ func TestSearchLineMode(t *testing.T) {
 	for _, width := range []int{150, 240} {
 		m := searchDiffModel(t, width, true)
 		s := &m.search
-		drawn(m, "c")
+		drawn(m, "C")
 		press(m, "é")
 		typed(m, "twelve")
 		on := func() lineRef {
@@ -232,7 +232,7 @@ func TestSearchLineMode(t *testing.T) {
 			t.Errorf("%d: another file: on %+v of %s", width, got, m.lines.path)
 		}
 		drawn(m, "esc", "ctrl+p")
-		drawn(m, "g", "g", "c", "v")
+		drawn(m, "g", "g", "C", "v")
 		press(m, "é")
 		typed(m, "plain")
 		press(m, "enter")
@@ -304,7 +304,7 @@ func TestSearchThenLines(t *testing.T) {
 	typed(m, "twelve")
 	press(m, "enter")
 	m.View()
-	drawn(m, "c")
+	drawn(m, "C")
 	if !m.lineOn() {
 		t.Fatal("line mode not on")
 	}
@@ -313,18 +313,18 @@ func TestSearchThenLines(t *testing.T) {
 	}
 }
 
-// The Pending tab: its notes with its code, one whose code's gone too; as many
+// Local work: its notes with its code, one whose code's gone too; as many
 // whichever file's shown
-func TestSearchPending(t *testing.T) {
+func TestSearchNotes(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
 	m.focusFiles.file = filepath.Join(t.TempDir(), "code-focus")
-	r := localWork(t, m, s, searchDiff(), "unpushed")
-	showTab(m, tabPending)
+	r := localWork(t, m, s, searchDiff(), "")
+	showTab(m, tabDiff)
 	m.workNotes = map[string][]*workNote{m.notesKey(r): {
 		{id: 1, path: "b.rb", first: lineRef{"RIGHT", 2}, last: lineRef{"RIGHT", 2}, text: "Rename this needle"},
 		{id: 2, path: "b_spec.rb", first: lineRef{"RIGHT", 9}, last: lineRef{"RIGHT", 9}, text: "No needle here", outdated: true,
-			code: []diffLine{{'+', 9, "a needle gone", false, 0}}},
+			code: []diffLine{{sign: '+', num: 9, text: "a needle gone"}}},
 	}}
 	m.gen++
 	press(m, "tab")

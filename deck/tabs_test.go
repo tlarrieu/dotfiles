@@ -11,12 +11,12 @@ import (
 func TestTabOrder(t *testing.T) {
 	m, _ := demoModel(t)
 	const (
-		A  = tabAgent
-		C  = tabMain
-		D  = tabActivity
-		Co = tabDiff
-		P  = tabPending
-		N  = tabNews
+		A   = tabAgent
+		C   = tabMain
+		D   = tabActivity
+		Co  = tabDiff
+		New = tabNew
+		N   = tabNews
 	)
 	pr := func(g board.Group, n int) *board.Row {
 		return &board.Row{Key: "pr:o/r#" + string(rune('0'+n)), Group: g, Repo: "o/r", Number: n}
@@ -107,11 +107,12 @@ func TestTabOrder(t *testing.T) {
 
 	dir := t.TempDir()
 	work := &board.Row{Key: "work:" + dir, Dir: dir, Session: "1", Agent: "running"}
-	check("local work, its pending work to come", work, []int{A, P}, A)
+	check("local work, its code to come", work, []int{A, Co}, A)
 	m.diffs = map[string]*rowDiff{diffKey(work): {files: []diffFile{{}}}}
-	check("local work, changes, its pending work to come", work, []int{A, P}, A)
-	m.diffs[pendingKey(dir)] = &rowDiff{}
 	check("local work, changes", work, []int{A, Co}, A)
+	m.diffs[workKey(dir)].fresh = &rowDiff{files: []diffFile{{}}}
+	check("local work, some new", work, []int{A, New}, A)
+	m.diffs[workKey(dir)].fresh = nil
 	work.Session, work.Agent = "", ""
 	check("local work, no agent", work, []int{Co}, Co)
 	check("nothing", &board.Row{Key: "x"}, nil, -1)

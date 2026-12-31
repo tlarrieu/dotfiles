@@ -158,7 +158,7 @@ func (m *model) flipViewed(key, path string) bool {
 
 func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 	if m.shownTab() != tabDiff || !m.detailShown() || diffPR(r) == nil {
-		m.say("w marks a pull request's file viewed, on its Code tab")
+		m.say("w marks a pull request's file viewed, on its Code tab (all of it: 3)")
 		return nil
 	}
 	if m.focused() { // a file at a time

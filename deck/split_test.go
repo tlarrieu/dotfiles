@@ -13,8 +13,8 @@ import (
 // Hunk rows side by side: removed lines pair with added ones, first with
 // first; the side with fewer gets blanks.
 func TestSplitRows(t *testing.T) {
-	lines := []diffLine{{' ', 10, "a", false, 0}, {'-', 11, "b", false, 0}, {'-', 12, "c", false, 0}, {'+', 11, "B", false, 0},
-		{' ', 12, "d", false, 0}, {'+', 13, "e", false, 0}, {'-', 14, "f", false, 0}}
+	lines := []diffLine{{' ', 10, "a", false, 0, false}, {'-', 11, "b", false, 0, false}, {'-', 12, "c", false, 0, false}, {'+', 11, "B", false, 0, false},
+		{' ', 12, "d", false, 0, false}, {'+', 13, "e", false, 0, false}, {'-', 14, "f", false, 0, false}}
 	got := fmt.Sprint(splitRows(lines, 10))
 	if want := "[{0 0 10} {1 3 0} {2 -1 0} {4 4 13} {-1 5 0} {6 -1 0}]"; got != want {
 		t.Errorf("%s, want %s", got, want)

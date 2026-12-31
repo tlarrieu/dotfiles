@@ -52,7 +52,7 @@ func TestDiffBlock(t *testing.T) {
 	codes.added = lipgloss.NewStyle().Background(lipgloss.Color("#020202"))
 	codes.removed = lipgloss.NewStyle().Background(lipgloss.Color("#030303"))
 	t.Cleanup(func() { codeBack, codes.added, codes.removed = back, added, removed })
-	lines := diffBlock([]diffLine{{' ', 9, "  def x", false, 0}, {'-', 0, "    1", false, 0}, {'+', 10, "    2", true, 0}}, "", 20, plain())
+	lines := diffBlock([]diffLine{{' ', 9, "  def x", false, 0, false}, {'-', 0, "    1", false, 0, false}, {'+', 10, "    2", true, 0, false}}, "", 20, plain())
 	want := []struct{ text, back string }{
 		{"    9   def x", "48;2;1;1;1"}, {"      -   1", "48;2;3;3;3"}, {"▌  10 +   2", "48;2;2;2;2"}}
 	for i, l := range lines {

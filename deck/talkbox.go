@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
@@ -23,11 +24,17 @@ type talkBox struct {
 	code int // -1: a comment's
 	path string
 	new  bool // the tab's own, at its bottom: a new comment
-	note bool // a line's note for its agent: its glyph gAnnotation
+	note bool // a line's note for its agent
 	end  int
 	was  string
 	// A line's: the lines it's on
 	first, last lineRef
+}
+
+// boxOn: whether a line's box is on tab's diff: a draft left on what was new,
+// seen since: on all its code
+func (m *model) boxOn(r *board.Row, b talkBox, tab int) bool {
+	return b.tab == tab || b.tab == tabNew && tab == tabDiff && b.first.side != "LEFT" && b.last.side != "LEFT" && m.newOf(r) == nil
 }
 
 func (b talkBox) draftKey() string {
@@ -37,6 +44,8 @@ func (b talkBox) draftKey() string {
 		kind = "new"
 	case b.edit:
 		kind = "edit"
+	case b.note:
+		kind = "note\x00" + b.path
 	case b.code >= 0:
 		kind = "lines\x00" + b.path
 	}
@@ -59,14 +68,13 @@ func (m *model) boxIn(a *ask, b *talkBox) {
 	}
 }
 
-// boxGlyph: a note shows gAnnotation; a line's comment with a draft, a
-// pencil.
+// boxGlyph: a line's tells who it's to: its agent, or GitHub
 func boxGlyph(b talkBox) string {
 	switch {
 	case b.note:
-		return gAnnotation
+		return gAgents
 	case b.code >= 0:
-		return gDraftComment
+		return gGitHub
 	}
 	return gComment
 }
@@ -156,7 +164,7 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 		}
 	}
 	for k, d := range m.talkDrafts {
-		if k == open || d.box.row != r.Key || d.box.new || d.box.code >= 0 && d.box.tab != tab {
+		if k == open || d.box.row != r.Key || d.box.new || d.box.code >= 0 && !m.boxOn(r, d.box, tab) {
 			continue
 		}
 		if d.box.code >= 0 {
@@ -276,7 +284,7 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 		left += lw + splitSepW
 	}
 	var lines []string
-	for _, l := range dashedCard(body, cardW) {
+	for _, l := range dashedCard(body, cardW, threadBar(thread{ToAgent: b.note})) {
 		switch side {
 		case -1:
 			l = pad(cut(l, lw), lw) + splitSep() + pad("", rw)
@@ -290,10 +298,10 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 	return boxSplice{at: code.at + 1, lines: lines, first: 1, box: len(lines) - 2, left: left + 3, right: right + 1, group: -1}, true
 }
 
-func dashedCard(body func(inner int) []string, width int) []string {
+func dashedCard(body func(inner int) []string, width int, bar lipgloss.Style) []string {
 	card := max(width-2, 6)
 	inner := card - 4
-	lead := accent.Render("▎") + " "
+	lead := bar.Render("▎") + " "
 	rule := lead + dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
 	row := func(l string) string {
 		return lead + dim.Render("┆") + " " + pad(cut(l, inner), inner) + " " + dim.Render("┆")
@@ -321,7 +329,7 @@ func (m *model) unsentStop(r *board.Row, s stop) tea.Cmd {
 			m.say("Its lines aren't in sight: c on them in line mode")
 			return nil
 		}
-		return m.linesBox(r, b.path, i, b.first, b.last)
+		return m.linesBox(r, b.path, i, b.first, b.last, b.note)
 	}
 	i := slices.IndexFunc(m.paneStops, func(o stop) bool { return o.key == d.box.key && o.unsent == "" })
 	if i < 0 {
@@ -536,10 +544,10 @@ func (m *model) closeTalkBox(a *ask) {
 func (m *model) lineMarks(r *board.Row, tab int) []thread {
 	var out []thread
 	mark := func(b talkBox) {
-		if b.row != r.Key || b.tab != tab || b.code < 0 || b.last.num == 0 {
+		if b.row != r.Key || !m.boxOn(r, b, tab) || b.code < 0 || b.last.num == 0 {
 			return
 		}
-		t := thread{MarkOnly: true, Path: b.path, Line: b.last.num, Side: b.last.side}
+		t := thread{MarkOnly: true, ToAgent: b.note, Path: b.path, Line: b.last.num, Side: b.last.side}
 		t.Start = rangeStart(b.first, b.last)
 		out = append(out, t)
 	}

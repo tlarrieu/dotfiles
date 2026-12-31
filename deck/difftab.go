@@ -13,6 +13,7 @@ import (
 
 	"deck/board"
 	"deck/clean"
+	"deck/work"
 )
 
 const diffFresh = time.Minute
@@ -23,14 +24,13 @@ const (
 )
 
 type rowDiff struct {
-	files    []diffFile
-	left     int
-	unpushed bool // pending work: its branch never pushed
-	whole    bool // pending work: all of it, so no Code tab for it
-	bare     bool // pending work: no commit in it
-	// pending work with commits: what's uncommitted of it; nil: nothing
-	uncommitted *rowDiff
-	head        string // a pull request's: the commit its diff is of, read before the diff; "": not known
+	files []diffFile
+	left  int
+	code  work.Code // where it's from, but for its diffs
+	fresh *rowDiff  // what's new in it since I marked it seen; nil: nothing
+	// what it was asked with: its pull request's commit
+	askedHead string
+	head      string // a pull request's: the commit its diff is of, read before the diff; "": not known
 	fetched
 }
 
@@ -38,6 +38,8 @@ type diffFile struct {
 	path, from string
 	add, del   int
 	note       string // binary, new, deleted: its kind, told by its path
+	local      int    // its lines not pushed
+	unpushed   bool   // it, no lines to count
 	hunks      []diffHunk
 }
 
@@ -76,29 +78,7 @@ func diffPR(r *board.Row) *board.Row {
 	return nil
 }
 
-// codeShown: whether r has a Code tab. A pull request's always does; local
-// work's, once fetched, if something changed.
-func (m *model) codeShown(r *board.Row) bool {
-	d := m.diffs[diffKey(r)]
-	if m.pendingAwaited(r) { // not known yet if all pending: no Code tab standing in for the Pending one
-		return false
-	}
-	if p := m.pendingOf(r); p != nil && p.whole && (!p.unpushed || m.pendingShown(r)) { // all in Pending: no Code tab, but an unpushed branch keeps it unless Pending is shown
-		return false
-	}
-	return workDiff(r) && d != nil && (d.err != "" || len(d.files)+d.left > 0)
-}
-
-// diffCount: " 3" style; "": not fetched yet
-func (m *model) diffCount(r *board.Row) string {
-	if d := m.diffs[diffKey(r)]; d != nil && !d.at.IsZero() {
-		return pillCount(len(d.files) + d.left)
-	}
-	return ""
-}
-
-// fetchDiff: the shown row's diff, whatever its tab. Local work's is fetched
-// only with its details shown.
+// fetchDiff: the shown row's diff from GitHub, whatever its tab
 func (m *model) fetchDiff() tea.Cmd {
 	r := m.selected()
 	key := diffKey(r)
@@ -109,36 +89,20 @@ func (m *model) fetchDiff() tea.Cmd {
 	if d := m.diffs[key]; d != nil {
 		f = &d.fetched
 	}
-	ok := m.toFetch(key, f, diffFresh)
-	if workDiff(r) {
-		ok = m.detailShown() && !m.fetching[key] && m.stale(f, diffFresh)
-	}
-	if !ok {
+	pr := diffPR(r)
+	if pr == nil || !m.toFetch(key, f, diffFresh) {
 		return nil
 	}
 	m.fetching[key] = true
-	sh, fn, args := m.sh, "work_diff", []string{r.Dir}
-	var seed tea.Cmd
-	if pr := diffPR(r); pr != nil {
-		fn, args = "github_pr_diff", []string{pr.Repo, strconv.Itoa(pr.Number)}
-		seed = tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r))
-	}
-	return tea.Batch(seed, func() tea.Msg {
-		head := ""
-		if fn == "github_pr_diff" { // its commit first: the diff is of it
-			head, _ = sh("github_pr_head_oid", args...)
-			head = strings.TrimSpace(head)
-		}
-		out, err := sh(fn, args...)
+	sh, args := m.sh, []string{pr.Repo, strconv.Itoa(pr.Number)}
+	return tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r), func() tea.Msg {
+		head, _ := sh("github_pr_head_oid", args...) // its commit first: the diff is of it
+		out, err := sh("github_pr_diff", args...)
 		if err != nil {
-			why := "Could not fetch it from GitHub: "
-			if fn == "work_diff" {
-				why = "git diff failed: "
-			}
-			return diffMsg{key: key, err: why + whyOf(out, err)}
+			return diffMsg{key: key, err: "Could not fetch it from GitHub: " + whyOf(out, err)}
 		}
 		d := parseDiff(out)
-		d.head = head
+		d.head = strings.TrimSpace(head)
 		return diffMsg{key: key, d: d}
 	})
 }
@@ -148,7 +112,15 @@ func (m *model) gotDiff(msg diffMsg) {
 	if m.diffs == nil {
 		m.diffs = map[string]*rowDiff{}
 	}
+	if msg.err == "" {
+		m.landedMarking(msg.key, msg.d)
+	}
+	asked := ""
+	if msg.d != nil {
+		asked = msg.d.askedHead
+	}
 	landed(m.diffs, msg.key, msg.d, msg.err, m.now)
+	m.diffs[msg.key].askedHead = asked // failed: that one's not asked again at once
 	if msg.err == "" {
 		m.followNotes(msg.key, msg.d)
 	}
@@ -425,6 +397,12 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if f.note != "" {
 			counts = dim.Render(f.note+" · ") + counts
 		}
+		switch {
+		case f.local > 0:
+			counts = yellow.Render(itoa(f.local)+" local") + dim.Render(" · ") + counts
+		case f.unpushed:
+			counts = yellow.Render("local") + dim.Render(" · ") + counts
+		}
 		if e.dismissed {
 			counts = yellow.Render("changed since viewed") + dim.Render(" · ") + counts
 		}
@@ -623,13 +601,16 @@ func markThread(t thread, lines []diffLine, at int) []int {
 	return on
 }
 
-// threadBar: the accent, for what waits on me (its row's count tells); a
-// resolved one's dimmed.
+// threadBar: who it's with, as a note and GitHub's comments may be on one
+// diff: magenta, the agent; cyan, GitHub. Dimmed once sent, or resolved
 func threadBar(t thread) lipgloss.Style {
-	if t.Resolved && !t.Draft || t.NoteSent {
+	switch {
+	case t.Resolved && !t.Draft || t.NoteSent:
 		return dim
+	case t.Note > 0 || t.ToAgent:
+		return magenta
 	}
-	return accent
+	return cyan
 }
 
 func threadRank(t thread) int {
@@ -681,12 +662,12 @@ func allDimmed(lines []string) []string {
 func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
 
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
-	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
+	bar, state := threadBar(t), accent.Render(gGitHub+" open")
 	switch {
 	case t.Draft:
-		state = accent.Render(gDraftComment + " draft")
+		state = accent.Render(gGitHub + " draft")
 	case t.Resolved: // resolved ones fold, unless unfolded
-		state = dim.Render(gThread + " resolved")
+		state = dim.Render(gGitHub + " resolved")
 	}
 	card := max(width-2, 6)
 	inner := card - 4
@@ -704,32 +685,21 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
 		}
-		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said + begins(t.Body))), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
+		return []string{top, row(dim.Render(gGitHub + " resolved · " + t.Author + said + begins(t.Body))), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
 	}
 	rule := lead + dim.Render("├"+strings.Repeat(across, card-2)+"┤")
 	out := []string{top}
-	room := inner
-	if t.Note > 0 { // a note: its glyph before its text, no head
-		room = max(inner-3, 1)
-	}
-	talk, more := threadTalk(t, hunkLines(t), room, now, seen)
+	talk, more := threadTalk(t, hunkLines(t), inner, now, seen)
 	var stops []stop
 	for i, s := range talk {
 		from := len(out)
 		lines := s.lines
 		if i == 0 && t.Note > 0 {
-			glyph := accent.Render(gAnnotation + "  ")
+			head := accent.Render(gAgents + " not sent")
 			if t.NoteSent {
-				lines, glyph = allDimmed(lines), dim.Render(gAnnotation+"  ")
+				lines, head = allDimmed(lines), dim.Render(gAgents+" sent")
 			}
-			lines = slices.Clone(lines)
-			for k, l := range lines {
-				lead := "   "
-				if k == 0 {
-					lead = glyph
-				}
-				lines[k] = lead + l
-			}
+			out = append(out, row(head), rule)
 		} else if i == 0 && sending(t) { // mine, just now: its state alone, all dimmed while GitHub answers
 			out = append(out, row(dim.Render(gSending+" sending…")), rule)
 			lines = allDimmed(lines)
@@ -759,34 +729,4 @@ func diffCapped(d *rowDiff) bool {
 		}
 	}
 	return n >= diffMaxLines
-}
-
-// diffThreads: r's review threads; none fetched yet, or local work's
-func (m *model) diffThreads(r *board.Row) []thread {
-	if workDiff(r) { // local work's: its notes
-		return m.noteThreads(r, tabDiff)
-	}
-	if det := m.details[detailKey(r)]; det != nil {
-		return unfolded(det.Threads, m.talkOpen())
-	}
-	return nil
-}
-
-// diffContent: r's Code tab lines. Said while fetching, and when failed,
-// unless fetched once already (that one is shown).
-func (m *model) diffContent(r *board.Row, width int) []string {
-	d := m.diffs[diffKey(r)]
-	m.paneHunks, m.paneFiles = nil, nil // its own, once built
-	switch {
-	case d == nil:
-		from := "GitHub"
-		if workDiff(r) {
-			from = filepath.Base(r.Dir)
-		}
-		return underCard([]string{m.spin.View() + blue.Render("fetching its diff from "+from)}, width)
-	case d.err != "" && len(d.files) == 0: // failed again after a fetch: the last one shown meanwhile
-		return underCard(wrap(d.err, width-4, red), width)
-	}
-	threads := append(m.diffThreads(r), m.lineMarks(r, tabDiff)...)
-	return m.diffBuilt(r, tabDiff, width, d, threads, m.codeView(r))
 }

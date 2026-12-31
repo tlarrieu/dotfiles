@@ -11,12 +11,12 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// Live Pending tab: fsnotify watches no tree whole, so the root and the
-// directories of its pending files. A change refetches once settled, never
+// Live Code tab: fsnotify watches no tree whole, so the root and the
+// directories of its changed files. A change refetches once settled, never
 // past diffFresh; a file new elsewhere waits for the clock.
 
-// pendingWatch: send nil: none watched, as in tests.
-var pendingWatch struct {
+// codeWatch: send nil: none watched, as in tests.
+var codeWatch struct {
 	sync.Mutex
 	key  string
 	dirs []string
@@ -24,17 +24,17 @@ var pendingWatch struct {
 	send func(tea.Msg)
 }
 
-// pendingWatchMost: directories watched at most, the first sorted ones: a
+// codeWatchMost: directories watched at most, the first sorted ones: a
 // checkout's work can touch many more.
-const pendingWatchMost = 200
+const codeWatchMost = 200
 
-type pendingChangedMsg struct{ key string }
+type codeChangedMsg struct{ key string }
 
-// pendingDirs: key "" when there is nothing to watch.
-func (m *model) pendingDirs() (string, []string) {
+// watchedDirs: key "" when there is nothing to watch.
+func (m *model) watchedDirs() (string, []string) {
 	r := m.selected()
-	dir := m.pendingDir(r)
-	key := pendingKey(dir)
+	dir := m.codeDir(r)
+	key := workKey(dir)
 	d := m.diffs[key]
 	if key == "" || !m.detailShown() || d == nil {
 		return "", nil
@@ -45,35 +45,35 @@ func (m *model) pendingDirs() (string, []string) {
 	}
 	slices.Sort(dirs)
 	dirs = slices.Compact(dirs)
-	if len(dirs) > pendingWatchMost {
-		dirs = dirs[:pendingWatchMost]
+	if len(dirs) > codeWatchMost {
+		dirs = dirs[:codeWatchMost]
 	}
 	return key, dirs
 }
 
-func (m *model) watchPending() {
-	pendingWatch.Lock()
-	defer pendingWatch.Unlock()
-	if pendingWatch.send == nil {
+func (m *model) watchCode() {
+	codeWatch.Lock()
+	defer codeWatch.Unlock()
+	if codeWatch.send == nil {
 		return
 	}
-	key, dirs := m.pendingDirs()
-	if key == pendingWatch.key && slices.Equal(dirs, pendingWatch.dirs) {
+	key, dirs := m.watchedDirs()
+	if key == codeWatch.key && slices.Equal(dirs, codeWatch.dirs) {
 		return
 	}
-	if pendingWatch.stop != nil {
-		pendingWatch.stop()
+	if codeWatch.stop != nil {
+		codeWatch.stop()
 	}
-	pendingWatch.key, pendingWatch.dirs, pendingWatch.stop = key, dirs, nil
+	codeWatch.key, codeWatch.dirs, codeWatch.stop = key, dirs, nil
 	if key != "" {
-		send := pendingWatch.send
-		pendingWatch.stop = watchDirs(dirs, func() { send(pendingChangedMsg{key}) })
+		send := codeWatch.send
+		codeWatch.stop = watchDirs(dirs, func() { send(codeChangedMsg{key}) })
 	}
 }
 
-// pendingSettle: a burst of writes settles this long before its refetch: an
+// codeSettle: a burst of writes settles this long before its refetch: an
 // editor's save is a temporary and a rename.
-const pendingSettle = 150 * time.Millisecond
+const codeSettle = 150 * time.Millisecond
 
 // watchDirs: changed called once a change in dirs settles, until stop. Dirs
 // not there are skipped.
@@ -100,9 +100,9 @@ func watchDirs(dirs []string, changed func()) (stop func()) {
 				if !ok {
 					return
 				}
-				settle.Reset(pendingSettle)
+				settle.Reset(codeSettle)
 			case <-w.Errors: // overflow: fetched again all the same
-				settle.Reset(pendingSettle)
+				settle.Reset(codeSettle)
 			case <-settle.C:
 				changed()
 			}
@@ -112,14 +112,14 @@ func watchDirs(dirs []string, changed func()) (stop func()) {
 	return func() { once.Do(func() { close(done); _ = w.Close() }) }
 }
 
-// gotPendingChanged: a fetch under way may predate the change, so this one
+// gotCodeChanged: a fetch under way may predate the change, so this one
 // waits for it.
-func (m *model) gotPendingChanged(msg pendingChangedMsg) tea.Cmd {
+func (m *model) gotCodeChanged(msg codeChangedMsg) tea.Cmd {
 	if m.fetching[msg.key] {
-		return tea.Tick(pendingSettle, func(time.Time) tea.Msg { return msg })
+		return tea.Tick(codeSettle, func(time.Time) tea.Msg { return msg })
 	}
 	if d := m.diffs[msg.key]; d != nil {
 		d.stale()
 	}
-	return m.fetchPending()
+	return m.fetchWork()
 }

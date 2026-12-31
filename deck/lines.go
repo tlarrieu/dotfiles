@@ -42,6 +42,7 @@ type lineCursor struct {
 	anchor      int
 	anchorRight bool
 	follow      bool
+	agent       bool // c writes a note to the agent; else a comment on GitHub
 }
 
 // lineOn: whether line mode's on; off once its row, its tab or its file
@@ -133,8 +134,33 @@ func firstCode(codes []codeRow) int {
 	return 0
 }
 
-func (m *model) enterLines(r *board.Row) tea.Cmd {
+// linesTo: who c (other: C) starts talking to about r's code: about mine, its
+// agent (GitHub); about someone else's, GitHub (an agent, once some of it is
+// changed here). why: neither
+func (m *model) linesTo(r *board.Row, other bool) (agent bool, why string) {
+	pr, notes := diffPR(r), m.notesHere(r, m.shownTab())
+	switch {
+	case pr == nil && other:
+		return false, "No pull request to comment on: c, a note to its agent"
+	case pr == nil:
+		return true, ""
+	case !minePR(pr):
+		return other && notes && m.checkedOut(r) != nil, ""
+	case !other && !notes && m.notesKey(r) != "":
+		return false, "Its checkout is behind GitHub: no notes for its agent (C: a comment on GitHub)"
+	case !other && !notes:
+		return false, "Checked out nowhere here: no notes for an agent (C: a comment on GitHub)"
+	}
+	return !other, ""
+}
+
+func (m *model) enterLines(r *board.Row, other bool) tea.Cmd {
 	if !m.focused() || !m.linesHere(r) {
+		return nil
+	}
+	agent, why := m.linesTo(r, other)
+	if why != "" {
+		m.say("%s", why)
 		return nil
 	}
 	if m.focusAt < 0 || len(m.paneCodes) == 0 {
@@ -161,7 +187,7 @@ func (m *model) enterLines(r *board.Row) tea.Cmd {
 	}
 	m.talk = nil
 	m.lines = &lineCursor{row: r.Key, tab: m.shownTab(), path: m.focusSpans[m.focusAt].path, at: at,
-		right: true, anchor: -1, follow: true}
+		right: true, anchor: -1, follow: true, agent: agent}
 	return nil
 }
 
@@ -329,12 +355,12 @@ func linesSaid(first, last lineRef) string {
 // line. A draft not taken before is back in its box.
 func (m *model) writeLines(r *board.Row) tea.Cmd {
 	_, to, first, last := m.lineRange()
-	return m.linesBox(r, m.lines.path, to, first, last)
+	return m.linesBox(r, m.lines.path, to, first, last, m.lines.agent)
 }
 
-func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef) tea.Cmd {
-	said := linesSaid(first, last)
-	if tab := m.shownTab(); m.notesHere(r, tab) { // a work's: a note, kept here.
+func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef, note bool) tea.Cmd {
+	said, tab := linesSaid(first, last), m.shownTab()
+	if note { // kept here
 		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, first: first, last: last, note: true}
 		cmd := m.openText(path+", "+said, "a note for the agent, in markdown", func(text string) tea.Cmd {
 			if strings.TrimSpace(text) != "" {
@@ -348,12 +374,17 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef)
 		}
 		return cmd
 	}
-	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, first: first, last: last}
+	at, from, upto, why := m.onGitHub(r, tab, path, first, last)
+	if why != "" {
+		m.say("%s", why)
+		return nil
+	}
+	b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, first: first, last: last}
 	cmd := m.openText(path+", "+said, "a comment, in markdown", func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
-		return m.draftLines(r, path, first, last, text, *b)
+		return m.draftLines(r, at, from, upto, text, *b)
 	})
 	if m.ask == nil {
 		return cmd

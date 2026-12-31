@@ -9,11 +9,12 @@ import (
 )
 
 type diffLine struct {
-	sign byte
-	num  int
-	text string
-	mark bool
-	show int // shown from further on (the search's); 0: from its start
+	sign  byte
+	num   int
+	text  string
+	mark  bool
+	show  int  // shown from further on (the search's); 0: from its start
+	local bool // not pushed: its rule thick, yellow
 }
 
 func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []string {
@@ -154,6 +155,9 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 					rule = style
 				}
 				sep = " " + rule.Inherit(base).Render("│") + " "
+				if l.local {
+					sep = " " + yellow.Inherit(base).Render("┃") + " "
+				}
 			}
 			head = dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + sep + head
 		}

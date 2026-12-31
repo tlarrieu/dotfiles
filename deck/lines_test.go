@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"deck/board"
 )
 
 // Two hunks, a line removed in the first, one added in the second
@@ -15,7 +17,7 @@ const linesDiff = "diff --git a/a.rb b/a.rb\n--- a/a.rb\n+++ b/a.rb\n" +
 	"@@ -10,2 +10,3 @@\n ten\n+onze\n twelve\n"
 
 // linesModel: the demo's pull request, its Code tab full screen on
-// linesDiff, its commit known, so wide (split, past 160 inside its cards)
+// linesDiff, someone else's, its commit known, so wide (split, past 160 inside its cards)
 func linesModel(t *testing.T, width int) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
@@ -23,6 +25,7 @@ func linesModel(t *testing.T, width int) (*model, *stubs) {
 	m.width, m.height = width, 40
 	s.replies["github_pr_diff"] = linesDiff
 	pickKey(t, m, "pr:acme/api#4127")
+	m.selected().Group = board.Review
 	showTab(m, tabDiff)
 	press(m, "tab")
 	_ = m.View()
@@ -38,7 +41,7 @@ func TestLineMode(t *testing.T) {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
 	lines := strings.Split(screen(m), "\n")
-	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+"  ") || m.barModeOf() != modeLines {
+	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+" "+gGitHub+"  ") || m.barModeOf() != modeLines {
 		t.Errorf("its mode not told: %q", got)
 	}
 	drawn(m, "j")
@@ -216,7 +219,7 @@ func TestLineModeEdit(t *testing.T) {
 	lines := strings.Split(screen(m), "\n")
 	// As a thread of mine once drafted, dashed; open, no head, the pencil in
 	// its input's prompt.
-	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gDraftComment+" draft"), lineOf(lines, "┆ "+gDraftComment+"  ")
+	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gGitHub+" draft"), lineOf(lines, "┆ "+gGitHub+"  ")
 	if line < 0 || top != line+1 || head >= 0 || input != top+1 || !strings.Contains(lines[input+1], "╰┄") {
 		t.Errorf("its box not under its line, a thread's card (%d, %d, %d, %d):\n%s", line, top, head, input, strings.Join(lines, "\n"))
 	}

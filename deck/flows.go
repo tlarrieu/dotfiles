@@ -113,6 +113,7 @@ type (
 		touched string
 		// The pull request reviewed, its row's key
 		reviewed string
+		seen     codeSeen // its code, read
 	}
 	concernsMsg struct {
 		row      *board.Row

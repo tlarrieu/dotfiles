@@ -175,7 +175,7 @@ func TestGlyphsPinned(t *testing.T) {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
 		}
 	}
-	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabActivity: 0xF0CA2, tabDiff: 0xF0CA4, tabPending: 0xF0CA6, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on
+	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabActivity: 0xF0CA2, tabDiff: 0xF0CA4, tabNew: 0xF0CA4, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on
 		if r := []rune(tabKeys[tab].glyph); len(r) != 1 || r[0] != want {
 			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].glyph, want)
 		}

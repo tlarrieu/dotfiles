@@ -52,8 +52,8 @@ func TestParseDiff(t *testing.T) {
 	if inv.path != "app/models/invoice.rb" || inv.add != 2 || inv.del != 1 || len(inv.hunks) != 1 || inv.hunks[0].in != "class Invoice" {
 		t.Errorf("invoice.rb: %+v", inv)
 	}
-	want := []diffLine{{' ', 10, "  def total", false, 0}, {'-', 11, "    lines.sum(&:amount)", false, 0},
-		{'+', 11, "    amount = lines.sum(&:amount)", false, 0}, {'+', 12, "    [amount, 0].max", false, 0}, {' ', 13, "  end", false, 0}}
+	want := []diffLine{{' ', 10, "  def total", false, 0, false}, {'-', 11, "    lines.sum(&:amount)", false, 0, false},
+		{'+', 11, "    amount = lines.sum(&:amount)", false, 0, false}, {'+', 12, "    [amount, 0].max", false, 0, false}, {' ', 13, "  end", false, 0, false}}
 	if fmt.Sprint(inv.hunks[0].lines) != fmt.Sprint(want) {
 		t.Errorf("lines:\n%v\nwant\n%v", inv.hunks[0].lines, want)
 	}
@@ -134,7 +134,7 @@ func TestDiffTabPR(t *testing.T) {
 // No pull request: its branch against its base, and what's uncommitted
 func TestDiffTabWork(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["work_diff"] = sampleDiff
+	s.replies["work_code"] = codeReply(sampleDiff, "")
 	pick(t, m, "web")
 	r := m.selected()
 	r.Session, r.Dir = "", t.TempDir()
@@ -142,7 +142,7 @@ func TestDiffTabWork(t *testing.T) {
 		t.Fatal("no diff to show")
 	}
 	drain(m, m.fetchDetails())
-	if s.lastOf("work_diff") != "work_diff "+r.Dir {
+	if s.lastOf("work_code") != "work_code "+r.Dir+"   " {
 		t.Fatalf("called %q", s.called)
 	}
 	if v := screen(m); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
@@ -222,9 +222,9 @@ func TestDiffTabThreads(t *testing.T) {
 	}
 	find := func(s string) int { return findFrom(0, s) }
 	removed, line12 := find("11 │ -"), find("12 │ +")
-	open, said, reply := findFrom(line12, gThread+" open"), find("Clamp it in the model?"), find("Done")
+	open, said, reply := findFrom(line12, gGitHub+" open"), find("Clamp it in the model?"), find("Done")
 	closed := findFrom(reply, "▎ ╰─")
-	if !(line12 < open && open < said && said < reply && reply < closed) || !strings.Contains(rows[open], "▎ │ "+gThread) ||
+	if !(line12 < open && open < said && said < reply && reply < closed) || !strings.Contains(rows[open], "▎ │ "+gGitHub) ||
 		!strings.HasSuffix(strings.TrimRight(rows[open-1], " │"), "╮") || !strings.Contains(rows[open+1], "▎ ├─") || !strings.Contains(rows[reply-2], "▎ │ "+gReply+" me") ||
 		!strings.Contains(rows[reply-3], "▎ ├─") || !strings.Contains(rows[reply-1], "▎ ├─") || !strings.Contains(rows[said], "▎ │ Clamp") ||
 		!strings.HasSuffix(strings.TrimRight(rows[closed], " │"), "╯") {
@@ -238,10 +238,10 @@ func TestDiffTabThreads(t *testing.T) {
 	// draft, resolved.
 	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
 	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
-		threadBar(open1).GetForeground() != accent.GetForeground() || threadBar(done).GetForeground() != dim.GetForeground() || threadBar(draft).GetForeground() != accent.GetForeground() {
+		threadBar(open1).GetForeground() != cyan.GetForeground() || threadBar(done).GetForeground() != dim.GetForeground() || threadBar(draft).GetForeground() != cyan.GetForeground() {
 		t.Error("not open first, then drafts, then resolved")
 	}
-	if !strings.Contains(rows[open], gThread+" open · bob · 0m ago") {
+	if !strings.Contains(rows[open], gGitHub+" open · bob · 0m ago") {
 		t.Errorf("its state not before its author: %q", rows[open])
 	}
 	if left := find("Why not keep sum?"); left != removed+4 {
@@ -297,7 +297,7 @@ func TestDiffTabNoSigns(t *testing.T) {
 // After their own, once fetched
 func TestDiffTabTicketWork(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["work_diff"] = sampleDiff
+	s.replies["work_code"] = codeReply(sampleDiff, "")
 	pick(t, m, "web")
 	r := m.selected()
 	r.Number, r.Repo, r.Ticket = 0, "", &board.Ticket{ID: "X-1", Title: r.Title}
@@ -307,7 +307,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 	}
 	showTab(m, tabAgent)
 	drain(m, m.fetchDetails())
-	if !slices.Contains(s.called, "work_diff "+r.Dir) {
+	if !slices.ContainsFunc(s.called, func(c string) bool { return strings.HasPrefix(c, "work_code "+r.Dir) }) {
 		t.Fatalf("called %q", s.called)
 	}
 	for _, want := range []int{tabMain, tabActivity, tabDiff, tabAgent} {
@@ -322,7 +322,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
 	// Nothing changed: no Code tab; the Agent tab shown instead.
-	s.replies["work_diff"] = ""
+	s.replies["work_code"] = codeReply("", "")
 	m.diffs[diffKey(r)].stale()
 	drain(m, m.fetchDetails())
 	if m.codeShown(r) || m.shownTab() != tabAgent || shown(m, "Code") {
@@ -338,7 +338,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 // the Code tab once there.
 func TestDiffTabChosenEarly(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["work_diff"] = sampleDiff
+	s.replies["work_code"] = codeReply(sampleDiff, "")
 	pick(t, m, "web")
 	r := m.selected()
 	r.Number, r.Repo, r.Ticket = 0, "", &board.Ticket{ID: "X-1", Title: r.Title}

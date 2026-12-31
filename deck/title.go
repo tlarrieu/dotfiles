@@ -29,7 +29,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if up && !m.nvimUp {
 		cmd = tea.Batch(cmd, m.nvimGone())
 	}
-	m.watchPending() // the pending work shown, as it is now
+	m.watchCode() // the code shown, as it is now
 	if live := m.followLive(); live != nil {
 		cmd = tea.Batch(cmd, live)
 		m.drawn, m.reuse = false, false
