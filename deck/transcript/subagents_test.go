@@ -120,3 +120,28 @@ func TestCrewsNested(t *testing.T) {
 		}
 	}
 }
+
+// A skill's: no call told in its .meta.json, its result has its id; sent to
+// the background, that's its start
+func TestCrewsSkill(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+	kids := filepath.Join(dir, "s", "subagents")
+	_ = os.MkdirAll(kids, 0o755)
+	at := func(s int) string { return time.Unix(1_800_000_000+int64(s), 0).UTC().Format(time.RFC3339) }
+	for _, id := range []string{"aa", "bb", "cc"} {
+		appendLines(t, filepath.Join(kids, "agent-"+id+".meta.json"), `{"agentType":"general-purpose"}`)
+		appendLines(t, filepath.Join(kids, "agent-"+id+".jsonl"), `{"type":"user","isSidechain":true,"timestamp":"`+at(1)+`","message":{"content":"Go"}}`)
+	}
+	result := func(id, more string) string {
+		return `{"type":"user","timestamp":"` + at(5) + `","toolUseResult":{"success":true,"status":"forked","agentId":"` + id + `"` + more + `},"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_` + id + `","content":"ok"}]}}`
+	}
+	appendLines(t, path, result("aa", ""), result("bb", `,"background":true`))
+	var c Crews
+	want := map[string]SubState{"aa": SubDone, "bb": SubRunning, "cc": SubRunning}
+	for _, s := range c.Read(path, time.Time{}).Subagents {
+		if s.State != want[s.ID] {
+			t.Errorf("%s: state %d, want %d", s.ID, s.State, want[s.ID])
+		}
+	}
+}

@@ -17,7 +17,8 @@ import (
 
 // A subagent's end is told by what started it, in its transcript: a
 // <task-notification> (mostly, as they run in the background), or the result
-// of the call that ran it. Its transcript is <session>/subagents/agent-<id>.jsonl,
+// of the call that ran it (a skill's: by its id there, no call told in its
+// .meta.json). Its transcript is <session>/subagents/agent-<id>.jsonl,
 // what it was started on in agent-<id>.meta.json.
 
 type SubState int
@@ -224,7 +225,7 @@ var (
 // ended: the end raw tells, of a subagent or a task, if it does
 func (c *Crews) ended(raw []byte) {
 	notified, result := bytes.Contains(raw, []byte("<task-notification>")), bytes.Contains(raw, []byte(`"tool_result"`))
-	if result && !slices.ContainsFunc(c.kidCalls(), func(call string) bool { return bytes.Contains(raw, []byte(call)) }) {
+	if result && !slices.ContainsFunc(c.kidCalls(), func(call string) bool { return bytes.Contains(raw, []byte(call)) }) && !bytes.Contains(raw, []byte(`"forked"`)) {
 		result = false
 	}
 	if !notified && !result {
@@ -264,9 +265,15 @@ func (c *Crews) ended(raw []byte) {
 	if !result {
 		return
 	}
-	var how struct{ Status string }
-	if json.Unmarshal(l.Result, &how) == nil && how.Status == "async_launched" { // gone to the background: to come
+	var how struct {
+		Status, AgentID string
+		Background      bool
+	}
+	if json.Unmarshal(l.Result, &how) == nil && (how.Status == "async_launched" || how.Background) { // gone to the background: to come
 		return
+	}
+	if how.Status == "forked" && how.AgentID != "" {
+		c.end(how.AgentID, l.Timestamp, SubDone, "")
 	}
 	var results []struct {
 		ID     string `json:"tool_use_id"`
