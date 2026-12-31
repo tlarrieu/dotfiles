@@ -27,6 +27,7 @@ import (
 // The outside world, stubbed: each shell function answers from replies; "!"
 // starts an error.
 type stubs struct {
+	kept                                []string
 	ran, called, reran, focused, copied []string
 	told, failed                        []string
 	diffs                               []string // github_pr_diff, apart from called: as a row's shown, whatever its tab

@@ -57,6 +57,10 @@ type Loader struct {
 	mu    sync.Mutex
 	in    Inputs
 	reads map[string]read
+
+	keepMu sync.Mutex // mu is held as long as a load runs
+	last   Inputs     // the last load's
+	kept   map[string]kept
 }
 
 // read: its exit (0, 1 stale, 2 misconfigured, else failed), its complaint
@@ -106,7 +110,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 			st.Turns[a.Get("session")] = since
 		}
 	}
-	built := Build(l.in)
+	built := Build(l.withKept())
 	staff(spaces, built, l.in.Agents)
 	return append(built, rows...), st
 }

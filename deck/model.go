@@ -64,7 +64,8 @@ type model struct {
 	// move off it. pin: its line on screen, kept as rows come and go
 	held *heldRow
 	// the pull requests just reviewed, by row key; when their timers last ran
-	lingers    map[string]linger
+	lingers    map[string]time.Time
+	keep       func(pr string, on, bench bool) // built still, once no longer listed; nil: the demo's
 	lingeredAt time.Time
 	joins      map[*board.Row]*join // by their first pull request (Joined)
 	nests      map[*board.Row]bool  // those drawn under the pull request they're on
@@ -1331,12 +1332,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetchDetails(), m.prefetchDetails())
 	case clockMsg:
 		m.now = time.Time(msg)
-		m.runLingers()
+		lingered := m.runLingers()
 		m.dropComing()
 		m.snoozeOver()
 		m.flushSeen()
 		m.flushLevels()
-		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
+		return m, tea.Batch(clock(), lingered, m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
 			m.dutyOver(), m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew(), m.rowsBehind())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)

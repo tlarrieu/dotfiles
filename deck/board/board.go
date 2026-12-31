@@ -132,7 +132,8 @@ type Row struct {
 	Redone        bool   // its commits redone on the branch it was split from: to delete
 	Backup        bool   // a branch split from its parent's: nothing of the pull request's applies to it
 	Draft         bool
-	Leaving       time.Duration // just reviewed, asked no more: its row's time left. 0: listed
+	Kept          bool          // just reviewed, asked no more: there until let go (Loader.Keep)
+	Leaving       time.Duration // it: its row's time left. 0: listed
 	Asked         string        // someone else's: my review asked, by name (archive.Me) or of a team of mine (archive.Team); "": not
 	Approved      bool          // by me
 	Bench         bool          // it: reviewed from the bench, kept there; an issue: an agent's on it
@@ -1017,6 +1018,9 @@ func (b *builder) review(rec source.Record) {
 	} else if waited >= 4*time.Hour {
 		r.Tint = "yellow"
 	}
+	if r.Kept = rec.Get("kept") == "yes"; r.Kept { // as I left it: my drafts sent, those mentioning me answered
+		r.Bench, r.Answered, r.Drafts, r.Tint, r.Asked = rec.Get("bench") == "yes", true, 0, "", ""
+	}
 	places, w := b.fold(r, b.places[pr])
 	if w != nil {
 		r.At, r.Home = r.Dir, w.clone
@@ -1024,6 +1028,9 @@ func (b *builder) review(rec source.Record) {
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
 	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && !alone && !draft && green, "requested"), ifs(r.Asks(), "mention")))
+	if r.Kept && !level(agent, b.stuckOn(pr, r)).Lit() { // its agent alone may still need me; its level stays, for its place
+		r.NeedsMe = false
+	}
 	Tag(r, ifs(team, ":team"), ifs(!team && !alone, ":review"), ifs(r.Mention != "", ":mention"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "" || r.Base != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
@@ -1092,7 +1099,7 @@ func (b *builder) order() []*Row {
 			if r.Pinned {
 				pinned = 0
 			}
-			if r.NeedsMe {
+			if r.NeedsMe || r.Kept && r.Level.Lit() {
 				needs = 0
 			}
 		}

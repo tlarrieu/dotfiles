@@ -99,14 +99,7 @@ func (b *builder) tickets() {
 	for _, rec := range b.in.Tickets {
 		known[strings.ToUpper(rec.Get("id"))] = true
 	}
-	attached := map[string][]string{} // by pull request (owner/repo#number)
-	for _, rec := range b.in.Tickets {
-		for _, pr := range strings.Split(dash(rec.Get("prs")), ",") {
-			if ref, _, _ := strings.Cut(pr, ":"); ref != "" {
-				attached[ref] = append(attached[ref], strings.ToUpper(rec.Get("id")))
-			}
-		}
-	}
+	attached := attachedTo(b.in.Tickets)
 	under := map[string]int{}    // ticket id: the row it goes under (its index)
 	naming := map[string][]int{} // ticket id: all those it could
 	for i, r := range b.rows {
@@ -115,17 +108,7 @@ func (b *builder) tickets() {
 			continue
 		}
 		pr := prKey(r.Repo, strconv.Itoa(r.Number))
-		ids, told := b.in.Links[pr]
-		if r.Number == 0 || !told {
-			ids = nil
-			for _, m := range ticketMention.FindAllStringSubmatch(r.Branch+" "+r.Title, -1) {
-				ids = append(ids, strings.ToUpper(m[1]))
-			}
-			if r.Number != 0 {
-				ids = append(ids, attached[pr]...)
-			}
-		}
-		for _, id := range ids {
+		for _, id := range ticketsNamed(b.in.Links, pr, r.Branch+" "+r.Title, attached[pr]) {
 			if !known[id] {
 				continue
 			}
@@ -211,6 +194,33 @@ func (b *builder) tickets() {
 			place(rec, -1, false)
 		}
 	}
+}
+
+// attachedTo: the tickets' ids, by the pull request (owner/repo#number) they
+// tell attached
+func attachedTo(tickets []source.Record) map[string][]string {
+	attached := map[string][]string{}
+	for _, rec := range tickets {
+		for _, pr := range strings.Split(dash(rec.Get("prs")), ",") {
+			if ref, _, _ := strings.Cut(pr, ":"); ref != "" {
+				attached[ref] = append(attached[ref], strings.ToUpper(rec.Get("id")))
+			}
+		}
+	}
+	return attached
+}
+
+// ticketsNamed: the ids of those pr goes with: as Linear links it, else those
+// text (its branch, its title) names and those attached to it
+func ticketsNamed(links map[string][]string, pr, text string, attached []string) []string {
+	if ids, told := links[pr]; told {
+		return ids
+	}
+	var ids []string
+	for _, m := range ticketMention.FindAllStringSubmatch(text, -1) {
+		ids = append(ids, strings.ToUpper(m[1]))
+	}
+	return append(ids, attached...)
 }
 
 // TwinKey: a ticket's other row's, over its pull requests while it's on the Bench

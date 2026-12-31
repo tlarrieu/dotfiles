@@ -100,6 +100,13 @@ func main() {
 			rows, st := loader.Load("main") // the least it reads: the rest as last read
 			return boardMsg{rows, st}
 		}
+		m.keep = func(pr string, on, bench bool) {
+			if on {
+				loader.Keep(pr, bench)
+			} else {
+				loader.LetGo(pr)
+			}
+		}
 		m.listsDir = listsDir()
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
