@@ -32,6 +32,7 @@ const (
 	Retry       // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
 	Interrupted // I stopped it there
 	Usage       // an answer's Tokens, by its id (Name): on each of its lines
+	Woken       // what it ran in the background ended: it goes on, by itself if its turn was over
 )
 
 type Entry struct {
@@ -43,6 +44,7 @@ type Entry struct {
 	Input  string    // a tool's, as it's called
 	At     time.Time // a prompt's: when Claude Code took it; what came of it: when it did (zero: not said)
 	Tokens int       // past Spending: what its turn took, up to it
+	Woken  time.Time // past Spending: when it was, just before it
 }
 
 // how much of a transcript's end Read reads (they grow to many MB)
@@ -164,6 +166,9 @@ func Parse(data []byte) []Entry {
 		if json.Unmarshal(l.Message.Content, &s) == nil {
 			if p, ok := prompt(s); ok {
 				out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
+			}
+			if strings.HasPrefix(strings.TrimSpace(s), "<task-notification") {
+				out = append(out, Entry{Kind: Woken, At: l.Timestamp})
 			}
 			if o := printed(s); o != "" {
 				out = append(out, Entry{Kind: Output, Text: o})
@@ -402,17 +407,23 @@ type Spent struct {
 	Tokens int
 	id     string // the last answer counted, and for how many
 	last   int
+	woken  time.Time // nothing came of it yet
 }
 
-// Spending: entries without their Usage ones, counted on from so far; each
-// prompt starts anew
+// Spending: entries without their Usage and Woken ones, counted on from so
+// far; each prompt starts anew
 func Spending(entries []Entry, sofar Spent) ([]Entry, Spent) {
 	for i, e := range entries {
 		switch e.Kind {
 		case Prompt:
-			sofar.Tokens = 0
+			sofar.Tokens, sofar.woken = 0, time.Time{}
 		default:
-			entries[i].Tokens = sofar.Tokens
+			entries[i].Tokens, entries[i].Woken = sofar.Tokens, sofar.woken
+			sofar.woken = time.Time{}
+		case Woken:
+			if sofar.woken.IsZero() {
+				sofar.woken = e.At
+			}
 		case Usage:
 			if e.Name == sofar.id {
 				sofar.Tokens += e.Tokens - sofar.last
@@ -422,5 +433,5 @@ func Spending(entries []Entry, sofar Spent) ([]Entry, Spent) {
 			sofar.id, sofar.last = e.Name, e.Tokens
 		}
 	}
-	return slices.DeleteFunc(entries, func(e Entry) bool { return e.Kind == Usage }), sofar
+	return slices.DeleteFunc(entries, func(e Entry) bool { return e.Kind == Usage || e.Kind == Woken }), sofar
 }

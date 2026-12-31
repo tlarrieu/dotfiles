@@ -121,6 +121,11 @@ func TestTurnTook(t *testing.T) {
 	if !strings.Contains(v, "╰─ 10s · 100 tokens ─") || strings.Contains(v, thinking) || strings.Count(v, " tokens ─") != 2 {
 		t.Errorf("over:\n%s", v)
 	}
+	m.selected().Agent, m.drawn = "attention", false
+	if v := screen(m); strings.Contains(v, "╰─ 10s") || !strings.Contains(v, "╰─ 1m 5s") {
+		t.Errorf("waiting for me, not over:\n%s", v)
+	}
+	m.selected().Agent = "idle"
 	entries := m.logs[m.selected().Session].entries
 	cards, _, last := renderTurns(entries, 18, turnsView{})
 	if foot := plainText(last[len(last)-1:]); !strings.Contains(foot, "╰─ 10s ─") || w(foot) != 18 || !strings.Contains(plainText(cards), "╰─ 1m 5s ─") {
@@ -128,6 +133,13 @@ func TestTurnTook(t *testing.T) {
 	}
 	if _, _, last = renderTurns(entries[len(entries)-1:], 60, turnsView{asked: start}); !strings.Contains(plainText(last), "╰─ 3m 30s · 100 tokens ─") {
 		t.Errorf("its prompt let go of:\n%s", plainText(last))
+	}
+	woken := `{"type":"user","timestamp":"` + at(3800) + `","message":{"content":"<task-notification>over</task-notification>"}}` + "\n"
+	putFile(t, path, text+answer(210, "d", "10", "Fixed")+woken)
+	polled(m)
+	putFile(t, path, text+answer(210, "d", "10", "Fixed")+woken+answer(3805, "e", "5", "All of it"))
+	if v := polled(m); !strings.Contains(v, "╰─ 15s · 105 tokens ─") {
+		t.Errorf("gone on once woken, its wait left out:\n%s", v)
 	}
 }
 

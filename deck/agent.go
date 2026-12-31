@@ -304,6 +304,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	}
 	view := turnsView{open: m.toolsOpen, first: log.first, asked: log.asked}
 	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent {
+		view.midway = r.Agent == "attention"
 		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
 	}
 	if log.width != width || log.view != view || log.paints != m.paints {
@@ -426,6 +427,9 @@ func cardFoot(label string, width int) string {
 func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
 	turns, took := turnsIn(entries, max(width-4, 1), view), turnsTook(entries, view.asked)
 	took = took[len(took)-len(turns):] // what came before the first prompt may have no card
+	if view.midway && len(took) > 0 {
+		took[len(took)-1] = ""
+	}
 	for i, turn := range turns {
 		if i == len(turns)-1 {
 			last = slices.Clone(turn) // cardBox pads them in place
@@ -444,15 +448,17 @@ func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, 
 
 // turnsTook: how long each turn took, and its tokens, to the last thing that
 // came of it. "": nothing did, or not known. asked: when the last one's prompt
-// was taken, gone from entries maybe
+// was taken, gone from entries maybe. Its wait for what it ran in the
+// background, its answer given, left out
 func turnsTook(entries []transcript.Entry, asked time.Time) []string {
 	var out []string
 	var from, to time.Time
+	var idle time.Duration
 	tokens := 0
 	end := func() {
 		label := ""
 		if !from.IsZero() && to.After(from) {
-			label = tookLabel(to.Sub(from), tokens)
+			label = tookLabel(to.Sub(from)-idle, tokens)
 		}
 		out = append(out, label)
 	}
@@ -462,8 +468,11 @@ func turnsTook(entries []transcript.Entry, asked time.Time) []string {
 			if i > 0 {
 				end()
 			}
-			from, to, tokens = e.At, time.Time{}, 0
+			from, to, tokens, idle = e.At, time.Time{}, 0, 0
 		case transcript.Text, transcript.Tool, transcript.Result, transcript.Interrupted:
+			if !to.IsZero() && e.Woken.After(to) {
+				idle += e.Woken.Sub(to)
+			}
 			to, tokens = e.At, e.Tokens
 		}
 	}

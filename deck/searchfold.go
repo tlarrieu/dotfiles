@@ -68,6 +68,7 @@ type turnsView struct {
 	marked bool
 	first  int
 	asked  time.Time // the last prompt, gone from the entries maybe
+	midway bool      // the last turn waits for me, not over
 }
 
 func runID(at int) string { return "run" + strconv.Itoa(at) }

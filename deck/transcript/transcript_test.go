@@ -39,6 +39,7 @@ func TestParse(t *testing.T) {
 	want := []Entry{
 		{Kind: Prompt, Text: "Fix the flaky spec"},
 		{Kind: Prompt, Text: "/fix acme/api#1"},
+		{Kind: Woken},
 		{Kind: Output, Text: "out"},
 		{Kind: Prompt, Text: "<esc> drops my input"}, // mine, opening with <
 		{Kind: Prompt, Text: "You work on #1"},       // a paste, out of its tags
@@ -238,7 +239,7 @@ func TestSpending(t *testing.T) {
 			t.Errorf("%q: %d tokens, want %d", c.lines, spent.Tokens, c.want)
 		}
 		for _, e := range entries {
-			if e.Kind == Usage {
+			if e.Kind == Usage || e.Kind == Woken {
 				t.Errorf("%q: left in: %+v", c.lines, e)
 			}
 		}
