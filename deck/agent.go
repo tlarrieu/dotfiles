@@ -269,6 +269,19 @@ func unspawnedTab(why string, width int) []string {
 	return append(out, "", dim.Render("x: dismiss  f: try again"))
 }
 
+// box: turn's card, its last one's first lines as boxed already: a long turn's
+// are thousands, asked for each word it writes
+func (log *agentLog) box(turn []string, width int) []string {
+	n := len(log.last)
+	if n == 0 || len(turn) < n || len(log.lastCard) != n+2 || strings.Contains(log.last[n-1], cardCell) {
+		return cardBox(turn, width)
+	}
+	if len(turn) == n {
+		return slices.Clone(log.lastCard)
+	}
+	return append(slices.Clone(log.lastCard[:n+1]), cardBox(slices.Clone(turn[n:]), width)[1:]...)
+}
+
 // agentTab: oldest first.
 func (m *model) agentTab(session string, running, typing bool, width int) []string {
 	log := m.logs[session]
@@ -303,9 +316,9 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 			turn = withLive(turn, wrap(e.Text, max(width-4, 1), red))
 			label = gThinking + " Retrying, " + e.Name
 		}
-		last = m.workingCard(turn, label, width)
+		last = m.working(log.box(turn, width), label, width)
 	} else if len(live) > 0 {
-		last = cardBox(turn, width)
+		last = log.box(turn, width)
 	}
 	if m.cutShort(session) {
 		said := "What came before isn't shown: scroll up to read it"
@@ -376,7 +389,11 @@ const cancelHint = " · ctrl+c to cancel"
 // workingCard: its label on the bottom left, all that glows; too
 // narrow for it all: its tokens, then its time left out.
 func (m *model) workingCard(lines []string, label string, width int) []string {
-	card := cardBox(lines, width)
+	return m.working(cardBox(lines, width), label, width)
+}
+
+// working: card's foot replaced
+func (m *model) working(card []string, label string, width int) []string {
 	room := width - 5
 	for i := strings.LastIndex(label, " · "); i > 0 && w(label) > room; i = strings.LastIndex(label, " · ") {
 		label = label[:i]

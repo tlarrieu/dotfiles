@@ -546,3 +546,24 @@ func (w *world) fakeClaude(script string) {
 	_ = os.MkdirAll(bin, 0o755)
 	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755)
 }
+
+// An interrupt as its turn just ended: not the next one's
+func TestClaudeInterruptedLate(t *testing.T) {
+	c := &claude{}
+	end := func(result string) Event { return c.read([]byte(`{"type":"result",` + result + `}`))[0] }
+	failure := `"subtype":"error_during_execution","is_error":true,"errors":["API down"]`
+	end(`"subtype":"success"`)
+	c.interrupt()
+	c.read([]byte(`{"type":"system","subtype":"init","session_id":"s"}`))
+	if e := end(failure); e.Interrupted || !e.Failed || e.Text != "API down" {
+		t.Errorf("the next one's failure: %+v", e)
+	}
+	if _, err := c.prompt("Go on", nil); err != nil {
+		t.Fatal(err)
+	}
+	c.interrupt() // before its turn's told
+	c.read([]byte(`{"type":"system","subtype":"init","session_id":"s"}`))
+	if e := end(failure); !e.Interrupted {
+		t.Errorf("interrupted as it began: %+v", e)
+	}
+}

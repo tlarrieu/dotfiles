@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -361,5 +362,28 @@ func TestLiveToldAgain(t *testing.T) {
 				t.Errorf("new, not shown: %q", l.said)
 			}
 		})
+	}
+}
+
+// The last turn's card as boxed once, what it says since under it: as boxed
+// whole
+func TestLiveBox(t *testing.T) {
+	entries := []transcript.Entry{{Kind: transcript.Prompt, Text: "Tell me"}}
+	for range 2 {
+		log := &agentLog{}
+		log.lines, log.last, log.lastCard = renderTurns(entries, 60, turnsView{})
+		was := slices.Clone(log.lastCard)
+		for _, live := range [][]string{nil, {"One"}, {"One", "", "Two"}} {
+			turn := withLive(log.last, live)
+			got := log.box(turn, 60)
+			if want := cardBox(slices.Clone(turn), 60); !slices.Equal(got, want) {
+				t.Errorf("%q: %q, want %q", live, got, want)
+			}
+			got[len(got)-1] = "Thinking"
+			if !slices.Equal(log.lastCard, was) {
+				t.Fatal("the card kept, written over")
+			}
+		}
+		entries = append(entries, transcript.Entry{Kind: transcript.Text, Text: "So it goes\n\n| a | b |\n|---|---|\n| 1 | 2 |"})
 	}
 }

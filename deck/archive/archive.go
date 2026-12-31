@@ -90,6 +90,10 @@ func Load() map[string]Entry {
 			return err
 		})
 	}
+	return parse(data)
+}
+
+func parse(data []byte) map[string]Entry {
 	out := map[string]Entry{}
 	for _, r := range source.Parse(data) {
 		out[r.Get("key")] = Entry{At: when(r.Get("at")), Until: when(r.Get("until")), With: r["with"],
@@ -97,6 +101,29 @@ func Load() map[string]Entry {
 				Draft: r.Get("draft") == "yes", Over: r.Get("over") == "yes", Owed: r.Get("dated") == "yes"}}
 	}
 	return out
+}
+
+// Open: Load's, and what saves them: another deck's changes since are taken into
+// all, not written over
+func Open() (all map[string]Entry, save func(all map[string]Entry) error) {
+	all = Load()
+	kept := files.Keep(all)
+	return all, func(all map[string]Entry) error {
+		return files.Locked(File()+".lock", func() error {
+			data, err := os.ReadFile(File())
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			if err == nil {
+				kept.Merge(all, parse(data))
+			}
+			if err := Save(all); err != nil {
+				return err
+			}
+			kept.Wrote(all, parse(format(all)))
+			return nil
+		})
+	}
 }
 
 func Save(all map[string]Entry) error {

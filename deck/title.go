@@ -25,6 +25,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	up := m.nvimUp
 	m.reuse = m.drawn && m.quiet(msg)
 	m.drawn = m.reuse
+	_, m.relight = msg.(glowMsg)
 	model, cmd := m.update(msg)
 	if up && !m.nvimUp {
 		cmd = tea.Batch(cmd, m.nvimGone())

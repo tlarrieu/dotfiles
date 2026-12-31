@@ -230,3 +230,46 @@ func TestInstantQueue(t *testing.T) {
 		t.Errorf("refused: listed %s", got)
 	}
 }
+
+// Two edits in a row, the first refused: the second stays; refused too: as it
+// was
+func TestInstantFirstFails(t *testing.T) {
+	m, _ := instantModel(t)
+	r := rowOf(t, m, "linear:INV-31")
+	key, title, state := syncKey(r), r.Title, r.Ticket.State
+	first := m.editNow(key, func(r *board.Row) { r.Ticket.State = "Doing" })
+	second := m.editNow(key, func(r *board.Row) { r.Title = "Renamed" })
+	if first(); r.Title != "Renamed" || r.Ticket.State != state {
+		t.Errorf("the first refused: %q, %s", r.Title, r.Ticket.State)
+	}
+	m.setRows(m.rows, m.status, true)
+	if r.Title != "Renamed" || r.Ticket.State != state {
+		t.Errorf("reloaded: %q, %s", r.Title, r.Ticket.State)
+	}
+	if second(); r.Title != title || r.Ticket.State != state || len(m.edits)+len(m.editing)+len(m.unedited) != 0 {
+		t.Errorf("both refused: %q, %s, left %v %v", r.Title, r.Ticket.State, m.edits, m.editing)
+	}
+}
+
+// Two changes to details, whichever fails first: neither's left on them, nor
+// the other's taken back unseen
+func TestDetailsUndone(t *testing.T) {
+	change := func(d *detail, i int) func() {
+		undo := d.keep()
+		d.Comments[i].Acked = true
+		return undo
+	}
+	fresh := func() *detail { return &detail{Comments: []comment{{ID: "a"}, {ID: "b"}}} }
+	d := fresh()
+	first, second := change(d, 0), change(d, 1)
+	second()
+	first()
+	if d.Comments[0].Acked || d.Comments[1].Acked || d.old {
+		t.Errorf("the last one first: %+v, asked for again: %v", d.Comments, d.old)
+	}
+	d = fresh()
+	first, _ = change(d, 0), change(d, 1)
+	if first(); !d.Comments[1].Acked || !d.old {
+		t.Errorf("the first one: %+v, asked for again: %v", d.Comments, d.old)
+	}
+}

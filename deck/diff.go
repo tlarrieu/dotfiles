@@ -163,8 +163,8 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 		}
 		head = margin + head
 		text, left := "", max(room-w(head), 1)
-		if skip := slideTo(l.show-1, left); l.show > 0 && skip > 0 { // shown from further on
-			gone := w(string([]rune(texts[i])[:min(skip, len([]rune(texts[i])))]))
+		if skip := l.slidTo(texts[i], left); skip > 0 { // shown from further on
+			gone := w(string([]rune(texts[i])[:skip]))
 			if colored != nil {
 				text = cut(ansi.TruncateLeft(colored[i], gone, "…"), left)
 			} else {

@@ -148,20 +148,20 @@ func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 // editNow: key's rows edited before it's saved: undo should it fail. Its
 // trackers awaited from now on: another edit's catching up first doesn't drop it
 func (m *model) editNow(key string, edit func(*board.Row)) (undo func()) {
-	before := m.edits[key]
 	m.awaitTrackers(key)
-	m.editRows(key, edit)
+	mine := m.editRows(key, edit)
 	return func() {
 		sec := m.selectedIn()
-		delete(m.edits, key)
+		// the others' stay, those made since too
+		if m.edits[key] = slices.DeleteFunc(m.edits[key], func(e *rowEdit) bool { return e == mine }); len(m.edits[key]) == 0 {
+			delete(m.edits, key)
+		}
 		for _, r := range m.everyRow() {
 			if was, ok := m.unedited[r]; ok && syncKey(r) == key {
 				*r = was
 				delete(m.unedited, r)
+				m.editAgain(r)
 			}
-		}
-		if before != nil {
-			m.editRows(key, before)
 		}
 		m.editListed(key)
 		m.listFrom(true, sec)
@@ -186,6 +186,15 @@ func (m *model) editListed(key string) {
 		if syncKey(r) == key {
 			delete(m.unedited, r)
 		}
+	}
+}
+
+type rowEdit struct{ edit func(*board.Row) }
+
+// editAgain: r, as its trackers tell it, with its edits not listed yet
+func (m *model) editAgain(r *board.Row) {
+	for _, e := range m.edits[syncKey(r)] {
+		m.editRow(r, e.edit)
 	}
 }
 
@@ -251,22 +260,20 @@ func (m *model) outrun(key string, f *fetched) bool {
 
 // editRows: on key's rows at once, and as they reload, until its trackers have
 // caught up
-func (m *model) editRows(key string, edit func(*board.Row)) {
+func (m *model) editRows(key string, edit func(*board.Row)) *rowEdit {
 	sec := m.selectedIn()
 	if m.edits == nil {
-		m.edits = map[string]func(*board.Row){}
+		m.edits = map[string][]*rowEdit{}
 	}
-	if before := m.edits[key]; before != nil {
-		now := edit
-		edit = func(r *board.Row) { before(r); now(r) }
-	}
-	m.edits[key] = edit
+	e := &rowEdit{edit}
+	m.edits[key] = append(m.edits[key], e)
 	for _, r := range m.everyRow() {
 		if syncKey(r) == key {
 			m.editRow(r, edit)
 		}
 	}
 	m.listFrom(true, sec)
+	return e
 }
 
 func (m *model) hold(key string) {

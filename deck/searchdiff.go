@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -47,6 +48,15 @@ func slidOf(path, id string) slid {
 // in.
 func slideTo(at, room int) int { return max(at-room/3, 0) }
 
+// slidTo: the runes of text, l's as drawn, left out in room cells. Written to
+// since it slid, it may be shorter: from its start again
+func (l diffLine) slidTo(text string, room int) int {
+	if at := l.show - 1; at >= 0 && at < utf8.RuneCountInString(text) {
+		return slideTo(at, room)
+	}
+	return 0
+}
+
 const textMark = "text"
 
 func (m *diffMarks) markTexts(row string, texts ...rowText) string {
@@ -81,12 +91,15 @@ func occurrences(text, q string) []int {
 		text, q = lowerRunes(text), lowerRunes(q)
 	}
 	var at []int
+	runes := 0 // before from
 	for from := 0; q != ""; {
 		i := strings.Index(text[from:], q)
 		if i < 0 {
 			break
 		}
-		at = append(at, len([]rune(text[:from+i])))
+		runes += utf8.RuneCountInString(text[from : from+i])
+		at = append(at, runes)
+		runes += utf8.RuneCountInString(q)
 		from += i + len(q)
 	}
 	return at
@@ -113,6 +126,7 @@ func textHits(l searchLine, line int, texts []rowText, q string, shown string) (
 		if lead+w(string(r[t.skip:])) > t.room {
 			seen--
 		}
+		upTo, cells := t.skip, lead // measured so far; past what's seen: no further
 		for _, o := range occurrences(t.text, q) {
 			h := hit{spans: []hitSpan{{line: line}}, right: t.right}
 			id := ""
@@ -120,8 +134,10 @@ func textHits(l searchLine, line int, texts []rowText, q string, shown string) (
 				id = slid{hunk: t.hunk, line: t.line, at: o}.id()
 			}
 			in := false
-			if o >= t.skip {
-				from := lead + w(string(r[t.skip:o]))
+			if o >= t.skip && cells <= seen {
+				cells += w(string(r[upTo:o]))
+				upTo = o
+				from := cells
 				to := from + w(string(r[o:o+size]))
 				if in = to <= seen; in {
 					h.spans[0].from, h.spans[0].to = rune_(t.col+from), rune_(t.col+to)

@@ -110,7 +110,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		if text == strings.TrimSpace(old) {
 			return nil
 		}
-		return m.setNote(key, text)
+		return m.setNote(key, old, text)
 	})
 	m.ask.lead = dim.Render("note on ")
 	m.ask.glyphPrompt(gAnnotation)
@@ -119,29 +119,38 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		if old == "" {
 			return "Note discarded", nil
 		}
-		m.setNote(key, "")
-		return "Note cleared", func() { m.setNote(key, old) }
+		m.setNote(key, old, "")
+		return "Note cleared", func() { m.setNote(key, "", old) }
 	}
 	m.ask.input.SetValue(old)
 	m.backTo("note\x00" + key)
 	return cmd
 }
 
-// setNote: kept at once; notesDir "" (tests): not kept.
-func (m *model) setNote(key, text string) tea.Cmd {
+// setNote: text, written from was: what came in the note meanwhile stays.
+func (m *model) setNote(key, was, text string) tea.Cmd {
+	return m.editNote(key, func(now string) string { return notes.Merge(was, text, now) })
+}
+
+// editNote: kept at once, from what it is on disk; notesDir "" (tests): not
+// kept.
+func (m *model) editNote(key string, edit func(string) string) tea.Cmd {
 	if m.notes == nil {
 		m.notes = map[string]string{}
+	}
+	text := edit(m.notes[key])
+	if m.notesDir != "" {
+		if err := notes.Update(m.notesDir, key, func(now string) string {
+			text = edit(now)
+			return text
+		}); err != nil {
+			m.failed("Note: not saved: %s", err.Error())
+		}
 	}
 	if text == "" {
 		delete(m.notes, key)
 	} else {
 		m.notes[key] = text
-	}
-	if m.notesDir == "" {
-		return nil
-	}
-	if err := writeNote(m.notesDir, key, text); err != nil {
-		m.failed("Note: not saved: %s", err.Error())
 	}
 	return nil
 }

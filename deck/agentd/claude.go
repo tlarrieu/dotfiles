@@ -26,6 +26,7 @@ type claude struct {
 	asked        atomic.Int64
 	noted        atomic.Int64 // notes told: each has a result of its own, no turn's
 	interrupting atomic.Bool  // an interrupt asked: its turn's end is told as an error
+	over         atomic.Bool  // no turn under way: its last one's end read
 }
 
 func (*claude) program() string { return "claude" }
@@ -200,7 +201,8 @@ func (c *claude) keeping(b json.RawMessage) {
 
 func (c *claude) hello() []byte { return c.told("initialize") }
 
-func (*claude) prompt(text string, images []string) ([]byte, error) {
+func (c *claude) prompt(text string, images []string) ([]byte, error) {
+	c.over.Store(false)
 	var content any = text
 	if len(images) > 0 {
 		var parts []map[string]any
@@ -226,6 +228,9 @@ func (*claude) prompt(text string, images []string) ([]byte, error) {
 
 func (c *claude) interrupt() []byte {
 	c.interrupting.Store(true)
+	if c.over.Load() { // too late: kept, the next turn's failure would pass for it
+		c.interrupting.Store(false)
+	}
 	return c.told("interrupt")
 }
 
@@ -316,10 +321,12 @@ func (c *claude) read(line []byte) []Event {
 	case "system":
 		switch {
 		case l.Subtype == "init": // each turn's, and /clear's: another session
+			c.over.Store(false)
 			return []Event{{Kind: Init, Session: l.Session, Transcript: claudeWritten(l.Cwd, l.Session), Model: l.Model, Mode: l.Mode}}
 		case l.Subtype == "compact_boundary":
 			return []Event{{Kind: compacted}}
 		case l.Subtype == "status" && l.Status == "requesting": // woken by what it left running, say: no prompt of ours
+			c.over.Store(false)
 			return []Event{{Kind: Turn}}
 		case l.Mode != "": // changed: a plan approved, say
 			return []Event{{Kind: wire.Set, Mode: l.Mode}}
@@ -400,6 +407,7 @@ func (c *claude) read(line []byte) []Event {
 			c.noted.Add(-1)
 			return nil
 		}
+		c.over.Store(true)
 		asked := c.interrupting.Swap(false)
 		switch {
 		case asked && l.Subtype == "error_during_execution":

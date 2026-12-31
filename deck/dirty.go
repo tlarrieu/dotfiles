@@ -24,7 +24,15 @@ const (
 	dirtyEvery  = 2 * time.Second
 	dirtyShare  = 45
 	agentsEvery = 10 * time.Second
+	// idleEvery: a checkout no agent works in, nothing new count after count:
+	// twice as long each time, up to this
+	idleEvery = time.Minute
 )
+
+// idleWait: wait, once same counts in a row told nothing new
+func idleWait(wait time.Duration, same int) time.Duration {
+	return min(wait<<min(same, 6), max(wait, idleEvery))
+}
 
 // dirty: a checkout's changes as last counted. No files: nothing, or not
 // known.
@@ -33,6 +41,16 @@ type dirty struct {
 	work.Changes
 	next   time.Time
 	asking bool
+	same   int
+	usual  time.Time // due then, had it told something new
+}
+
+// wake: something changed: due as usual
+func (d *dirty) wake() {
+	d.same = 0
+	if d.usual.Before(d.next) {
+		d.next = d.usual
+	}
 }
 
 type dirtyMsg struct {
@@ -47,7 +65,20 @@ type dirCount struct {
 	began   time.Time
 	took    time.Duration
 	failed  bool
-	next    time.Time
+	ended   time.Time
+	same    int
+}
+
+// due: when to count it again; working: an agent is, in it
+func (c dirCount) due(working bool) time.Time {
+	if c.ended.IsZero() {
+		return time.Time{}
+	}
+	wait := max(agentsEvery, dirtyShare*c.took)
+	if !working {
+		wait = idleWait(wait, c.same)
+	}
+	return c.ended.Add(wait)
 }
 
 func countIn(sh func(string, ...string) (string, error), dir string) dirCount {
@@ -88,10 +119,16 @@ func (m *model) countAgents() tea.Cmd {
 		return nil
 	}
 	now, due, there := time.Now(), "", map[string]bool{}
-	for _, dir := range m.agentDirs() {
+	var since time.Time
+	for r, dir := range m.agentDirs() {
 		there[dir] = true
-		if c := m.counts[dir]; !now.Before(c.next) && (due == "" || c.next.Before(m.counts[due].next)) {
-			due = dir
+		working := agentWorks(r)
+		if c, ok := m.counts[dir]; ok && working && c.same > 0 { // its last count, once done, as soon
+			c.same = 0
+			m.counts[dir] = c
+		}
+		if at := m.counts[dir].due(working); !now.Before(at) && (due == "" || at.Before(since)) {
+			due, since = dir, at
 		}
 	}
 	forget(m.counts, there)
@@ -111,12 +148,16 @@ func (m *model) gotCounted(msg countedMsg) tea.Cmd {
 
 // keepCount: keeps c on its rows at once. failed: the last count stays.
 func (m *model) keepCount(c dirCount) {
-	c.next = time.Now().Add(max(agentsEvery, dirtyShare*c.took))
-	if was, ok := m.counts[c.dir]; c.failed && ok {
+	c.ended = time.Now()
+	was, ok := m.counts[c.dir]
+	if c.failed && ok {
 		c.changes, c.failed = was.changes, was.failed
 	}
 	if c.began.Before(m.pushedAt[c.dir]) { // may have been counted before it was pushed
 		c.changes.Ahead = 0
+	}
+	if ok && c.changes == was.changes {
+		c.same = was.same + 1
 	}
 	if m.counts == nil {
 		m.counts = map[string]dirCount{}
@@ -161,6 +202,9 @@ func (m *model) checkoutOf(r *board.Row) string {
 // once). One count at a time; none behind neovim.
 func (m *model) countDirty() tea.Cmd {
 	r, d := m.selected(), &m.dirty
+	if r != nil && d.key == r.Key && d.same > 0 && agentWorks(r) {
+		d.wake()
+	}
 	if r == nil || m.nvimUp || d.asking || d.key == r.Key && time.Now().Before(d.next) {
 		return nil
 	}
@@ -183,10 +227,16 @@ func (m *model) gotDirty(msg dirtyMsg) tea.Cmd {
 	if r := m.selected(); r == nil || r.Key != msg.key {
 		return m.countDirty()
 	}
+	m.dirty.same++
+	if r := m.selected(); agentWorks(r) || !msg.failed && m.dirty.Changes != msg.changes {
+		m.dirty.same = 0
+	}
 	if !msg.failed {
 		m.dirty.Changes = msg.changes
 	}
-	m.dirty.next = time.Now().Add(max(dirtyEvery, dirtyShare*msg.took))
+	wait := max(dirtyEvery, dirtyShare*msg.took)
+	m.dirty.usual = time.Now().Add(wait)
+	m.dirty.next = time.Now().Add(idleWait(wait, m.dirty.same))
 	return nil
 }
 

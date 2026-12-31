@@ -265,7 +265,10 @@ func (m *model) fetchWork() tea.Cmd {
 	m.fetching[key] = true
 	sh, args := m.sh, append([]string{dir, mark, base, head}, m.ticketBranches(dir)...)
 	return func() tea.Msg {
-		return codeMsgOf(key, head, "git diff failed: ", func() (string, error) { return sh("work_code", args...) })
+		began := time.Now()
+		msg := codeMsgOf(key, head, "git diff failed: ", func() (string, error) { return sh("work_code", args...) })
+		msg.took = time.Since(began)
+		return msg
 	}
 }
 

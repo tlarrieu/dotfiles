@@ -48,3 +48,31 @@ func TestFlagsAmongMyWords(t *testing.T) {
 		t.Errorf("pending: %+v", got)
 	}
 }
+
+func TestMerge(t *testing.T) {
+	const url = "https://github.com/acme/api/pull/1"
+	flagged := func(note string, names ...string) string {
+		for _, n := range names {
+			note = AddFlags(note, []Flag{{Name: n, Description: "About " + n}}, "1", url)
+		}
+		return note
+	}
+	one := flagged("Mine", "a__one")
+	for name, c := range map[string]struct{ was, mine, now, want string }{
+		"nothing since":       {"a", "b", "a", "b"},
+		"I changed nothing":   {"a", "a", "b", "b"},
+		"a first flag":        {"Mine", "Mine, more", one, flagged("Mine, more", "a__one")},
+		"one more":            {one, "Top\n\n" + one, flagged(one, "a__two"), flagged("Top\n\n"+one, "a__two")},
+		"cleared":             {"Mine", "", one, flagged("", "a__one")},
+		"deployed":            {one, "Top\n\n" + one, Deployed(one, url, time.Time{}), Deployed("Top\n\n"+one, url, time.Time{})},
+		"ticked":              {one, "Top\n\n" + one, Tick(one, "a__one"), Tick("Top\n\n"+one, "a__one")},
+		"a flag I took out":   {one, "Mine", Deployed(one, url, time.Time{}), "Mine"},
+		"an agent's line":     {"Mine", "Mine, more", "Mine\n\nRun it at 5", "Mine, more\n\nRun it at 5"},
+		"a line I took out":   {"One\nTwo", "One", "One\nTwo\nThree", "One\n\nThree"},
+		"the same on its own": {"a", "b", "b", "b"},
+	} {
+		if got := Merge(c.was, c.mine, c.now); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}

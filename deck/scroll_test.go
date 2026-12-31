@@ -799,3 +799,23 @@ func TestFilterLeft(t *testing.T) {
 		t.Error("enter, then esc: moved back")
 	}
 }
+
+// Scrolled, a tab is as built: a wheel's step, a key's; anything else: built
+// anew
+func TestScrollBuildsNothing(t *testing.T) {
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
+	resize(m, 170, 16)
+	m.View()
+	gen, at := m.gen, m.scroll
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress, X: 160, Y: 5})
+	if m.View(); m.gen != gen || m.scroll == at {
+		t.Errorf("the wheel: gen %d, was %d; at %d, was %d", m.gen, gen, m.scroll, at)
+	}
+	press(m, "pgup")
+	if m.gen != gen {
+		t.Error("pgup: built anew")
+	}
+	if press(m, "j"); m.gen == gen {
+		t.Error("another row: not built anew")
+	}
+}

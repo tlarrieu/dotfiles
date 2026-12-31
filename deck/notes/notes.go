@@ -54,15 +54,54 @@ func Write(dir, key, text string) error {
 }
 
 // Update: a note as edit makes it of what it is on disk; unchanged: not
-// written
+// written. Locked: deck and merge-queue both write them
 func Update(dir, key string, edit func(string) string) error {
-	data, err := os.ReadFile(File(dir, key))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	was := strings.TrimSpace(string(data))
-	if text := edit(was); text != was {
-		return Write(dir, key, text)
+	return files.Locked(filepath.Join(dir, ".lock"), func() error {
+		data, err := os.ReadFile(File(dir, key))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		was := strings.TrimSpace(string(data))
+		if text := edit(was); text != was {
+			return Write(dir, key, text)
+		}
+		return nil
+	})
+}
+
+// Merge: mine, written from was, with what was added to the note meanwhile
+// (now): flags, what became of them, an agent's lines. What I changed, or took
+// out, stays so
+func Merge(was, mine, now string) string {
+	was, mine, now = strings.TrimSpace(was), strings.TrimSpace(mine), strings.TrimSpace(now)
+	if now == was || now == mine {
+		return mine
 	}
-	return nil
+	if mine == was {
+		return now
+	}
+	had, have := map[string]bool{}, map[string]bool{}
+	for l := range strings.SplitSeq(was, "\n") {
+		had[strings.TrimSpace(l)] = true
+	}
+	mine = flagsSince(was, mine, now)
+	for l := range strings.SplitSeq(mine, "\n") {
+		have[strings.TrimSpace(l)] = true
+	}
+	var added []string
+	inFlag := false // merged above
+	for l := range strings.SplitSeq(now, "\n") {
+		text := strings.TrimSpace(l)
+		inFlag = flagItem.MatchString(l) || inFlag && text != "" && text != strings.TrimRight(l, " ")
+		if !inFlag && text != "" && text != flagsHead && !had[text] && !have[text] {
+			added = append(added, l)
+		}
+	}
+	if len(added) > 0 {
+		mine = strings.TrimSpace(mine + "\n\n" + strings.Join(added, "\n"))
+	}
+	return mine
 }

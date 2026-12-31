@@ -12,7 +12,7 @@ import (
 func (m *model) handled(r *board.Row) tea.Cmd {
 	key := noteKey(r)
 	tick := func(name string) tea.Cmd {
-		m.setNote(key, notes.Tick(m.notes[key], name))
+		m.editNote(key, func(now string) string { return notes.Tick(now, name) })
 		m.say("%s enabled: ticked off", name)
 		return m.reload
 	}

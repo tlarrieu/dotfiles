@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -342,5 +343,45 @@ func TestSearchNotes(t *testing.T) {
 			t.Fatalf("%d: on %q, %d of %d, in %s", i, got, m.search.at, len(m.search.hits), shownFile(t, m))
 		}
 		press(m, "n")
+	}
+}
+
+// A line slid to a match far in it, then written shorter: from its start
+// again, its match found there
+func TestSearchDiffShorter(t *testing.T) {
+	for _, width := range []int{170, 260} { // unified, side by side
+		for _, full := range []bool{false, true} {
+			m := searchDiffModel(t, width, full)
+			press(m, "é")
+			press(m, strings.Split("needle", "")...)
+			press(m, "enter")
+			for i := 0; m.search.slidIn == ""; i++ {
+				if i > inDiff {
+					t.Fatal("no line slid")
+				}
+				press(m, "n")
+				m.View()
+			}
+			far := strings.Repeat("far ", 90)
+			d := parseDiff(strings.Replace(searchDiff(), far+"needle and "+far+"Needle", "short needle", 1))
+			m.Update(diffMsg{key: diffKey(m.selected()), d: d})
+			wantIn(t, screen(m), "short needle")
+		}
+	}
+}
+
+func TestOccurrences(t *testing.T) {
+	for _, c := range []struct {
+		text, q string
+		want    []int
+	}{{"été, Été", "été", []int{0, 5}}, {"aaaa", "aa", []int{0, 2}}, {"日本 a日本", "日本", []int{0, 4}}, {"a", "", nil}, {"Éa", "É", []int{0}}} {
+		if got := occurrences(c.text, c.q); !slices.Equal(got, c.want) {
+			t.Errorf("%q in %q: %v, want %v", c.q, c.text, got, c.want)
+		}
+	}
+	// where they're lit, wide characters before them
+	hits, _ := textHits(newSearchLine("  日本ab日本ab", 80), 0, []rowText{{text: "日本ab日本ab", col: 2, room: 20}}, "ab", "")
+	if len(hits) != 2 || hits[0].spans[0] != (hitSpan{0, 4, 6}) || hits[1].spans[0] != (hitSpan{0, 8, 10}) {
+		t.Errorf("lit: %+v", hits)
 	}
 }

@@ -125,3 +125,37 @@ func TestFrameDrawn(t *testing.T) {
 		t.Error("something new: not drawn")
 	}
 }
+
+// Rows glowing drawn again alone, as the whole list would; none for a poll
+func TestRowsRelit(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	tones, from, to := glowTones, glowFrom, glowTo
+	glowTones, glowFrom, glowTo = map[string]string{"": "#ffffff"}, "#101010", "#4060ff"
+	t.Cleanup(func() { glowTones, glowFrom, glowTo = tones, from, to })
+	m, _ := demoModel(t)
+	for _, height := range []int{36, 9} { // scrolled, a header stuck on top
+		resize(m, 170, height)
+		for range len(m.visible) {
+			press(m, "j")
+			m.View()
+			drawn := 0
+			for i, draw := range m.glowRows {
+				m.glowRows[i] = func() string { drawn++; return draw() }
+			}
+			rows := len(m.glowRows)
+			m.Update(pollMsg{})
+			if m.View(); drawn != 0 {
+				t.Fatalf("a poll: %d rows drawn", drawn)
+			}
+			m.Update(glowMsg(m.now.Add(700 * time.Millisecond)))
+			got := m.View()
+			if drawn != rows {
+				t.Errorf("%d rows drawn, of %d glowing", drawn, rows)
+			}
+			if whole := m.View(); got != whole {
+				t.Fatalf("on %s: not as drawn whole", m.selected().Key)
+			}
+		}
+	}
+}

@@ -18,7 +18,7 @@ func TestFlagEnabled(t *testing.T) {
 	const key, pull = "linear:INV-31", "https://github.com/acme/api/pull/12"
 	pickKey(t, m, key)
 	note := notes.Deployed(notes.AddFlags("", []notes.Flag{{Name: "a__new", Description: "The new one"}, {Name: "b__bare"}}, "12", pull), pull, time.Time{})
-	m.setNote(key, note)
+	m.setNote(key, "", note)
 	r := m.selected()
 	r.ToEnable = []string{"a__new", "b__bare"}
 
@@ -50,7 +50,7 @@ func TestFlagEnabled(t *testing.T) {
 func TestFlagOrComments(t *testing.T) {
 	const pull = "https://github.com/acme/api/pull/12"
 	flagged := func(m *model, key string) {
-		m.setNote(key, notes.Deployed(notes.AddFlags("", []notes.Flag{{Name: "a__new"}}, "12", pull), pull, time.Time{}))
+		m.setNote(key, "", notes.Deployed(notes.AddFlags("", []notes.Flag{{Name: "a__new"}}, "12", pull), pull, time.Time{}))
 		m.selected().ToEnable = []string{"a__new"}
 	}
 	ticked := func(m *model, key string) bool { return strings.Contains(m.notes[key], "[x] `a__new`") }

@@ -620,7 +620,7 @@ func stickyCard(full []string, start int) (top, bottom int, ok bool) {
 	}
 	top = -1
 	for i := start; i >= 0; i-- {
-		if strings.HasPrefix(ansi.Strip(full[i]), "╭") {
+		if strings.HasPrefix(unstyled(full[i]), "╭") {
 			top = i
 			break
 		}
@@ -632,7 +632,7 @@ func stickyCard(full []string, start int) (top, bottom int, ok bool) {
 		return 0, 0, false
 	}
 	bottom = top + 1
-	for bottom < len(full)-1 && !strings.HasPrefix(ansi.Strip(full[bottom]), "╰") {
+	for bottom < len(full)-1 && !strings.HasPrefix(unstyled(full[bottom]), "╰") {
 		bottom++
 	}
 	return top, bottom, true
@@ -694,8 +694,17 @@ func cellJoined(border, was string, join rune) string {
 }
 
 func inCard(line string) bool {
-	l := ansi.Strip(line)
+	l := unstyled(line)
 	return strings.HasPrefix(l, "│") || strings.HasPrefix(l, "├") || strings.HasPrefix(l, "╰")
+}
+
+// unstyled: line from its first character on, for what it starts with: a long
+// turn's lines are asked by the thousand
+func unstyled(line string) string {
+	for n := escapeLen(line); n > 0; n = escapeLen(line) {
+		line = line[n:]
+	}
+	return line
 }
 
 // torn: a window of a longer whole, its edges telling how many lines are
@@ -2236,9 +2245,15 @@ func (m *model) viewList(width int) string {
 		stuck = lines[sticky]
 	}
 	lines = lines[m.offset:min(m.offset+h, len(lines))]
+	clip := lipgloss.NewStyle().MaxWidth(width)
+	fit := func(l string) string { return pad(clip.Render(l), width) }
+	m.glowRows = map[int]func() string{}
 	for i := range lines {
 		if draw := drawn[m.offset+i]; draw != nil {
 			lines[i] = draw()
+			if at, ok := rowOf[m.offset+i]; ok && at >= 0 && (i > 0 || sticky < 0) && shippedGlows() && rowGlows(m.visible[at]) {
+				m.glowRows[i] = func() string { return fit(draw()) }
+			}
 		}
 	}
 	if sticky >= 0 {
@@ -2258,9 +2273,8 @@ func (m *model) viewList(width int) string {
 	for len(lines) < h {
 		lines = append(lines, "")
 	}
-	clip := lipgloss.NewStyle().MaxWidth(width)
 	for i := range lines {
-		lines[i] = pad(clip.Render(lines[i]), width)
+		lines[i] = fit(lines[i])
 	}
 	return strings.Join(lines, "\n")
 }

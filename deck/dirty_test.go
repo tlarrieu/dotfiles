@@ -164,3 +164,43 @@ func TestAgentsCounted(t *testing.T) {
 		t.Errorf("selected: %+v, %s", a.Lines, ansi.Strip(m.viewBottom()))
 	}
 }
+
+// Nothing new in a checkout no agent works in: counted less and less often, as
+// before once something is
+func TestCountsBackOff(t *testing.T) {
+	c := dirCount{ended: time.Now(), took: 300 * time.Millisecond}
+	usual := dirtyShare * c.took
+	for same, want := range map[int]time.Duration{0: usual, 1: 2 * usual, 2: 4 * usual, 3: idleEvery, 40: idleEvery} {
+		c.same = same
+		if got := c.due(false).Sub(c.ended); got != min(want, idleEvery) {
+			t.Errorf("same %d: %v, want %v", same, got, want)
+		}
+		if got := c.due(true).Sub(c.ended); got != usual {
+			t.Errorf("an agent at work, same %d: %v", same, got)
+		}
+	}
+	if c.took = 2 * time.Second; c.due(false).Sub(c.ended) != 90*time.Second {
+		t.Error("a long count: sooner than its share")
+	}
+
+	m, s := linesModel(t, 150)
+	checkedOut(t, m)
+	m.selected().Agent = "idle"
+	s.replies["work_uncommitted"] = `{"Files":1,"Added":2}`
+	for range 4 {
+		m.dirty.next = time.Time{}
+		m.Update(m.countDirty()())
+	}
+	if m.dirty.same != 3 || time.Until(m.dirty.next) < 10*time.Second {
+		t.Fatalf("same %d, next in %v", m.dirty.same, time.Until(m.dirty.next))
+	}
+	m.dirty.wake()
+	if m.dirty.same != 0 || time.Until(m.dirty.next) > dirtyEvery {
+		t.Errorf("something changed: next in %v", time.Until(m.dirty.next))
+	}
+	m.dirty.same, m.dirty.next = 3, time.Now().Add(time.Minute)
+	m.selected().Agent = "running"
+	if m.countDirty(); time.Until(m.dirty.next) > dirtyEvery {
+		t.Error("an agent at work: as seldom")
+	}
+}

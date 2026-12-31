@@ -85,11 +85,9 @@ func (m *model) flushLevels() {
 		return
 	}
 	m.levelsDirty = false
-	var lines []string
-	for k, e := range m.levelMarks {
-		lines = append(lines, fmt.Sprintf("%s\t%d\t%d", k, int(e.level), e.at.Unix()))
-	}
-	writeMarks(m.levelsFile, lines)
+	keepMarks(m.levelsFile, &m.levelsKept, m.levelMarks, loadLevels, func(k string, e levelMark) string {
+		return fmt.Sprintf("%s\t%d\t%d", k, int(e.level), e.at.Unix())
+	})
 }
 
 func (m *model) ranked(rows []*board.Row) {

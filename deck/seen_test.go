@@ -154,3 +154,23 @@ func TestSeenPullRequest(t *testing.T) {
 	r.Said = 201
 	is("said since", true)
 }
+
+// Two decks' marks: both kept
+func TestSeenTwice(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "deck", "seen")
+	a, _ := demoModel(t)
+	b, _ := demoModel(t)
+	for key, m := range map[string]*model{"pr:a": a, "pr:b": b} {
+		m.seenFile = file
+		m.seen[key] = seenMark{m.now, "1"}
+		m.saveSeen()
+		m.flushSeen()
+	}
+	a.saveSeen()
+	a.flushSeen()
+	for name, got := range map[string]map[string]seenMark{"on disk": loadSeen(file), "here": a.seen} {
+		if got["pr:a"].sig != "1" || got["pr:b"].sig != "1" {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

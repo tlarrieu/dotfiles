@@ -722,3 +722,34 @@ func TestCodeForReal(t *testing.T) {
 		t.Errorf("%q", s.failed)
 	}
 }
+
+// Written to all the while: read again once a while, not back to back; the
+// last change never missed
+func TestCodeWatchedSpaced(t *testing.T) {
+	m, s := demoModel(t)
+	r := localWork(t, m, s, sampleDiff, "")
+	key := workKey(r.Dir)
+	change := codeChangedMsg{key: key}
+	if s.lastOf("work_code") == "" {
+		t.Fatal("not read at first")
+	}
+	m.codeNext = nil
+	if m.gotCodeChanged(change) == nil || !m.fetching[key] {
+		t.Fatal("a change: not read at once")
+	}
+	if m.gotCodeChanged(change) == nil || m.gotCodeChanged(change) != nil {
+		t.Error("changes as it's read: not put off as one")
+	}
+	m.Update(diffMsg{key: key, d: parseDiff(sampleDiff), took: time.Minute})
+	m.codeLate = nil
+	if m.gotCodeChanged(change) == nil || m.fetching[key] {
+		t.Error("read again at once, though long to read")
+	}
+	if m.gotCodeChanged(change) != nil {
+		t.Error("put off twice")
+	}
+	m.codeNext[key] = time.Now()
+	if m.gotCodeChanged(codeChangedMsg{key: key, late: true}) == nil || !m.fetching[key] || m.codeLate[key] {
+		t.Error("its time come: not read")
+	}
+}

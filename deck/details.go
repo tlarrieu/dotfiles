@@ -42,6 +42,22 @@ type fetched struct {
 	old    bool
 	static bool
 	kept   bool // from another run: its row knows better
+	edits  int  // shown before they're saved, one over another
+}
+
+// undoing: restore, for a change just shown, unless another was made since,
+// that it would take back: asked for again instead
+func (f *fetched) undoing(restore func()) (undo func()) {
+	f.edits++
+	at := f.edits
+	return func() {
+		if f.edits != at {
+			f.stale()
+			return
+		}
+		f.edits--
+		restore()
+	}
 }
 
 // has: there's something to show, a later fetch failed or not

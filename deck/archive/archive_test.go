@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -97,5 +98,44 @@ func TestDismissed(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(state, "linear/issues/acknowledged"), []byte("INV-3\tc3\n"), 0o600)
 	if again := Load(); !maps.Equal(again, got) {
 		t.Errorf("done twice: %+v", again)
+	}
+}
+
+// Two decks, each with all of it in memory: neither writes over the other's
+func TestOpenTwice(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	put := func(n int64) Entry { return Entry{At: time.Unix(n, 5)} } // its part of a second isn't kept
+	if err := Save(map[string]Entry{"old": put(1), "both": put(1)}); err != nil {
+		t.Fatal(err)
+	}
+	a, saveA := Open()
+	b, saveB := Open()
+	want := func(when string, all map[string]Entry, keys ...string) {
+		t.Helper()
+		if got := slices.Sorted(maps.Keys(all)); !slices.Equal(got, keys) {
+			t.Errorf("%s: %q, want %q", when, got, keys)
+		}
+	}
+	a["a"] = put(2)
+	delete(a, "old")
+	_ = saveA(a)
+	b["b"] = put(3)
+	_ = saveB(b)
+	want("the second", b, "a", "b", "both")
+	want("on disk", Load(), "a", "b", "both")
+	_ = saveA(a)
+	want("the first", a, "a", "b", "both")
+	delete(a, "b")
+	_ = saveA(a)
+	_ = saveB(b)
+	want("taken out by the other", b, "a", "both")
+	if err := os.Remove(File()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(File(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if saveB(b) == nil {
+		t.Error("not read, no error")
 	}
 }

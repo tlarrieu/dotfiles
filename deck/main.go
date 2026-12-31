@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"deck/agents"
 	"deck/archive"
 	"deck/board"
+	"deck/files"
 	"deck/help"
 	"deck/mcp"
 	"deck/settings"
@@ -116,9 +118,9 @@ func main() {
 		m.keptDir = keptDir()
 		m.loadKept(m.keptDir, keptKeys(m))
 		m.seenFile = seenFile()
-		for k, e := range loadSeen(m.seenFile) {
-			m.seen[k] = e
-		}
+		marks := loadSeen(m.seenFile)
+		m.seenKept = files.Keep(marks)
+		maps.Copy(m.seen, marks)
 		m.seedSeen()
 		s := settings.Load()
 		m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
@@ -128,8 +130,9 @@ func main() {
 		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()
 		m.levelMarks = loadLevels(m.levelsFile) // over the board's first guesses
+		m.levelsKept = files.Keep(m.levelMarks)
 		m.trackLevels()
-		m.archived, m.saveArchive = archive.Load(), archive.Save
+		m.archived, m.saveArchive = archive.Open()
 		m.snoozeFile = prMarksFile("snooze")
 		m.comeBack()
 		m.refilter()

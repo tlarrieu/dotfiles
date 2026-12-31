@@ -21,6 +21,7 @@ import (
 	"deck/archive"
 	"deck/board"
 	"deck/clean"
+	"deck/files"
 	"deck/settings"
 	"deck/source"
 	"deck/transcript"
@@ -45,9 +46,11 @@ type model struct {
 	rows     []*board.Row
 	visible  []*board.Row
 	status   board.Status
-	details  map[string]*detail  // the detail tabs' data, by pull request
-	diffs    map[string]*rowDiff // the Code tab's, by row
-	marking  map[string]bool     // those being marked seen
+	details  map[string]*detail   // the detail tabs' data, by pull request
+	diffs    map[string]*rowDiff  // the Code tab's, by row
+	marking  map[string]bool      // those being marked seen
+	codeNext map[string]time.Time // a checkout's code: not read again for a change before then
+	codeLate map[string]bool      // a change put off till then
 	fetching map[string]bool
 	// details fetched before they're shown, off in tests and the demo;
 	// prefetching: those being so fetched
@@ -79,6 +82,10 @@ type model struct {
 	shownRows []int // the row on each list line on screen (-1: none)
 	frame     string
 	listDrawn string // the list in it; "": not shown
+	// its rows glowing, by line, to draw again; relight: their colors moved on
+	glowRows  map[int]func() string
+	relight   bool
+	scrolled  bool // by the key, the wheel under way: the details, no more
 	drawn     bool
 	reuse     bool
 	pulse     pulse
@@ -96,6 +103,8 @@ type model struct {
 	}
 	showDone    bool // closed tickets, others', those of projects not mine shown (za), else hidden
 	seen        map[string]seenMark
+	seenKept    *files.Kept[seenMark]
+	levelsKept  *files.Kept[levelMark]
 	seenFile    string               // where they're kept ("": not kept)
 	noise       map[string][]string  // the files I don't read, by repository
 	specs       []string             // what a spec is, from github.specs
@@ -171,7 +180,7 @@ type model struct {
 	pushedAt map[string]time.Time
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them: by row key
-	edits map[string]func(*board.Row)
+	edits map[string][]*rowEdit
 	// rows as their trackers tell them, before their edits
 	unedited map[*board.Row]board.Row
 	// changes shown on details, being saved, by details key; those a fetch began
@@ -451,9 +460,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
 	maps.DeleteFunc(m.unedited, func(r *board.Row, _ board.Row) bool { return !slices.Contains(m.everyRow(), r) })
 	for _, r := range rows { // saved, not listed yet
-		if edit := m.edits[syncKey(r)]; edit != nil {
-			m.editRow(r, edit)
-		}
+		m.editAgain(r)
 	}
 	m.tellCounts()
 	m.comeBack()
@@ -1030,6 +1037,7 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		m.move(m.cursor + dir)
 		return true
 	}
+	m.scrolled = true
 	m.detailScroll(dir <= 0, wheelLines)
 	return true
 }
@@ -1314,7 +1322,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.sessions() // after look: a row looked at, its session's done seen
 	defer m.look()
 	switch msg.(type) {
-	case clockMsg, spinner.TickMsg, glowMsg, crewMsg:
+	case clockMsg, spinner.TickMsg, glowMsg, crewMsg, wheelRestMsg:
 	default:
 		m.gen++
 	}
@@ -1612,7 +1620,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if open := m.clickPic(msg); open != nil {
 			return m, open
 		}
+		m.scrolled = false
 		if m.wheel(msg) { // fetched once it rests
+			if m.scrolled {
+				m.gen--
+			}
 			if m.dragging() {
 				m.picking.scrolled = true
 			}
@@ -1641,7 +1653,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.peekKey(msg)
 		}
+		m.scrolled = false
 		cmd := m.key(msg)
+		if m.scrolled { // what's shown is the same
+			m.gen--
+		}
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	default:
 		// The focused input's own (the clipboard ctrl+v read): back to it
@@ -1779,9 +1795,11 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	if m.full() {
 		switch k {
 		case "j", "down":
+			m.scrolled = true
 			m.detailDown()
 			return nil
 		case "k", "up":
+			m.scrolled = true
 			m.detailUp()
 			return nil
 		case "G":
@@ -1789,6 +1807,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.jumpHunk(2)
 			return nil
 		case "ctrl+d", "ctrl+u":
+			m.scrolled = true
 			m.detailScroll(k == "ctrl+u", half)
 			return nil
 		case "þ", "ß":
@@ -1831,6 +1850,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.move(m.cursor - 1)
 	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them)
 		if m.detailShown() {
+			m.scrolled = true
 			m.detailScroll(k == "pgup", half)
 		}
 	case "g", "z", "y":

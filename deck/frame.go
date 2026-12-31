@@ -38,7 +38,7 @@ func (m *model) reused() (string, bool) {
 		return "", false
 	}
 	m.reuse = false
-	if !m.relit() {
+	if m.relight && !m.relit() {
 		return "", false
 	}
 	if m.pulse.label == "" {
@@ -55,31 +55,27 @@ func (m *model) reused() (string, bool) {
 	return m.frame, true
 }
 
-// relit: the rows glowing drawn again in the last frame, the list alone: the
-// details are most of a frame. false: one's covered.
+// relit: the rows glowing drawn again in the last frame, they alone: the rest
+// is most of a frame. false: one's covered.
 func (m *model) relit() bool {
-	if m.listDrawn == "" || !m.rowsGlow() {
+	if m.listDrawn == "" || len(m.glowRows) == 0 {
 		return true
 	}
-	listW, _ := m.panes()
-	now := m.viewList(listW)
-	if now == m.listDrawn {
-		return true
-	}
-	was, lit, frame := strings.Split(m.listDrawn, "\n"), strings.Split(now, "\n"), strings.Split(m.frame, "\n")
-	if len(was) != len(lit) || len(frame) < len(lit) {
-		return false
-	}
-	for i := range lit {
-		if lit[i] == was[i] {
+	list, frame := strings.Split(m.listDrawn, "\n"), strings.Split(m.frame, "\n")
+	for i, draw := range m.glowRows {
+		if i >= len(list) || i >= len(frame) {
+			return false
+		}
+		now := draw()
+		if now == list[i] {
 			continue
 		}
-		rest, ok := strings.CutPrefix(frame[i], narrowed(was[i]))
+		rest, ok := strings.CutPrefix(frame[i], narrowed(list[i]))
 		if !ok {
 			return false
 		}
-		frame[i] = narrowed(lit[i]) + rest
+		frame[i], list[i] = narrowed(now)+rest, now
 	}
-	m.frame, m.listDrawn = strings.Join(frame, "\n"), now
+	m.frame, m.listDrawn = strings.Join(frame, "\n"), strings.Join(list, "\n")
 	return true
 }

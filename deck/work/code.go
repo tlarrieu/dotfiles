@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Code: a checkout's code as deck's Code tab shows it, all of it read from one
@@ -280,12 +282,12 @@ func hunks(ctx context.Context, dir, from, to string) (map[string]FileHunks, err
 			skip--
 		case strings.HasPrefix(l, "diff --git "):
 			keep()
-			_, path, _ = strings.Cut(l, " b/")
+			path = DiffPath(l)
 			f = FileHunks{From: path}
 		case strings.HasPrefix(l, "rename from "):
-			f.From = strings.TrimPrefix(l, "rename from ")
+			f.From = Unquoted(strings.TrimPrefix(l, "rename from "))
 		case strings.HasPrefix(l, "rename to "):
-			path = strings.TrimPrefix(l, "rename to ")
+			path = Unquoted(strings.TrimPrefix(l, "rename to "))
 		case strings.HasPrefix(l, "@@ "):
 			var h Hunk
 			at := strings.Fields(l)
@@ -300,6 +302,38 @@ func hunks(ctx context.Context, dir, from, to string) (map[string]FileHunks, err
 	}
 	keep()
 	return files, nil
+}
+
+// DiffPath: the new path a "diff --git a/… b/…" line tells. Renamed: its
+// "rename to" tells better, a " b/" in either being ambiguous here
+func DiffPath(line string) string {
+	both := strings.TrimPrefix(line, "diff --git ")
+	if strings.HasSuffix(both, `"`) {
+		if i := strings.LastIndex(both, ` "b/`); i >= 0 {
+			return strings.TrimPrefix(Unquoted(both[i+1:]), "b/")
+		}
+	}
+	if n := len(both) - len("a/ b/"); n > 0 && n%2 == 0 { // the same one twice
+		if path := both[len(both)-n/2:]; both == "a/"+path+" b/"+path {
+			return path
+		}
+	}
+	_, path, _ := strings.Cut(both, " b/")
+	return path
+}
+
+// Unquoted: a path as git quotes those with a quote, a backslash, a control
+// character, or (GitHub's) any but ASCII. One with a control character: its
+// escapes left, as it's shown too
+func Unquoted(path string) string {
+	if len(path) < 2 || path[0] != '"' || path[len(path)-1] != '"' {
+		return path
+	}
+	plain, err := strconv.Unquote(path)
+	if err != nil || strings.ContainsFunc(plain, unicode.IsControl) || !utf8.ValidString(plain) {
+		return path[1 : len(path)-1]
+	}
+	return plain
 }
 
 func hunkSide(s string) (at, n int) {

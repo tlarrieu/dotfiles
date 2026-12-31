@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"deck/notes"
+
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
@@ -196,5 +198,25 @@ func TestAnnotateCleared(t *testing.T) {
 	press(m, "ctrl+z")
 	if m.notes["pr:acme/api#4127"] != "Wait for the migration" || m.ask == nil || m.ask.input.Value() != "Wait for the migration" {
 		t.Fatalf("not back: %v, %v", m.notes, m.ask != nil)
+	}
+}
+
+// Flags that came in the note as I wrote it: kept, on disk and here
+func TestAnnotateMeanwhile(t *testing.T) {
+	m, _ := demoModel(t)
+	m.notesDir = filepath.Join(t.TempDir(), "notes")
+	const key = "pr:acme/api#4127"
+	pickKey(t, m, key)
+	m.setNote(key, "", "Wait")
+	press(m, "A")
+	if err := notes.Update(m.notesDir, key, func(n string) string {
+		return notes.AddFlags(n, []notes.Flag{{Name: "a__new"}}, "1", "https://github.com/acme/api/pull/1")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.ask.input.SetValue("Wait for Odile")
+	press(m, "enter")
+	if got := m.notes[key]; !strings.HasPrefix(got, "Wait for Odile\n") || len(notes.Pending(got)) != 1 || loadNotes(m.notesDir)[key] != got {
+		t.Errorf("%q, on disk %q", got, loadNotes(m.notesDir)[key])
 	}
 }

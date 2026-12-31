@@ -31,7 +31,7 @@ type agent struct {
 	errs                  *tail
 	in                    chan []byte // written by a goroutine: one not reading holds nobody up
 	unwritten             atomic.Int64
-	tells                 chan agents.Told
+	tells                 chan telling
 	told                  chan struct{}
 	ended                 chan struct{} // closed: its process gone, its state file too
 	handing               atomic.Bool
@@ -162,7 +162,7 @@ func (a *agent) back(was *wire.Kept) {
 }
 
 func (a *agent) run() {
-	a.in, a.tells = make(chan []byte, 256), make(chan agents.Told, 256)
+	a.in, a.tells = make(chan []byte, 256), make(chan telling, 256)
 	a.told, a.ended, a.quiet = make(chan struct{}), make(chan struct{}), make(chan struct{})
 	a.subs, a.waits, a.shells = map[*conn]*wire.Term{}, map[string]chan Event{}, map[*exec.Cmd]bool{}
 	go func() {
@@ -184,9 +184,9 @@ func (a *agent) run() {
 		defer close(a.told)
 		for t := range a.tells {
 			if t.State == "done" || t.State == "attention" { // under my eyes: seen; no sound
-				t.Shown = a.onScreen()
+				t.Shown = onScreen(t.terms)
 			}
-			agents.Tell(t, os.Stderr)
+			agents.Tell(t.Told, os.Stderr)
 		}
 	}()
 }
@@ -370,8 +370,15 @@ func (a *agent) become(state string, turn bool) {
 // tell: a.mu held
 func (a *agent) tell(state string, turn bool) { a.tells <- a.telling(state, turn, false) }
 
+// telling: terms: those watching it then. Taken with it: a.mu is held while the
+// queue's full, whoever empties it can't wait for that
+type telling struct {
+	agents.Told
+	terms []wire.Term
+}
+
 // telling: a.mu held
-func (a *agent) telling(state string, turn, quiet bool) agents.Told {
+func (a *agent) telling(state string, turn, quiet bool) telling {
 	if state != "end" {
 		a.keep()
 	}
@@ -393,7 +400,13 @@ func (a *agent) telling(state string, turn, quiet bool) agents.Told {
 			}
 		}
 	}
-	return t
+	out := telling{Told: t}
+	for _, term := range a.subs {
+		if term != nil {
+			out.terms = append(out.terms, *term)
+		}
+	}
+	return out
 }
 
 // keep: a.mu held
@@ -668,15 +681,7 @@ func (a *agent) seen() {
 	}
 }
 
-func (a *agent) onScreen() bool {
-	a.mu.Lock()
-	var terms []wire.Term
-	for _, t := range a.subs {
-		if t != nil {
-			terms = append(terms, *t)
-		}
-	}
-	a.mu.Unlock()
+func onScreen(terms []wire.Term) bool {
 	return slices.ContainsFunc(terms, func(t wire.Term) bool { return agents.Displayed(t.Window, t.Socket, t.ID) })
 }
 

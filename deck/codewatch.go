@@ -28,7 +28,16 @@ var codeWatch struct {
 // checkout's work can touch many more.
 const codeWatchMost = 200
 
-type codeChangedMsg struct{ key string }
+// codeShare: a checkout's code is read again after at least that many times as
+// long as it took: near a second of several cores in a large repository, and
+// an agent at work writes all the while
+const codeShare = 10
+
+// late: put off till now
+type codeChangedMsg struct {
+	key  string
+	late bool
+}
 
 // watchedDirs: key "" when there is nothing to watch.
 func (m *model) watchedDirs() (string, []string) {
@@ -67,7 +76,7 @@ func (m *model) watchCode() {
 	codeWatch.key, codeWatch.dirs, codeWatch.stop = key, dirs, nil
 	if key != "" {
 		send := codeWatch.send
-		codeWatch.stop = watchDirs(dirs, func() { send(codeChangedMsg{key}) })
+		codeWatch.stop = watchDirs(dirs, func() { send(codeChangedMsg{key: key}) })
 	}
 }
 
@@ -113,13 +122,29 @@ func watchDirs(dirs []string, changed func()) (stop func()) {
 }
 
 // gotCodeChanged: a fetch under way may predate the change, so this one
-// waits for it.
+// waits for it; those put off meanwhile are one.
 func (m *model) gotCodeChanged(msg codeChangedMsg) tea.Cmd {
+	if msg.late {
+		delete(m.codeLate, msg.key)
+	} else if m.codeLate[msg.key] {
+		return nil
+	}
+	wait := time.Until(m.codeNext[msg.key])
 	if m.fetching[msg.key] {
-		return tea.Tick(codeSettle, func(time.Time) tea.Msg { return msg })
+		wait = max(wait, codeSettle)
+	}
+	if wait > 0 {
+		if m.codeLate == nil {
+			m.codeLate = map[string]bool{}
+		}
+		m.codeLate[msg.key] = true
+		return tea.Tick(wait, func(time.Time) tea.Msg { return codeChangedMsg{key: msg.key, late: true} })
 	}
 	if d := m.diffs[msg.key]; d != nil {
 		d.stale()
+	}
+	if workKey(m.codeDir(m.selected())) == msg.key { // its files counted anew too
+		m.dirty.wake()
 	}
 	return m.fetchWork()
 }

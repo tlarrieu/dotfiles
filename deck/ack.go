@@ -103,7 +103,7 @@ func (m *model) acked(r *board.Row, d *detail, on bool) (edit func(*board.Row), 
 func (d *detail) keep() (undo func()) {
 	threads, reviews, comments, reviewers := d.Threads, d.Reviews, d.Comments, d.Reviewers
 	d.Threads, d.Reviews, d.Comments, d.Reviewers = slices.Clone(threads), slices.Clone(reviews), slices.Clone(comments), slices.Clone(reviewers)
-	return func() { d.Threads, d.Reviews, d.Comments, d.Reviewers = threads, reviews, comments, reviewers }
+	return d.undoing(func() { d.Threads, d.Reviews, d.Comments, d.Reviewers = threads, reviews, comments, reviewers })
 }
 
 // open: its threads and its comments as its row counts them; acked: those
@@ -197,7 +197,7 @@ func (d *ticketDetail) acknowledge(acked func(ticketComment) bool) (undo func())
 	for i, c := range was {
 		d.Comments[i].Acked = acked(c)
 	}
-	return func() { d.Comments = was }
+	return d.undoing(func() { d.Comments = was })
 }
 
 // talkOf: a ticket's comments to acknowledge, their ids

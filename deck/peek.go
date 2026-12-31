@@ -446,9 +446,7 @@ func (m *model) peekTicket(p *peek) {
 	t.Assignee, t.Unassigned = is.Assignee, is.Assignee == ""
 	r.Title, r.CI, r.Review, r.Since = is.Title, board.TicketFace(t), board.PriorityFace(t.Priority), is.UpdatedAt
 	r.Faded = t.Closed()
-	if edit := m.edits[syncKey(r)]; edit != nil {
-		m.editRow(r, edit)
-	}
+	m.editAgain(r)
 }
 
 // unlinked: l with its hyperlinks (OSC 8) and images (kitty's placeholders)

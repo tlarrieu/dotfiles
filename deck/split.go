@@ -112,9 +112,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 				continue
 			}
 			t := rowText{text: ts[k], col: from + lead, room: max(width-lead, 1), line: at, slides: true, right: right, again: !right && r.left == r.right}
-			if ls[k].show > 0 {
-				t.skip = slideTo(ls[k].show-1, t.room)
-			}
+			t.skip = ls[k].slidTo(t.text, t.room)
 			texted[k] = append(texted[k], t)
 		}
 		out := diffLinesIn(ls, ts, cs, width, plain(), true, ms)

@@ -2,6 +2,7 @@ package notes
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,6 +44,10 @@ func AddFlags(note string, flags []Flag, number, url string) string {
 		}
 		items = append(items, item+"  [#"+number+"]("+url+") · "+awaiting)
 	}
+	return addItems(note, items)
+}
+
+func addItems(note string, items []string) string {
 	if len(items) == 0 {
 		return note
 	}
@@ -81,6 +86,50 @@ func Deployed(note, url string, at time.Time) string {
 		since += at.Local().Format(" Mon 2 Jan 15:04")
 	}
 	return strings.ReplaceAll(note, "]("+url+") · "+awaiting, "]("+url+") · "+since)
+}
+
+// flagsSince: mine, with the flags now has and was hadn't, those deployed or
+// ticked off since
+func flagsSince(was, mine, now string) string {
+	before := flagItems(was)
+	var items []string
+	for name, item := range flagItems(now) {
+		old, known := before[name]
+		if !known {
+			if !strings.Contains(mine, "] `"+name+"`") {
+				items = append(items, item)
+			}
+			continue
+		}
+		if item[:len("- [x]")] != old[:len("- [x]")] && !strings.HasPrefix(item, "- [ ]") {
+			mine = Tick(mine, name)
+		}
+	}
+	slices.Sort(items)
+	for l := range strings.SplitSeq(now, "\n") {
+		link, state, ok := strings.Cut(strings.TrimSpace(l), " · ")
+		if ok && flagState.MatchString(l) && !strings.HasPrefix(state, awaiting) {
+			mine = strings.ReplaceAll(mine, link+" · "+awaiting, link+" · "+state)
+		}
+	}
+	return addItems(mine, items)
+}
+
+// flagItems: each flag's lines, by its name
+func flagItems(note string) map[string]string {
+	out := map[string]string{}
+	name := ""
+	for l := range strings.SplitSeq(note, "\n") {
+		if m := flagItem.FindStringSubmatch(l); m != nil {
+			name = m[2]
+			out[name] = l
+		} else if name != "" && strings.TrimSpace(l) != "" && strings.HasPrefix(l, " ") {
+			out[name] += "\n" + l
+		} else {
+			name = ""
+		}
+	}
+	return out
 }
 
 // Pending: the flags not ticked off

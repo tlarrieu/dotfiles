@@ -50,9 +50,10 @@ type diffHunk struct {
 }
 
 type diffMsg struct {
-	key string
-	d   *rowDiff
-	err string
+	key  string
+	d    *rowDiff
+	err  string
+	took time.Duration // a checkout's
 }
 
 // diffKey: what r's diff is kept by, "": none to show.
@@ -109,6 +110,12 @@ func (m *model) fetchDiff() tea.Cmd {
 
 func (m *model) gotDiff(msg diffMsg) {
 	delete(m.fetching, msg.key)
+	if msg.took > 0 {
+		if m.codeNext == nil {
+			m.codeNext = map[string]time.Time{}
+		}
+		m.codeNext[msg.key] = time.Now().Add(codeShare * msg.took)
+	}
 	if m.diffs == nil {
 		m.diffs = map[string]*rowDiff{}
 	}
@@ -145,14 +152,12 @@ func parseDiff(text string) *rowDiff {
 			}
 			d.files = append(d.files, diffFile{})
 			f, h = &d.files[len(d.files)-1], nil
-			if _, b, ok := strings.Cut(l, " b/"); ok {
-				f.path = b
-			}
+			f.path = work.DiffPath(l)
 		case f == nil:
 		case h == nil && strings.HasPrefix(l, "rename from "):
-			f.from = strings.TrimPrefix(l, "rename from ")
+			f.from = work.Unquoted(strings.TrimPrefix(l, "rename from "))
 		case h == nil && strings.HasPrefix(l, "rename to "):
-			f.path = strings.TrimPrefix(l, "rename to ")
+			f.path = work.Unquoted(strings.TrimPrefix(l, "rename to "))
 		case h == nil && strings.HasPrefix(l, "new file"):
 			f.note = "new"
 		case h == nil && strings.HasPrefix(l, "deleted file"):
@@ -509,9 +514,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			for k, row := range diffLines(lines, f.path, inner, plain(), true, marks) {
 				if view.marked {
 					t := rowText{text: texts[k], col: 2 + lead, room: max(inner-lead, 1), hunk: nth, line: k, slides: true}
-					if show := lines[k].show; show > 0 {
-						t.skip = slideTo(show-1, t.room)
-					}
+					t.skip = lines[k].slidTo(t.text, t.room)
 					row = diffMarksOf.markTexts(row, t)
 				}
 				c := codeRow{at: len(out) + 1 + len(card), hunk: hunk, path: f.path}

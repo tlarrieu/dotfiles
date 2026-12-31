@@ -45,9 +45,11 @@ func (m *model) glowing() bool {
 // rowsGlow: a row to mark done, or one's face pulsing, in the list shown.
 func (m *model) rowsGlow() bool {
 	listW, _ := m.panes()
-	return listW > 0 && shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool {
-		return r.Blink || agentWorks(ownRow(r)) || r.Number != 0 && r.Ticket == nil && r.Issue == nil && checksRunning(r)
-	})
+	return listW > 0 && shippedGlows() && slices.ContainsFunc(m.visible, rowGlows)
+}
+
+func rowGlows(r *board.Row) bool {
+	return r.Blink || agentWorks(ownRow(r)) || r.Number != 0 && r.Ticket == nil && r.Issue == nil && checksRunning(r)
 }
 
 // pulsing: s at this point of its pulse, for what's under way: smooth in the

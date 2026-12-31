@@ -303,3 +303,20 @@ func TestPRCode(t *testing.T) {
 		t.Error("no clone, no error")
 	}
 }
+
+func TestDiffPath(t *testing.T) {
+	for line, want := range map[string]string{
+		`a/app/x.rb b/app/x.rb`:                       "app/x.rb",
+		`a/my b/x.go b/my b/x.go`:                     "my b/x.go",
+		`a/old.go b/new.go`:                           "new.go",
+		`"a/a\"b.go" "b/a\"b.go"`:                     `a"b.go`,
+		`"a/\303\251t\303\251" "b/\303\251t\303\251"`: "été",
+		`a/plain "b/back\\slash"`:                     `back\slash`,
+		`"a/tab\tin" "b/tab\tin"`:                     `tab\tin`,
+		`"a/quo\"te" b/plain`:                         "plain",
+	} {
+		if got := DiffPath("diff --git " + line); got != want {
+			t.Errorf("%s: %q, want %q", line, got, want)
+		}
+	}
+}

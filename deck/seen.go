@@ -252,6 +252,25 @@ func writeMarks(file string, lines []string) {
 	_ = files.Write(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
+// keepMarks: all, another deck's since taken in. line "": one not kept
+func keepMarks[V comparable](file string, kept **files.Kept[V], all map[string]V, load func(string) map[string]V, line func(string, V) string) {
+	if *kept == nil {
+		*kept = files.Keep(map[string]V{})
+	}
+	_ = files.Locked(file+".lock", func() error {
+		(*kept).Merge(all, load(file))
+		var lines []string
+		for k, v := range all {
+			if l := line(k, v); l != "" {
+				lines = append(lines, l)
+			}
+		}
+		writeMarks(file, lines)
+		(*kept).Wrote(all, load(file))
+		return nil
+	})
+}
+
 // saveSeen: marks are kept on the clock's next tick, not at once
 func (m *model) saveSeen() { m.seenDirty = true }
 
@@ -262,13 +281,12 @@ func (m *model) flushSeen() {
 		return
 	}
 	m.seenDirty = false
-	var lines []string
-	for k, e := range m.seen {
-		if m.now.Sub(e.at) < seenKeep {
-			lines = append(lines, fmt.Sprintf("%s\t%d\t%s", k, e.at.Unix(), e.sig))
+	keepMarks(m.seenFile, &m.seenKept, m.seen, loadSeen, func(k string, e seenMark) string {
+		if m.now.Sub(e.at) >= seenKeep {
+			return ""
 		}
-	}
-	writeMarks(m.seenFile, lines)
+		return fmt.Sprintf("%s\t%d\t%s", k, e.at.Unix(), e.sig)
+	})
 }
 
 // sessions: the tickets whose delegated agent is done since I last looked,
