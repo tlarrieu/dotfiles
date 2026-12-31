@@ -3104,17 +3104,22 @@ func TestIssueFace(t *testing.T) {
 	}
 }
 
-// A project's short name, as set, whatever its length; else two letters; the
-// column no wider than it has to be
+// A project's short name, as set, whatever its length; else two letters; its
+// worktree's slot after it, 0 the main one; the column no wider than it has to be
 func TestProjectMark(t *testing.T) {
 	m, _ := demoModel(t)
 	m.shortNames = map[string]string{"billing": "bil", "ledger": "l"}
-	for project, want := range map[string]string{"bil": "bil", "bil-4": "bil", "l-12": "l", "web": "we", "web-3": "we", "x": "x", "": ""} {
+	for project, want := range map[string]string{"bil": "bil", "bil-4": "bil⁴", "l-12": "l¹²", "web": "we", "web-3": "we³", "x": "x", "": ""} {
 		if got := m.projectMark(&board.Row{Project: project}); got != want {
 			t.Errorf("%q: %q, want %q", project, got, want)
 		}
 	}
-	for project, want := range map[string]int{"website": faceW, "l": faceW, "bil-4": 3} {
+	for project, want := range map[string]string{"bil": "bil⁰", "web": "we⁰", "web-3": "we⁰"} {
+		if got := m.projectMark(&board.Row{Project: project, Primary: true}); got != want {
+			t.Errorf("%q, main worktree: %q, want %q", project, got, want)
+		}
+	}
+	for project, want := range map[string]int{"website": faceW, "l": faceW, "l-4": faceW, "web-3": 3, "bil-4": 4} {
 		m.visible = []*board.Row{{Key: "k", Project: project, Title: "T"}, {Key: "pr:o/api#1", Number: 1, Repo: "o/api"}}
 		if got := m.measure().lead; got != want {
 			t.Errorf("%s: %d cells, want %d", project, got, want)

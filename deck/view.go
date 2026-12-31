@@ -1361,16 +1361,28 @@ func faced(r *board.Row) bool { return r.Issue != nil || r.Ticket != nil || r.Nu
 
 var slotEnd = regexp.MustCompile(`-[0-9]+$`)
 
+var superscripts = strings.NewReplacer("-", "", "0", "⁰", "1", "¹", "2", "²", "3", "³", "4", "⁴",
+	"5", "⁵", "6", "⁶", "7", "⁷", "8", "⁸", "9", "⁹")
+
 // projectMark: r's project's short name, as set (however long); none: its
-// first letters. A worktree's slot is left out.
+// first letters. Then its worktree's slot, 0 the main one; in none known:
+// nothing.
 func (m *model) projectMark(r *board.Row) string {
-	name := slotEnd.ReplaceAllString(r.Project, "")
+	slot := slotEnd.FindString(r.Project)
+	if r.Primary { // a repository's own name may end as a slot does
+		slot = ""
+	}
+	name := strings.TrimSuffix(r.Project, slot)
+	if r.Primary {
+		slot = "0"
+	}
+	slot = superscripts.Replace(slot)
 	for _, short := range m.shortNames { // r.Project: shortened already
 		if name == short {
-			return name
+			return name + slot
 		}
 	}
-	return ansi.Truncate(name, faceW, "")
+	return ansi.Truncate(name, faceW, "") + slot
 }
 
 // marks: r's indicators, the same on all of a ticket's rows

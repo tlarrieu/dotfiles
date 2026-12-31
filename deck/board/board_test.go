@@ -1119,3 +1119,24 @@ func TestProjectAgent(t *testing.T) {
 		t.Errorf("a team's: %+v", team)
 	}
 }
+
+// An agent in its repository's main worktree told from one in another, or in
+// no repository
+func TestPrimary(t *testing.T) {
+	agent := func(s, project string) source.Record {
+		return source.Record{"session": s, "state": "idle", "project": project, "pr": "-", "since": "-", "started": "1"}
+	}
+	rows := Build(Inputs{Now: time.Now(),
+		Agents:     []source.Record{agent("s1", "api"), agent("s2", "api-3"), agent("s3", "notes")},
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api"}, "s2": {"root": "/c/api-3"}, "s3": {"root": "/notes"}},
+		Worktrees:  map[string]Worktree{"/c/api": {Common: "/c/api/.git"}, "/c/api-3": {Common: "/c/api/.git"}}})
+	want := map[string]bool{"agent:s1": true, "agent:s2": false, "agent:s3": false}
+	if len(rows) != len(want) {
+		t.Fatalf("%d rows", len(rows))
+	}
+	for _, r := range rows {
+		if r.Primary != want[r.Key] {
+			t.Errorf("%s: %v", r.Key, r.Primary)
+		}
+	}
+}

@@ -108,6 +108,7 @@ type Row struct {
 	Tended            bool  // an agent works where its changes lie
 	Agent             string
 	Main              bool // my main checkout's own row: the pin
+	Primary           bool // in its repository's main worktree
 
 	NeedsMe bool
 	Reasons []string
@@ -623,6 +624,7 @@ func (b *builder) agent(a source.Record) {
 	r := &Row{Key: "agent:" + s, Group: Mine, Stage: StAgent, Project: b.shortName(a.Get("project")),
 		Title: cmp.Or(title, "new session"), Agent: state, Main: main, Pinned: main,
 		Session: s, Dir: home, Home: home, Branch: b.in.Worktrees[home].Branch}
+	r.Primary = home != "" && b.in.Worktrees[home].Common == filepath.Join(home, ".git")
 	if state == "running" || state == "monitoring" {
 		r.Since, r.Seconds = epoch(a.Get("since")), true
 	}
@@ -868,6 +870,7 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 	if w.worktree != "-" {
 		r.Dir = w.worktree
 		r.Main = b.onMain(w.worktree)
+		r.Primary = w.worktree == w.clone
 		r.Pinned = r.Main
 	}
 	if r.Redone = w.redone && w.worktree == "-"; r.Redone {
