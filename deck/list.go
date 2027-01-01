@@ -287,56 +287,95 @@ func (m *model) selectedIn() string {
 
 // listFrom: sec: where the selected row was, before its edit
 func (m *model) listFrom(hold bool, sec string) {
-	keep, at := "", m.cursor
-	if r := m.selected(); r != nil {
-		keep = r.Key
-		// Its work a pull request now: its one row left is there
-		if r.Twin != nil && !slices.ContainsFunc(m.rows, func(x *board.Row) bool { return x.Key == keep }) {
-			keep = r.Twin.Key
-		}
-		if there := m.cameOf(r); there != nil {
-			keep = there.Key
+	keep, at := m.keptKey(), m.cursor
+	shown := m.listable()
+	m.visible = m.visible[:0]
+	for _, r := range m.rows {
+		if shown[r] {
+			m.visible = append(m.visible, r)
 		}
 	}
+	m.sortListed()
+	if hold && m.shipped(keep, sec) {
+		hold, keep, m.cursor = false, "", at
+		m.held = nil
+	}
+	if hold {
+		m.keepHeld(keep, at, sec)
+	}
+	m.joinUp()
+	m.cursor = min(m.cursor, max(len(m.visible)-1, 0))
+	for i, r := range m.visible {
+		if r.Key == keep {
+			m.cursor = i
+		}
+	}
+	r := m.selected()
+	if r == nil || r.Key != keep {
+		m.scroll = 0
+	}
+	// Its row gone (no longer listed at all): the prompt inline closed
+	// (kept as a draft), the request's card left
+	if a := m.ask; a != nil && a.pane && m.inlineOn(r) == nil {
+		m.closeInline()
+	}
+	if m.answer != nil && (r == nil || r.Session != m.answer.session) {
+		m.leaveAnswer()
+	}
+}
+
+// keptKey: the row the cursor stays on: the selected one, or the one it became
+func (m *model) keptKey() string {
+	r := m.selected()
+	if r == nil {
+		return ""
+	}
+	if there := m.cameOf(r); there != nil {
+		return there.Key
+	}
+	// Its work a pull request now: its one row left is there
+	if r.Twin != nil && !slices.ContainsFunc(m.rows, func(x *board.Row) bool { return x.Key == r.Key }) {
+		return r.Twin.Key
+	}
+	return r.Key
+}
+
+// listable: the rows this view has, filtered; those it hides, counted by
+// section
+func (m *model) listable() map[*board.Row]bool {
 	typed := ui.ParseTerms(m.filter.Value())
-	// The rows a child alone matches under are listed too: under no header,
-	// it wouldn't be drawn
-	shown := map[*board.Row]bool{}
-	var folded []*board.Row
 	clear(m.hiddenDone)
 	clear(m.hiddenTaken)
 	clear(m.hiddenOpen)
+	m.hiddenAway, m.awayMatch = map[string]int{}, 0
+	t := tie(m.rows)
+	m.away = m.awayRows(t)
+	if m.mode == archiveMode {
+		return m.groupUp(t, func(r *board.Row) bool { return typed.Match(r.Search) })
+	}
 	others := map[string]bool{} // the projects not mine: folded, but those pinned or on duty for, asked for
 	for _, s := range m.status.Spaces {
 		others[s.Key] = s.Others && !s.Pinned && !s.Duty
 	}
-	m.hiddenAway, m.awayMatch = map[string]int{}, 0
-	var away []*board.Row
-	t := tie(m.rows)
-	m.away = m.awayRows(t)
-	if m.mode == archiveMode {
-		shown = m.groupUp(t, func(r *board.Row) bool { return typed.Match(r.Search) })
-	}
+	// The rows a child alone matches under are listed too: under no header,
+	// it wouldn't be drawn
+	shown := map[*board.Row]bool{}
+	var folded, away []*board.Row
 	for _, r := range m.rows {
-		if m.mode == archiveMode {
-			break
-		}
 		if r.Head != nil { // once its tickets are told
 			continue
 		}
-		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
-			(m.mode != nextMode || r.NeedsMe || r.Leaving > 0 && r.Level.Lit()) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
-			typed.Match(r.Search)
-		if ok && m.mode != projectsMode && (m.away[r] || m.flat() && m.put(r)) { // the boards show all of theirs
+		ok := m.inView(r) && typed.Match(r.Search)
+		switch {
+		case !ok:
+		case m.mode != projectsMode && (m.away[r] || m.flat() && m.put(r)): // the boards show all of theirs
 			if m.put(r) {
 				away = append(away, r)
 			}
 			ok = false
-		}
-		if ok && m.mode == stagesMode && closedTicket(r) && sectionOf(r) == board.Plan {
+		case m.mode == stagesMode && closedTicket(r) && sectionOf(r) == board.Plan:
 			ok = false // nothing left to do there: the projects' view has it
-		}
-		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && (takenTicket(r) || others[r.Space])) {
+		case !m.showDone && (closedTicket(r) || m.mode == projectsMode && (takenTicket(r) || others[r.Space])):
 			folded = append(folded, r)
 			ok = false
 		}
@@ -351,6 +390,25 @@ func (m *model) listFrom(hold bool, sec string) {
 			}
 		}
 	}
+	m.countHidden(shown, folded, away)
+	if m.mode == projectsMode {
+		m.listHeads(shown, typed.Match)
+	}
+	return shown
+}
+
+// inView: whether this view has r, unfiltered
+func (m *model) inView(r *board.Row) bool {
+	switch m.mode {
+	case projectsMode:
+		return r.Group == board.Projects && !ticketOf(r, "me")
+	case nextMode:
+		return r.Group != board.Projects && (r.NeedsMe || r.Leaving > 0 && r.Level.Lit())
+	}
+	return r.Group != board.Projects
+}
+
+func (m *model) countHidden(shown map[*board.Row]bool, folded, away []*board.Row) {
 	told := map[string]bool{}
 	for _, r := range away { // a group once
 		if with := m.archived[archiveKey(r)].With; !shown[r] && !told[with] {
@@ -370,26 +428,26 @@ func (m *model) listFrom(hold bool, sec string) {
 			m.hiddenOpen[m.sectionKey(r)]++
 		}
 	}
-	if m.mode == projectsMode {
-		full := map[string]bool{}
-		for r, ok := range shown {
-			full[r.Space] = full[r.Space] || ok
-		}
-		for _, r := range m.rows {
-			if r.Head != nil {
-				shown[r] = full[r.Space] || m.filter.Value() == "" || typed.Match(r.Search) ||
-					m.hiddenDone[r.Space]+m.hiddenTaken[r.Space]+m.hiddenOpen[r.Space] > 0
-			}
-		}
+}
+
+// listHeads: the projects' own rows: those with tickets listed or hidden, or
+// matched themselves; all of them, unfiltered
+func (m *model) listHeads(shown map[*board.Row]bool, match func(string) bool) {
+	full := map[string]bool{}
+	for r, ok := range shown {
+		full[r.Space] = full[r.Space] || ok
 	}
-	m.visible = m.visible[:0]
 	for _, r := range m.rows {
-		if shown[r] {
-			m.visible = append(m.visible, r)
+		if r.Head != nil {
+			shown[r] = full[r.Space] || m.filter.Value() == "" || match(r.Search) ||
+				m.hiddenDone[r.Space]+m.hiddenTaken[r.Space]+m.hiddenOpen[r.Space] > 0
 		}
 	}
-	// In the order the sections show: the projects' as board.Spaces orders
-	// them; the next view ranked
+}
+
+// sortListed: in the order the sections show: the projects' as board.Spaces
+// orders them; the next view ranked
+func (m *model) sortListed() {
 	switch m.mode {
 	case nextMode:
 		m.ranked(m.visible)
@@ -400,32 +458,6 @@ func (m *model) listFrom(hold bool, sec string) {
 			ra, rb := listRank(m.visible[i]), listRank(m.visible[j])
 			return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
 		})
-	}
-	if hold && m.shipped(keep, sec) {
-		hold, keep, m.cursor = false, "", at
-		m.held = nil
-	}
-	if hold {
-		m.keepHeld(keep, at, sec)
-	}
-	m.joinUp()
-	m.cursor = min(m.cursor, max(len(m.visible)-1, 0))
-	for i, r := range m.visible {
-		if r.Key == keep {
-			m.cursor = i
-		}
-	}
-	if r := m.selected(); r == nil || r.Key != keep {
-		m.scroll = 0
-	}
-	// Its row gone (no longer listed at all): the prompt inline closed
-	// (kept as a draft), the request's card left
-	r := m.selected()
-	if a := m.ask; a != nil && a.pane && m.inlineOn(r) == nil {
-		m.closeInline()
-	}
-	if m.answer != nil && (r == nil || r.Session != m.answer.session) {
-		m.leaveAnswer()
 	}
 }
 
