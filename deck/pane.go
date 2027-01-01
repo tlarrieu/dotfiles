@@ -63,194 +63,246 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 	return append(foot[:len(foot):len(foot)], m.promptTail(r.Session, onSent, width)...)
 }
 
-// paneBody: joined (join), the head's bottom border is a rule and the card's
-// top border goes; else the content sits straight under it.
-func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
-	var follow *stop
-	var border string
-	lineAt := -1
-	boxFrom, boxTo := -1, -1
-	if !agent {
-		content, boxFrom, boxTo = m.talkBoxes(content)
-		content, follow = m.talkFrame(content)
-		content, lineAt = m.lineFrame(content)
-	}
-	m.paneDrop = 0
-	var top []string
-	if len(tabs) > 0 {
-		top = []string{m.keysHint(strings.Join(tabs, " "), width), ""}
-	}
-	card := len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭")
-	switch {
-	case len(head) > 0 && join && card && !agent:
-		border, content = content[0], content[1:]
-		up := diffMarks{hunks: m.paneHunks, files: m.paneFiles}.shifted(-1)
-		m.paneHunks, m.paneFiles = up.hunks, up.files
-		m.paneDrop = 1
-		if lineAt > 0 {
-			lineAt--
-		}
-		if boxFrom > 0 {
-			boxFrom, boxTo = boxFrom-1, boxTo-1
-		}
-	case len(head) == 0 && card && len(top) > 0:
-		// No head: a card's border gap enough, its own. Told by the
-		// content unscrolled: scrolled, all of it a line up (the border
-		// going first), the room the same
-		top = top[:1]
-	}
-	if len(head) > 0 {
-		top = append(append(top[:min(len(top), 1)], head...), "")
-	}
+// paneDraw: the pane as it's put together, by paneBody's steps in turn
+type paneDraw struct {
+	content       []string
+	agent, sticky bool
+	width         int
+
+	top    []string // the tabs, then the head
+	head   []string
+	join   bool
+	border string // the card's top one, gone for the head's rule
+
+	// What it scrolls to: a stop in comment mode (nil: none), line mode's line,
+	// a box typed in (-1: none)
+	follow                 *stop
+	lineAt, boxFrom, boxTo int
+
 	// pinned, foot, pop: the Agent tab's foot, pinned under the transcript,
 	// its input box always; else a tab's own foot, pinned at the pane's
 	// bottom.
-	var pinned, foot, pop []string
-	reserve := 0
-	if !agent {
-		pinned = m.paneFoot
+	pinned, foot, pop []string
+	reserve           int // the foot's lines kept: it grows over the content
+	avail, room       int // the lines under top; the content's
+	past              int // blank under it, all shown above it once
+}
+
+// paneBody: joined (join), the head's bottom border is a rule and the card's
+// top border goes; else the content sits straight under it.
+func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
+	p := &paneDraw{content: content, agent: agent, sticky: sticky, width: width, head: head, join: join}
+	m.paneTop(p, tabs)
+	m.paneFeet(p, height)
+	m.scrollPane(p)
+	m.cutPane(p)
+	return p.stacked()
+}
+
+func (m *model) paneTop(p *paneDraw, tabs []string) {
+	p.lineAt, p.boxFrom, p.boxTo = -1, -1, -1
+	if !p.agent {
+		p.content, p.boxFrom, p.boxTo = m.talkBoxes(p.content)
+		p.content, p.follow = m.talkFrame(p.content)
+		p.content, p.lineAt = m.lineFrame(p.content)
 	}
-	if agent {
+	m.paneDrop = 0
+	if len(tabs) > 0 {
+		p.top = []string{m.keysHint(strings.Join(tabs, " "), p.width), ""}
+	}
+	card := len(p.content) > 0 && strings.HasPrefix(ansi.Strip(p.content[0]), "╭")
+	switch {
+	case len(p.head) > 0 && p.join && card && !p.agent:
+		p.border, p.content = p.content[0], p.content[1:]
+		up := diffMarks{hunks: m.paneHunks, files: m.paneFiles}.shifted(-1)
+		m.paneHunks, m.paneFiles = up.hunks, up.files
+		m.paneDrop = 1
+		if p.lineAt > 0 {
+			p.lineAt--
+		}
+		if p.boxFrom > 0 {
+			p.boxFrom, p.boxTo = p.boxFrom-1, p.boxTo-1
+		}
+	case len(p.head) == 0 && card && len(p.top) > 0:
+		// No head: a card's border gap enough, its own. Told by the
+		// content unscrolled: scrolled, all of it a line up (the border
+		// going first), the room the same
+		p.top = p.top[:1]
+	}
+	if len(p.head) > 0 {
+		p.top = append(append(p.top[:min(len(p.top), 1)], p.head...), "")
+	}
+}
+
+func (m *model) paneFeet(p *paneDraw, height int) {
+	if p.agent {
 		r := m.selected()
-		pinned = m.agentFoot(r, width)
+		p.pinned = m.agentFoot(r, p.width)
 		if a := m.inlineOn(r); a != nil {
-			foot, pop = m.promptCard(a, width), m.promptPop(a, width)
-			reserve = len(foot)
+			p.foot, p.pop = m.promptCard(a, p.width), m.promptPop(a, p.width)
+			p.reserve = len(p.foot)
 			if a.reserved >= 0 {
-				reserve = min(a.reserved, len(foot))
+				p.reserve = min(a.reserved, len(p.foot))
 			}
 		} else if m.peekOn == nil {
-			foot = m.agentBox(r, width)
-			reserve, m.boxRows = len(foot), len(foot)
+			p.foot = m.agentBox(r, p.width)
+			p.reserve, m.boxRows = len(p.foot), len(p.foot)
 			if r != nil {
 				m.boxRow = r.Key
 			}
 		}
-		if over := len(top) + len(pinned) + reserve - height; over > 0 {
-			pinned = pinned[min(over, len(pinned)):]
+		if over := len(p.top) + len(p.pinned) + p.reserve - height; over > 0 {
+			p.pinned = p.pinned[min(over, len(p.pinned)):]
+		}
+	} else {
+		p.pinned = m.paneFoot
+		if a := m.newBoxOn(); a != nil {
+			p.foot = m.newBoxFoot(a, p.width)
+			p.reserve = len(p.foot)
+		} else if d, ok := m.newDraftOn(); ok {
+			p.foot = newDraftFoot(d, p.width)
+			p.reserve = len(p.foot)
 		}
 	}
-	if a := m.newBoxOn(); a != nil && !agent {
-		foot = m.newBoxFoot(a, width)
-		reserve = len(foot)
-	} else if d, ok := m.newDraftOn(); ok && !agent {
-		foot = newDraftFoot(d, width)
-		reserve = len(foot)
-	}
-	avail := max(height-len(top), 0)
-	room := max(avail-len(pinned)-reserve, 0)
+	p.avail = max(height-len(p.top), 0)
+	p.room = max(p.avail-len(p.pinned)-p.reserve, 0)
 	// What the prompt hides, its own rows aside; scrolled past the end at
 	// most. None open: none.
-	hides := max(min(len(content), room)+len(pinned)-max(avail-len(foot), 0), 0)
+	hides := max(min(len(p.content), p.room)+len(p.pinned)-max(p.avail-len(p.foot), 0), 0)
 	m.pastEnd = 0
-	if len(foot) > 0 && m.fromEnd() {
+	if len(p.foot) > 0 && m.fromEnd() {
 		m.pastEnd = hides
 	}
-	if follow != nil { // under what's above told; a file's head pinned.
-		m.scroll = talkScroll(*follow, len(content), room, 1+2*b2i(sticky), m.fromEnd())
+}
+
+// scrollPane: m.scroll, to what's followed, jumped to or held in place; then
+// within its ends
+func (m *model) scrollPane(p *paneDraw) {
+	lines, room, r := len(p.content), p.room, m.selected()
+	if p.follow != nil { // under what's above told; a file's head pinned.
+		m.scroll = talkScroll(*p.follow, lines, room, 1+2*b2i(p.sticky), m.fromEnd())
 	}
-	if lineAt >= 0 && follow == nil {
-		m.scroll = lineScroll(m.scroll, lineAt, room, hunkTop*b2i(sticky))
+	if p.lineAt >= 0 && p.follow == nil {
+		m.scroll = lineScroll(m.scroll, p.lineAt, room, hunkTop*b2i(p.sticky))
 	}
-	if boxFrom >= 0 { // all of it, its top first: taller than the window, its input's last lines kept in sight
-		flip := func(s int) int { return len(content) - room - s }
-		top := m.scroll
-		if m.fromEnd() {
-			top = flip(top)
-		}
-		top = lineScroll(top, boxTo, room, 0)
-		top = lineScroll(top, boxFrom, room, 0)
-		top = max(top, boxTo-room+1)
-		if m.scroll = top; m.fromEnd() {
-			m.scroll = flip(top)
-		}
+	if p.boxFrom >= 0 {
+		m.scrollToBox(p)
 	}
-	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)
-	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped
-	if a := m.newBoxOn(); a != nil && !agent && !m.fromEnd() { // at its end as it opened, kept there as the box grows; from its end, there as is
-		end := max(len(content)-room, 0)
+	jumped := p.sticky && m.hunkJump != 0 && m.landHunk(lines, room)
+	jumped = p.sticky && m.fileJump != "" && m.landFile(lines, room) || jumped
+	if a := m.newBoxOn(); a != nil && !p.agent && !m.fromEnd() { // at its end as it opened, kept there as the box grows; from its end, there as is
+		end := max(lines-room, 0)
 		if a.talk.end < 0 || m.scroll >= a.talk.end {
 			m.scroll = end
 		}
 		a.talk.end = end
 	}
-	if agent && m.selected() != nil {
-		m.holdScroll(m.selected().Session, width, len(content)-room)
-		m.landPrompt(content, room)
+	if p.agent && r != nil {
+		m.holdScroll(r.Session, p.width, lines-room)
+		m.landPrompt(p.content, room)
 	}
-	jumped = m.landSearch(content, width, room, len(top), searchLead(agent, sticky)) || jumped
-	if r := m.selected(); agent && r != nil && m.scroll > 0 && m.scroll >= len(content)-room && m.cutShort(r.Session) {
+	jumped = m.landSearch(p.content, p.width, room, len(p.top), searchLead(p.agent, p.sticky)) || jumped
+	if p.agent && r != nil && m.scroll > 0 && m.scroll >= lines-room && m.cutShort(r.Session) {
 		m.older = r.Session
 	}
-	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
-	if sticky { // past what's left of a file under its pinned head; not off the cursor.
-		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
-			m.scroll = max(min(ui.SnapSticky(content, m.scroll, room, m.scroll >= m.drawnScroll), max(len(content)-room, 0)), 0)
+	m.scroll = max(min(m.scroll, max(lines-room, 0)), -m.pastEnd)
+	if p.sticky { // past what's left of a file under its pinned head; not off the cursor.
+		if p.follow == nil && !jumped && p.lineAt < 0 && !m.lineOn() {
+			m.scroll = max(min(ui.SnapSticky(p.content, m.scroll, room, m.scroll >= m.drawnScroll), max(lines-room, 0)), 0)
 		}
 		m.drawnScroll = m.scroll
 	}
-	past := max(-m.scroll, 0) // blank under it, all shown above it once
-	start, end := m.scroll, min(m.scroll+room, len(content))
+}
+
+// scrollToBox: all of it, its top first: taller than the window, its input's
+// last lines kept in sight
+func (m *model) scrollToBox(p *paneDraw) {
+	flip := func(s int) int { return len(p.content) - p.room - s }
+	top := m.scroll
 	if m.fromEnd() {
-		end = len(content) - max(m.scroll, 0)
-		start = max(end-(room-past), 0)
+		top = flip(top)
 	}
-	all, full := len(content), content
+	top = lineScroll(top, p.boxTo, p.room, 0)
+	top = lineScroll(top, p.boxFrom, p.room, 0)
+	top = max(top, p.boxTo-p.room+1)
+	if m.scroll = top; m.fromEnd() {
+		m.scroll = flip(top)
+	}
+}
+
+// cutPane: the content's lines in sight, its edges telling what's hidden
+func (m *model) cutPane(p *paneDraw) {
+	p.past = max(-m.scroll, 0)
+	all, full := len(p.content), p.content
+	start, end := m.scroll, min(m.scroll+p.room, all)
+	if m.fromEnd() {
+		end = all - max(m.scroll, 0)
+		start = max(end-(p.room-p.past), 0)
+	}
 	m.paneFrom, m.paneTo = start, end
-	if r := m.selected(); agent && r != nil {
-		seen := min(end-start, max(avail-len(foot), 0)) // (over the prompt)
-		full = m.litPicking(r.Session, full, len(top), start, seen, all-start-seen)
-		content = full
+	if r := m.selected(); p.agent && r != nil {
+		seen := min(end-start, max(p.avail-len(p.foot), 0)) // (over the prompt)
+		full = m.litPicking(r.Session, full, len(p.top), start, seen, all-start-seen)
 	}
-	content = ui.Unmarked(m.search.LightHits(content[start:end:end], start)) // the tab's as built, kept: never appended over
+	content := ui.Unmarked(m.search.LightHits(full[start:end:end], start)) // the tab's as built, kept: never appended over
 	// What's hidden above, below, told on the window's edges; joined, above
 	// on the head's bottom rule, no line of the card's taken for it
-	joined := len(head) > 0 && join && !agent && len(content) > 0 && ui.InCard(content[0])
-	if len(head) > 0 {
-		top[len(top)-1] = ui.HeadBottom(joined, width)
+	joined := len(p.head) > 0 && p.join && !p.agent && len(content) > 0 && ui.InCard(content[0])
+	rule, above := "", start
+	if len(p.head) > 0 {
+		rule = ui.HeadBottom(joined, p.width)
 	}
 	if joined && start > 0 {
-		top[len(top)-1] = ui.Dashed("├", "┤", ui.Hidden("↑", start), width)
-		content = ui.Torn(content, 0, all-end, width)
-	} else {
-		content = ui.Torn(content, start, all-end, width)
+		rule, above = ui.Dashed("├", "┤", ui.Hidden("↑", start), p.width), 0
 	}
-	if sticky {
-		content = ui.Unmarked(stickyHead(full, start, content, width))
+	content = ui.Torn(content, above, all-end, p.width)
+	if p.sticky {
+		content = ui.Unmarked(stickyHead(full, start, content, p.width))
 		content = hunkArrow(content, start, m.hunkShown(start, start+len(content)))
 	}
-	if agent {
-		content, m.agentPane.Pinned = stickyPrompt(full, start, content, width)
+	if p.agent {
+		content, m.agentPane.Pinned = stickyPrompt(full, start, content, p.width)
 		content = ui.Uncopied(content)
 	}
-	if len(head) > 0 {
-		top[len(top)-1] = edgesJoined(top[len(top)-1], head)
+	if len(p.head) > 0 {
+		rule = edgesJoined(rule, p.head)
+		if joined && p.border != "" {
+			rule = columnsJoined(rule, p.border, content[0])
+		}
+		p.top[len(p.top)-1] = rule
 	}
-	if joined && border != "" {
-		edges, first := []rune(ansi.Strip(border)), []rune(ansi.Strip(content[0]))
-		for col := 1; col < min(len(edges), len(first))-1; col++ {
-			if edges[col] != '┬' || first[col] != '│' {
-				continue
-			}
-			if on := []rune(ansi.Strip(top[len(top)-1])); col < len(on) && on[col] == '┴' {
-				top[len(top)-1] = ansi.Cut(top[len(top)-1], 0, col) + theme.CardLine.Render("┼") + ansi.Cut(top[len(top)-1], col+1, ui.Width(top[len(top)-1]))
-			} else {
-				top[len(top)-1] = ui.Joint(top[len(top)-1], col, "┬")
-			}
+	p.content = content
+}
+
+// columnsJoined: the head's bottom rule, the columns of the card under it
+// (its top border, gone; its first line) joined to it
+func columnsJoined(rule, border, first string) string {
+	edges, under := []rune(ansi.Strip(border)), []rune(ansi.Strip(first))
+	for col := 1; col < min(len(edges), len(under))-1; col++ {
+		if edges[col] != '┬' || under[col] != '│' {
+			continue
+		}
+		if on := []rune(ansi.Strip(rule)); col < len(on) && on[col] == '┴' {
+			rule = ansi.Cut(rule, 0, col) + theme.CardLine.Render("┼") + ansi.Cut(rule, col+1, ui.Width(rule))
+		} else {
+			rule = ui.Joint(rule, col, "┬")
 		}
 	}
+	return rule
+}
+
+func (p *paneDraw) stacked() string {
 	// The room left blank over what's pinned, right over the box, however
 	// short the tab.
 	gap := 0
-	if len(foot) > 0 || !agent && len(pinned) > 0 {
-		gap = max(avail-reserve-len(content)-len(pinned)-past, 0)
+	if len(p.foot) > 0 || !p.agent && len(p.pinned) > 0 {
+		gap = max(p.avail-p.reserve-len(p.content)-len(p.pinned)-p.past, 0)
 	}
-	body := append(append(append(content, make([]string, gap)...), pinned...), make([]string, past)...)
-	under := max(min(len(body), avail-len(foot)), 0)
-	content = append(ui.OverPop(body[:under], pop, under), foot...)
-	clip := lipgloss.NewStyle().MaxWidth(width)
-	lines := append([]string{}, top...)
-	for _, l := range content {
+	body := append(append(append(p.content, make([]string, gap)...), p.pinned...), make([]string, p.past)...)
+	under := max(min(len(body), p.avail-len(p.foot)), 0)
+	clip := lipgloss.NewStyle().MaxWidth(p.width)
+	lines := append([]string{}, p.top...)
+	for _, l := range append(ui.OverPop(body[:under], p.pop, under), p.foot...) {
 		lines = append(lines, clip.Render(l))
 	}
 	return strings.Join(lines, "\n")
