@@ -26,8 +26,7 @@ func (m *model) unsaved() []string {
 	if len(m.nvims) > 0 {
 		var dirs []string
 		for _, j := range m.nvims {
-			name, _ := j.where()
-			dirs = append(dirs, name)
+			dirs = append(dirs, j.where())
 		}
 		lost = append(lost, "neovim suspended in "+strings.Join(dirs, ", "))
 	}

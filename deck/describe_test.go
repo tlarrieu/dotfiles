@@ -154,7 +154,7 @@ func TestEditSettings(t *testing.T) {
 	if !slices.Contains(first.cmd.Args, settings.File()) || missing(settings.File()) {
 		t.Fatalf("not the settings: %q", first.cmd.Args)
 	}
-	if m.nvimUp || len(m.nvims) != 1 || !strings.Contains(m.note, "suspended in deck's settings · ctrl+,") {
+	if m.nvimUp || len(m.nvims) != 1 || m.note != "" {
 		t.Fatalf("suspended: up %v, %d kept, told %q", m.nvimUp, len(m.nvims), m.note)
 	}
 	if lost := m.unsaved(); len(lost) != 1 || lost[0] != "neovim suspended in deck's settings" {

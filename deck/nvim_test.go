@@ -373,7 +373,7 @@ func ready(m *model, dir string, open ...string) {
 func TestNvimSuspended(t *testing.T) {
 	m, _, ran, over := jobsModel(t)
 	ready(m, "/w/one", "drop a.rb")
-	if m.nvimUp || len(m.nvims) != 1 || !strings.Contains(m.note, "suspended in one") {
+	if m.nvimUp || len(m.nvims) != 1 || m.note != "" {
 		t.Fatalf("up %v, %d kept, told %q", m.nvimUp, len(m.nvims), m.note)
 	}
 	first := (*ran)[0]

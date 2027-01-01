@@ -179,12 +179,12 @@ type nvimJob struct {
 	settings bool // on deck's settings (ctrl+,): no row's, dir ""
 }
 
-// where: what it's told as, and the key back to it
-func (j *nvimJob) where() (name, key string) {
+// where: what it's told as
+func (j *nvimJob) where() string {
 	if j.settings {
-		return "deck's settings", "ctrl+,"
+		return "deck's settings"
 	}
-	return filepath.Base(j.dir), "t there"
+	return filepath.Base(j.dir)
 }
 
 // newJob: r's neovim, not started yet, listening on a socket of its own
@@ -275,8 +275,6 @@ func (m *model) gotNvimStopped(msg nvimStopped) tea.Cmd {
 	cmd := m.gotNvimOver(nvimOver{})
 	msg.job.open = nil
 	m.nvims = append(m.nvims, msg.job)
-	name, key := msg.job.where()
-	m.say("Neovim suspended in %s · %s: back to it", name, key)
 	return cmd
 }
 
