@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/board"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"deck/board"
 	codecheck "deck/check"
 	"deck/work"
 )

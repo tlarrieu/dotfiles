@@ -1,13 +1,13 @@
 package main
 
 import (
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -29,7 +29,7 @@ func (m *model) pickSpaces(title string, names []string, picked func([]string) t
 	var items []ui.PickItem
 	for _, s := range m.status.Spaces {
 		checked := slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, s.Name) })
-		items = append(items, ui.PickItem{Label: s.Name, Value: s.Name, Glyph: ui.Dim.Render(kindGlyph(s) + " "), Checked: checked})
+		items = append(items, ui.PickItem{Label: s.Name, Value: s.Name, Glyph: theme.Dim.Render(kindGlyph(s) + " "), Checked: checked})
 	}
 	m.picker = newPicker(nil, headed(title, ""), items, true, func(chosen []ui.PickItem) tea.Cmd {
 		is := map[string]bool{}

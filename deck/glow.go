@@ -1,10 +1,8 @@
 package main
 
 import (
-	"cmp"
 	"deck/board"
-	"deck/ui"
-	"math"
+	"deck/theme"
 	"slices"
 	"time"
 
@@ -15,12 +13,7 @@ import (
 // Without the theme's blue (an old theme): dimmed, still; a row to mark done
 // blinks instead.
 
-const (
-	glowPeriod = 2 * time.Second
-	glowFPS    = 12
-	glowLow    = 0.3 // at its dimmest: as much of the blue over the background
-	glowRise   = 0.7 // of glowPeriod, lighting up; the rest, dimming (steeper)
-)
+const glowFPS = 12
 
 type glowMsg time.Time
 
@@ -29,7 +22,7 @@ func (m *model) glowing() bool {
 		return true
 	}
 	r := m.selected()
-	if ui.GlowTo == "" || ui.GlowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil {
+	if theme.GlowTo == "" || theme.GlowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil {
 		return false
 	}
 	if r.Session == "" {
@@ -46,7 +39,7 @@ func (m *model) glowing() bool {
 // shown.
 func (m *model) rowsGlow() bool {
 	listW, _ := m.panes()
-	return listW > 0 && shippedGlows() && (m.verifyingAny() || slices.ContainsFunc(m.visible, func(r *board.Row) bool { return rowGlows(r) || m.subagents(ownRow(r)) > 0 }))
+	return listW > 0 && theme.Glows() && (m.verifyingAny() || slices.ContainsFunc(m.visible, func(r *board.Row) bool { return rowGlows(r) || m.subagents(ownRow(r)) > 0 }))
 }
 
 func rowGlows(r *board.Row) bool {
@@ -56,10 +49,10 @@ func rowGlows(r *board.Row) bool {
 // pulsing: s at this point of its pulse, for what's under way: smooth in the
 // theme's colors; without them, faint every other second.
 func (m *model) pulsing(s lipgloss.Style) lipgloss.Style {
-	if !shippedGlows() {
+	if !theme.Glows() {
 		return s.Faint(m.now.Unix()%2 == 1)
 	}
-	return glowed(s, glow(glowAt(m.glowNow())))
+	return theme.Glowed(s, theme.Glow(theme.GlowAt(m.glowNow())))
 }
 
 func plainly(s lipgloss.Style) lipgloss.Style { return s }
@@ -74,10 +67,10 @@ func (m *model) glowTick() tea.Cmd {
 }
 
 func (m *model) thinkingStyle() lipgloss.Style {
-	if ui.GlowTo == "" || ui.GlowFrom == "" {
-		return ui.Blue.Faint(true)
+	if theme.GlowTo == "" || theme.GlowFrom == "" {
+		return theme.Blue.Faint(true)
 	}
-	return ui.Fg(ui.Blend(ui.GlowTo, ui.GlowFrom, glowAt(m.glowNow())))
+	return theme.Fg(theme.Blend(theme.GlowTo, theme.GlowFrom, theme.GlowAt(m.glowNow())))
 }
 
 // pulsed: the label in its glow, the hint after it dim, grey, in step.
@@ -86,48 +79,18 @@ func (m *model) pulsed(label, hint string) string {
 	if hint == "" {
 		return drawn
 	}
-	g := glow(0) // no glow for the label: none
-	if ui.GlowTo != "" && ui.GlowFrom != "" {
-		g = glow(glowAt(m.glowNow()))
+	g := theme.Glow(0) // no glow for the label: none
+	if theme.GlowTo != "" && theme.GlowFrom != "" {
+		g = theme.Glow(theme.GlowAt(m.glowNow()))
 	}
-	return drawn + glowed(ui.Dim, g).Render(hint)
+	return drawn + theme.Glowed(theme.Dim, g).Render(hint)
 }
 
-// shippedGlows: false: the row blinks instead.
-func shippedGlows() bool { return ui.GlowFrom != "" && ui.GlowTones[""] != "" }
-
-// glow: how lit a row is; 0: not glowing.
-type glow float64
-
-func (m *model) shippedGlow(r *board.Row) glow {
-	if !r.Blink || !shippedGlows() {
+func (m *model) shippedGlow(r *board.Row) theme.Glow {
+	if !r.Blink || !theme.Glows() {
 		return 0
 	}
-	return glow(glowAt(m.glowNow()))
-}
-
-// glowFaint: how much of its color something faint keeps, glowing
-const glowFaint = 0.5
-
-// a faint s keeps glowFaint of its color first
-func glowed(s lipgloss.Style, g glow) lipgloss.Style {
-	if g == 0 {
-		return s
-	}
-	c := ""
-	switch fg := s.GetForeground().(type) {
-	case lipgloss.Color:
-		c = cmp.Or(ui.GlowTones[string(fg)], string(fg))
-	case lipgloss.NoColor:
-		c = ui.GlowTones[""]
-	}
-	if s.GetFaint() {
-		c = ui.Blend(c, ui.GlowFrom, glowFaint)
-	}
-	if c = ui.Blend(c, ui.GlowFrom, float64(g)); c == "" {
-		return s
-	}
-	return s.UnsetFaint().Foreground(lipgloss.Color(c))
+	return theme.Glow(theme.GlowAt(m.glowNow()))
 }
 
 func (m *model) glowNow() time.Time {
@@ -135,13 +98,4 @@ func (m *model) glowNow() time.Time {
 		return m.now
 	}
 	return m.glowAt
-}
-
-func glowAt(t time.Time) float64 {
-	phase := float64(t.UnixMilli()%glowPeriod.Milliseconds()) / float64(glowPeriod.Milliseconds())
-	lit := (1 - math.Cos(math.Pi*phase/glowRise)) / 2
-	if phase > glowRise {
-		lit = (1 + math.Cos(math.Pi*(phase-glowRise)/(1-glowRise))) / 2
-	}
-	return glowLow + (1-glowLow)*lit
 }

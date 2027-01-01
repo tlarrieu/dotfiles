@@ -2,7 +2,7 @@ package main
 
 import (
 	"deck/source"
-	"deck/ui"
+	"deck/theme"
 	"path/filepath"
 	"time"
 
@@ -14,7 +14,7 @@ func themeDir() string {
 	return filepath.Join(source.ConfigHome(), "deck")
 }
 
-func loadPalette() ui.Palette { return ui.LoadTheme(filepath.Join(themeDir(), "theme.json")) }
+func loadPalette() theme.Palette { return theme.Load(filepath.Join(themeDir(), "theme.json")) }
 
 func init() { loadPalette().Apply() }
 

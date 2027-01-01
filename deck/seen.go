@@ -5,7 +5,7 @@ import (
 	"deck/board"
 	"deck/files"
 	"deck/source"
-	"deck/ui"
+	"deck/theme"
 	"fmt"
 	"maps"
 	"os"
@@ -209,7 +209,7 @@ func newSince(at, since time.Time, mine bool) string {
 	if mine || since.IsZero() || !at.After(since) {
 		return ""
 	}
-	return ui.Accent.Render(" · new")
+	return theme.Accent.Render(" · new")
 }
 
 // seenFile: where the marks are kept, a line each: row key, when, activity,

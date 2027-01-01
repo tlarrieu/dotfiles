@@ -1,15 +1,15 @@
 package main
 
 import (
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
+	"deck/work"
 	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/work"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -602,9 +602,9 @@ func (m *model) diffContent(r *board.Row, tab, width int) []string {
 		if workDiff(r) {
 			from = filepath.Base(r.Dir)
 		}
-		return underCard([]string{m.spin.View() + ui.Blue.Render("fetching its diff from "+from)}, width)
+		return underCard([]string{m.spin.View() + theme.Blue.Render("fetching its diff from "+from)}, width)
 	case d.err != "" && len(d.files) == 0: // failed again after a fetch: the last one shown meanwhile
-		return underCard(ui.Wrap(d.err, width-4, ui.Red), width)
+		return underCard(ui.Wrap(d.err, width-4, theme.Red), width)
 	}
 	view := m.codeView(r)
 	if tab == tabNew {

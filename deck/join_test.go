@@ -2,7 +2,7 @@ package main
 
 import (
 	"deck/board"
-	"deck/ui"
+	"deck/glyphs"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +60,7 @@ func TestTwinMarks(t *testing.T) {
 	}
 	m.cursor = 2
 	m.look()
-	same("new", gMention, gUnpushed, gUnseen, agentFaces["done"].glyph)
+	same("new", glyphs.Mention, glyphs.Unpushed, gUnseen, agentFaces["done"].glyph)
 
 	m.cursor = 1
 	m.look()
@@ -74,13 +74,13 @@ func TestTwinMarks(t *testing.T) {
 	}
 
 	press(m, " ")
-	if same("acknowledged", gMention); own.Asks() || twin.Asks() {
+	if same("acknowledged", glyphs.Mention); own.Asks() || twin.Asks() {
 		t.Error("acknowledged on its other row, asking still")
 	}
 }
 
 // dots: a tree's, for tests to read: ○ with rows under it
-var dots = strings.NewReplacer(ui.GlyphBulletTie, "○", ui.GlyphBulletBend, "○", ui.GlyphBulletEnd, "●", ui.GlyphBullet, ".")
+var dots = strings.NewReplacer(glyphs.BulletTie, "○", glyphs.BulletBend, "○", glyphs.BulletEnd, "●", glyphs.Bullet, ".")
 
 // Pull requests sharing a ticket: one tree, their own children in from them
 func TestJoinDrawn(t *testing.T) {
@@ -148,7 +148,7 @@ func TestStackDrawn(t *testing.T) {
 	if got, want := draw(""), "○ticket\n├─○pr:1\n│ ╰─●pr:2\n╰─●pr:3"; got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got, want := draw("top"), ".pr:2"+gStack+" #1 "; got != want {
+	if got, want := draw("top"), ".pr:2"+glyphs.Stack+" #1 "; got != want {
 		t.Errorf("alone: %q, want %q", got, want)
 	}
 	if head := strings.Join(m.titleHead(top, 100), "\n"); !strings.Contains(head, "on #1") {

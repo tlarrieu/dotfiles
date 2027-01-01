@@ -2,7 +2,7 @@ package main
 
 import (
 	"deck/agentd/wire"
-	"deck/ui"
+	"deck/theme"
 	"strings"
 	"testing"
 
@@ -71,15 +71,15 @@ func TestContextColor(t *testing.T) {
 	for _, c := range []struct {
 		tokens, left, right int
 		lit, told           lipgloss.Style
-	}{{1, 1, 1, ui.Blue, ui.Dim}, {50, 8, 9, ui.Blue, ui.Dim}, {74, 12, 13, ui.Blue, ui.Dim}, {75, 12, 13, ui.Yellow, ui.Yellow.Faint(true)},
-		{89, 14, 15, ui.Yellow, ui.Yellow.Faint(true)}, {90, 14, 15, ui.Red, ui.Red.Faint(true)}, {100, 16, 16, ui.Red, ui.Red.Faint(true)}} {
+	}{{1, 1, 1, theme.Blue, theme.Dim}, {50, 8, 9, theme.Blue, theme.Dim}, {74, 12, 13, theme.Blue, theme.Dim}, {75, 12, 13, theme.Yellow, theme.Yellow.Faint(true)},
+		{89, 14, 15, theme.Yellow, theme.Yellow.Faint(true)}, {90, 14, 15, theme.Red, theme.Red.Faint(true)}, {100, 16, 16, theme.Red, theme.Red.Faint(true)}} {
 		m.running = map[string]wire.Info{"s": {Tokens: c.tokens, Window: 100}}
 		label := " " + itoa(c.tokens) + "% "
 		left := (38 - len(label)) / 2
 		right := 38 - len(label) - left
-		want := ui.Cyan.Render("╭"+strings.Repeat("─", left-c.left)) + line(c.lit, c.left) + c.told.Render(label) + line(c.lit, c.right) +
-			ui.Cyan.Render(strings.Repeat("─", right-c.right)+"╮")
-		if got := m.contextEdge([]string{""}, "s", 40, ui.Cyan, ui.Blue)[0]; got != want {
+		want := theme.Cyan.Render("╭"+strings.Repeat("─", left-c.left)) + line(c.lit, c.left) + c.told.Render(label) + line(c.lit, c.right) +
+			theme.Cyan.Render(strings.Repeat("─", right-c.right)+"╮")
+		if got := m.contextEdge([]string{""}, "s", 40, theme.Cyan, theme.Blue)[0]; got != want {
 			t.Errorf("%d%%:\n%q\nwant\n%q", c.tokens, got, want)
 		}
 	}
@@ -88,9 +88,9 @@ func TestContextColor(t *testing.T) {
 // The gauge and the border swap shades once I'm in the box
 func TestContextFocus(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	wasMuted, wasLine := ui.Muted, ui.CardLine
-	t.Cleanup(func() { ui.Muted, ui.CardLine = wasMuted, wasLine })
-	ui.Muted, ui.CardLine = ui.Fg("#111111"), ui.Fg("#222222")
+	wasMuted, wasLine := theme.Muted, theme.CardLine
+	t.Cleanup(func() { theme.Muted, theme.CardLine = wasMuted, wasLine })
+	theme.Muted, theme.CardLine = theme.Fg("#111111"), theme.Fg("#222222")
 	m, _ := demoModel(t)
 	resize(m, 160, 50)
 	pick(t, m, "api")
@@ -101,7 +101,7 @@ func TestContextFocus(t *testing.T) {
 			t.Errorf("%q, want %q…", card[0], want)
 		}
 	}
-	drawn(m.agentBox(m.selected(), 40), ui.CardLine, ui.Muted)
+	drawn(m.agentBox(m.selected(), 40), theme.CardLine, theme.Muted)
 	press(m, "i")
-	drawn(m.promptCard(m.ask, 40), ui.Muted, ui.CardLine)
+	drawn(m.promptCard(m.ask, 40), theme.Muted, theme.CardLine)
 }

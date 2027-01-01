@@ -2,15 +2,16 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/clean"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/clean"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -24,7 +25,7 @@ func spaceGlyph(s board.Space) string {
 	case s.Duty:
 		return gDuty
 	case s.Pinned:
-		return gPinned
+		return glyphs.Pinned
 	}
 	return kindGlyph(s)
 }
@@ -32,7 +33,7 @@ func spaceGlyph(s board.Space) string {
 // kindGlyph: a team's, else the project's status
 func kindGlyph(s board.Space) string {
 	if s.Team {
-		return gTeam
+		return glyphs.Team
 	}
 	if f, ok := faces[projectFace(s)]; ok {
 		return f.glyph
@@ -55,13 +56,13 @@ func projectFace(s board.Space) string {
 func healthSaid(health string) (string, lipgloss.Style) {
 	switch health {
 	case "onTrack":
-		return "on track", ui.Green
+		return "on track", theme.Green
 	case "atRisk":
-		return "at risk", ui.Yellow
+		return "at risk", theme.Yellow
 	case "offTrack":
-		return "off track", ui.Red
+		return "off track", theme.Red
 	}
-	return health, ui.Dim
+	return health, theme.Dim
 }
 
 // projectDetail: its page; its updates (their comments their replies) and
@@ -229,53 +230,37 @@ func (m *model) projectTab(r *board.Row, d *projectDetail, width int) []string {
 			if !ok {
 				f = faces["TICKET_UNSTARTED"]
 			}
-			told := "  " + progressMark(ms.Progress) + " "
+			told := "  " + glyphs.Filled(ms.Progress) + " "
 			due := ui.Span{}
 			if at, err := time.ParseInLocation("2006-01-02", ms.TargetDate, time.Local); err == nil {
-				style := ui.Dim
+				style := theme.Dim
 				if ms.Status != "done" {
-					style = dueStyle(at, m.now, ui.Dim)
+					style = dueStyle(at, m.now, theme.Dim)
 				}
-				due = ui.Span{Text: "  " + gDue + " " + at.Format("Jan 2"), Style: style, Url: ""}
+				due = ui.Span{Text: "  " + glyphs.Due + " " + at.Format("Jan 2"), Style: style, Url: ""}
 			}
-			room := max(min(names, inner-3-ui.Width(told)-ui.Width("  "+gDue+" Jan 02")), 1)
-			name := ui.Pad(ui.Hyperlink(ui.Plain().Render(ui.Cut(ms.Name, room)), ms.URL), room)
+			room := max(min(names, inner-3-ui.Width(told)-ui.Width("  "+glyphs.Due+" Jan 02")), 1)
+			name := ui.Pad(ui.Hyperlink(theme.Plain().Render(ui.Cut(ms.Name, room)), ms.URL), room)
 			stones = append(stones, ui.Cut(f.style.Render(f.glyph+" ")+" "+name+f.style.Render(told)+due.Style.Render(due.Text), inner))
 		}
 		for _, l := range append(slices.Clone(p.Documents), p.Links...) {
-			linked = append(linked, ui.Dim.Render(ui.GlyphPaperclip+" ")+" "+ui.Hyperlink(ui.Plain().Render(ui.Cut(cmp.Or(l.Title, l.URL), max(inner-3, 1))), l.URL))
+			linked = append(linked, theme.Dim.Render(glyphs.Paperclip+" ")+" "+ui.Hyperlink(theme.Plain().Render(ui.Cut(cmp.Or(l.Title, l.URL), max(inner-3, 1))), l.URL))
 		}
 		if p.Description != "" {
-			part(ui.Wrap(p.Description, inner, ui.Soft))
+			part(ui.Wrap(p.Description, inner, theme.Soft))
 		}
 		part(titled("Milestones", stones))
 		part(titled("Documents and links", linked))
 	}
 	part(m.countTickets(s.Key, inner))
 	if state == nil {
-		desc := []string{ui.Dim.Render("No description")}
+		desc := []string{theme.Dim.Render("No description")}
 		if text := strings.TrimSpace(d.Project.Content); text != "" {
-			desc = ui.Markdown(text, inner, ui.Plain())
+			desc = ui.Markdown(text, inner, theme.Plain())
 		}
 		part(desc)
 	}
 	return append(cardBox(card, width), state...)
-}
-
-// progressSlices: a hexagon by sixths done: none, one…, all
-var progressSlices = [...]string{ui.GlyphHexagon, "󰫃", "󰫄", "󰫅", "󰫆", "󰫇", ui.GlyphHexagonOn}
-
-// progressMark: some done shows, and full is all done only
-func progressMark(pct int) string {
-	last := len(progressSlices) - 1
-	at := (pct*last + 50) / 100
-	switch {
-	case pct >= 100:
-		at = last
-	case pct > 0:
-		at = min(max(at, 1), last-1)
-	}
-	return progressSlices[at]
 }
 
 // titled: lines under their name; nil: none
@@ -283,40 +268,40 @@ func titled(name string, lines []string) []string {
 	if lines == nil {
 		return nil
 	}
-	return append([]string{ui.Dim.Bold(true).Render(name)}, lines...)
+	return append([]string{theme.Dim.Bold(true).Render(name)}, lines...)
 }
 
 func (m *model) projectFacts(r *board.Row, d *projectDetail, inner int) []string {
 	s := r.Head
 	var head []string
-	bar := ui.Plain()
+	bar := theme.Plain()
 	if f, ok := faces[projectFace(*s)]; ok {
 		bar = f.style
 		head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(strings.ToLower(s.State)))
 	} else if s.State != "" {
-		head = append(head, ui.Plain().Render(strings.ToLower(s.State)))
+		head = append(head, theme.Plain().Render(strings.ToLower(s.State)))
 	}
 	if s.Progress >= 0 {
-		head = append(head, bar.Render(progressMark(s.Progress)+" "))
+		head = append(head, bar.Render(glyphs.Filled(s.Progress)+" "))
 	}
 	if f, ok := faces[board.PriorityFace(s.Priority)]; ok {
 		head = append(head, f.style.Render(f.glyph+" "))
 	}
 	switch s.Lead {
 	case "":
-		head = append(head, ui.Dim.Render(gUnassigned+" "))
+		head = append(head, theme.Dim.Render(glyphs.Unassigned+" "))
 	case "me":
-		head = append(head, ui.Accent.Render(gAssignee+" me"))
+		head = append(head, theme.Accent.Render(glyphs.Assignee+" me"))
 	default:
-		head = append(head, ui.Dim.Render(gAssignee+" ")+ui.Plain().Render(s.Lead))
+		head = append(head, theme.Dim.Render(glyphs.Assignee+" ")+theme.Plain().Render(s.Lead))
 	}
 	if said, style := healthSaid(s.Health); said != "" {
 		head = append(head, style.Render(said))
 	}
 	if d != nil && len(d.Project.Labels) > 0 {
-		head = append(head, ui.Dim.Render(gLabel+" ")+ui.Plain().Render(strings.Join(d.Project.Labels, ", ")))
+		head = append(head, theme.Dim.Render(glyphs.Label+" ")+theme.Plain().Render(strings.Join(d.Project.Labels, ", ")))
 	}
-	out := []string{ui.Cut(strings.Join(head, ui.Dim.Render(" · ")), inner)}
+	out := []string{ui.Cut(strings.Join(head, theme.Dim.Render(" · ")), inner)}
 	var where, when facts
 	if s.Teams != "" {
 		where.add(val(s.Teams))
@@ -333,7 +318,7 @@ func (m *model) projectFacts(r *board.Row, d *projectDetail, inner int) []string
 		}
 	}
 	if !s.Due.IsZero() {
-		style := ui.Plain()
+		style := theme.Plain()
 		if s.Type != "completed" && s.Type != "canceled" {
 			style = dueStyle(s.Due, m.now, style)
 		}
@@ -378,7 +363,7 @@ func (m *model) countTickets(space string, width int) []string {
 		}
 	}
 	if len(all) == 0 {
-		return []string{ui.Dim.Render("No open ticket")}
+		return []string{theme.Dim.Render("No open ticket")}
 	}
 	slices.SortStableFunc(all, func(a, b *status) int {
 		return cmp.Or(slices.Compare(a.rank[:], b.rank[:]), strings.Compare(a.name, b.name))
@@ -390,10 +375,10 @@ func (m *model) countTickets(space string, width int) []string {
 	out := titled("Tickets", []string{})
 	for _, s := range all {
 		f := faces[s.face]
-		out = append(out, ui.Cut(f.style.Render(f.glyph+" ")+" "+ui.Pad(ui.Plain().Render(s.name), wide)+"  "+ui.Plain().Render(fmt.Sprintf("%*d", most, s.n)), width))
+		out = append(out, ui.Cut(f.style.Render(f.glyph+" ")+" "+ui.Pad(theme.Plain().Render(s.name), wide)+"  "+theme.Plain().Render(fmt.Sprintf("%*d", most, s.n)), width))
 	}
 	if cycle > 0 {
-		out = append(out, "", ui.Cut(ui.Dim.Render("current cycle: ")+ui.Plain().Render(ui.Plural(cycle, "ticket"))+ui.Dim.Render(fmt.Sprintf(", %d closed", over)), width))
+		out = append(out, "", ui.Cut(theme.Dim.Render("current cycle: ")+theme.Plain().Render(ui.Plural(cycle, "ticket"))+theme.Dim.Render(fmt.Sprintf(", %d closed", over)), width))
 	}
 	return out
 }
@@ -404,7 +389,7 @@ func (m *model) countTickets(space string, width int) []string {
 func (m *model) headFacts(r *board.Row) []string {
 	marks := m.marks(r, false, plainly, 0)
 	if m.noteOf(r) != "" {
-		marks = ui.Dim.Render(gAnnotation+" ") + marks
+		marks = theme.Dim.Render(gAnnotation+" ") + marks
 	}
 	if m.syncing[syncKey(r)] > 0 {
 		marks = m.spin.View() + marks
@@ -415,7 +400,7 @@ func (m *model) headFacts(r *board.Row) []string {
 	}
 	if s.Type == "completed" || s.Type == "canceled" {
 		if s.Duty || s.Pinned { // that glyph in its status's place
-			return []string{marks, ui.BandDim.Render(strings.ToLower(s.State) + " ")}
+			return []string{marks, theme.BandDim.Render(strings.ToLower(s.State) + " ")}
 		}
 		return []string{marks}
 	}
@@ -424,11 +409,11 @@ func (m *model) headFacts(r *board.Row) []string {
 		health = style.Render(said) + "  "
 	}
 	if s.Progress >= 0 {
-		progress = ui.BandDim.Render(progressMark(s.Progress) + " ")
+		progress = theme.BandDim.Render(glyphs.Filled(s.Progress) + " ")
 	}
 	if !s.Due.IsZero() {
-		style := dueStyle(s.Due, m.now, ui.BandDim)
-		due = style.Render(fmt.Sprintf("%s %s ", gDue, s.Due.Format("Jan 02")))
+		style := dueStyle(s.Due, m.now, theme.BandDim)
+		due = style.Render(fmt.Sprintf("%s %s ", glyphs.Due, s.Due.Format("Jan 02")))
 	}
 	return []string{marks, health, due, progress}
 }
@@ -632,8 +617,8 @@ func (m *model) updateProject(r *board.Row) tea.Cmd {
 				return doneMsg{note: what + ": update posted", rerun: commentTrackers(r), edit: edit, shown: true}
 			})
 		})
-		m.ask.lead = ui.Dim.Render(lower(chosen[0].Label) + ", status update on ")
-		m.ask.glyphPrompt(gComment)
+		m.ask.lead = theme.Dim.Render(lower(chosen[0].Label) + ", status update on ")
+		m.ask.glyphPrompt(glyphs.Comment)
 		m.backTo(key)
 		people, read := m.mentionsFor(r)
 		m.ask.people = people

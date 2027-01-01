@@ -1,7 +1,10 @@
 package main
 
 import (
-	"deck/ui"
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
+	"deck/work"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,9 +13,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
-	"deck/work"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -55,7 +55,7 @@ func TestCodeFlips(t *testing.T) {
 		t.Fatalf("on %d:\n%s", m.shownTab(), v)
 	}
 	press(m, "3")
-	if v := screen(m); m.shownTab() != tabDiff || strings.Contains(v, gUnseen+" Code") || !strings.Contains(v, " Code │"+m.codeCount(r, tabDiff)) || !strings.Contains(v, gCapRight+pillCount(1)+gCapRight) || !strings.Contains(v, "deux") {
+	if v := screen(m); m.shownTab() != tabDiff || strings.Contains(v, gUnseen+" Code") || !strings.Contains(v, " Code │"+m.codeCount(r, tabDiff)) || !strings.Contains(v, glyphs.CapRight+pillCount(1)+glyphs.CapRight) || !strings.Contains(v, "deux") {
 		t.Fatalf("3 again, on %d:\n%s", m.shownTab(), v)
 	}
 	recode(m, s, codeReply(linesDiff, freshDiff))
@@ -64,7 +64,7 @@ func TestCodeFlips(t *testing.T) {
 	}
 	press(m, "3")
 	m.Update(pressed(" "))
-	if m.shownTab() != tabDiff || m.codeUnseen(r) || strings.Contains(screen(m), gUnseen+" Code") || strings.Contains(screen(m), gCapRight+pillCount(1)+gCapRight) {
+	if m.shownTab() != tabDiff || m.codeUnseen(r) || strings.Contains(screen(m), gUnseen+" Code") || strings.Contains(screen(m), glyphs.CapRight+pillCount(1)+glyphs.CapRight) {
 		t.Errorf("space: not seen at once, on %d", m.shownTab())
 	}
 }
@@ -193,7 +193,7 @@ func TestLocalLines(t *testing.T) {
 		}
 		v := m.View()
 		for _, l := range strings.Split(v, "\n") {
-			if thick := strings.Contains(l, ui.Yellow.Render("┃")); thick != strings.Contains(ansi.Strip(l), "onze") {
+			if thick := strings.Contains(l, theme.Yellow.Render("┃")); thick != strings.Contains(ansi.Strip(l), "onze") {
 				t.Errorf("%d wide, marked local %v: %q", width, thick, ansi.Strip(l))
 			}
 		}
@@ -340,7 +340,7 @@ func TestLinesTo(t *testing.T) {
 	m, s, r := prCheckout(t, localLines)
 	bottom := func() string { l := strings.Split(screen(m), "\n"); return l[len(l)-1] }
 	drawn(m, "c")
-	if !m.lineOn() || !m.lines.agent || !strings.Contains(bottom(), gModeLines+" "+gAgents) {
+	if !m.lineOn() || !m.lines.agent || !strings.Contains(bottom(), glyphs.ModeLines+" "+gAgents) {
 		t.Fatalf("c: %+v, %q", m.lines, bottom())
 	}
 	noteOn(t, m, 2, "Say two")
@@ -348,7 +348,7 @@ func TestLinesTo(t *testing.T) {
 		t.Fatal("c: not a note")
 	}
 	drawn(m, "esc", "C")
-	if !m.lineOn() || m.lines.agent || !strings.Contains(bottom(), gModeLines+" "+gGitHub) {
+	if !m.lineOn() || m.lines.agent || !strings.Contains(bottom(), glyphs.ModeLines+" "+glyphs.GitHub) {
 		t.Fatalf("C: %+v, %q", m.lines, bottom())
 	}
 	for m.paneCodes[m.lines.at].right.num != 11 || m.lines.stop != "" {
@@ -362,7 +362,7 @@ func TestLinesTo(t *testing.T) {
 		drawn(m, "k")
 	}
 	drawn(m, "c")
-	if v := screen(m); m.ask == nil || !strings.Contains(v, "┆ "+gGitHub+"  a comment, in markdown") {
+	if v := screen(m); m.ask == nil || !strings.Contains(v, "┆ "+glyphs.GitHub+"  a comment, in markdown") {
 		t.Fatalf("no box:\n%s", v)
 	}
 	typed(m, "For them")
@@ -370,7 +370,7 @@ func TestLinesTo(t *testing.T) {
 	if got := s.lastOf("github_draft_comment"); got != "github_draft_comment acme/api 4127 abc123 a.rb RIGHT  2 For them" {
 		t.Errorf("posted %q", got)
 	}
-	wantIn(t, screen(m), gAgents+" not sent", "Say two", "For them", gGitHub+" open · bob")
+	wantIn(t, screen(m), gAgents+" not sent", "Say two", "For them", glyphs.GitHub+" open · bob")
 }
 
 // GitHub's numbers, not the checkout's; and what isn't in its diff refused
@@ -440,8 +440,8 @@ func TestThreadBars(t *testing.T) {
 	for name, c := range map[string]struct {
 		t    thread
 		want lipgloss.Style
-	}{"a note": {thread{Note: 1}, ui.Magenta}, "sent": {thread{Note: 1, NoteSent: true}, ui.Dim}, "its box": {thread{MarkOnly: true, ToAgent: true}, ui.Magenta},
-		"a thread": {thread{}, ui.Cyan}, "a draft": {thread{Draft: true}, ui.Cyan}, "resolved": {thread{Resolved: true}, ui.Dim}} {
+	}{"a note": {thread{Note: 1}, theme.Magenta}, "sent": {thread{Note: 1, NoteSent: true}, theme.Dim}, "its box": {thread{MarkOnly: true, ToAgent: true}, theme.Magenta},
+		"a thread": {thread{}, theme.Cyan}, "a draft": {thread{Draft: true}, theme.Cyan}, "resolved": {thread{Resolved: true}, theme.Dim}} {
 		if got := threadBar(c.t); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v", name, got)
 		}

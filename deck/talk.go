@@ -2,13 +2,13 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -613,7 +613,7 @@ func accentCols(line string, from, to int) string {
 	if from >= to {
 		return line
 	}
-	return ui.CutCols(line, 0, from) + "\x1b[0m" + ui.FrameLit.Render(ansi.Strip(ui.CutCols(line, from, to))) + ui.CutCols(line, to, width)
+	return ui.CutCols(line, 0, from) + "\x1b[0m" + theme.FrameLit.Render(ansi.Strip(ui.CutCols(line, from, to))) + ui.CutCols(line, to, width)
 }
 
 // talkScroll: the scroll centering s, its top kept in sight if taller than

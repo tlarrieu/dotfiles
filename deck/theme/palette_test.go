@@ -1,4 +1,4 @@
-package ui
+package theme
 
 import (
 	"fmt"
@@ -33,9 +33,9 @@ func TestPaletteSwitch(t *testing.T) {
 	write("dark.json", `{"accent": "#6ba6f0", "band": "#303f52", "bg": "#17140f", "fg": "#d0cbc2"}`)
 
 	link("light")
-	light := LoadTheme(filepath.Join(dir, "theme.json"))
+	light := Load(filepath.Join(dir, "theme.json"))
 	link("dark")
-	dark := LoadTheme(filepath.Join(dir, "theme.json"))
+	dark := Load(filepath.Join(dir, "theme.json"))
 
 	if got := light.Band.GetBackground(); got != lipgloss.Color("#b4bdc5") {
 		t.Errorf("light band %v", got)
@@ -56,7 +56,7 @@ func TestPaletteSwitch(t *testing.T) {
 	}
 
 	_ = os.Remove(filepath.Join(dir, "theme.json"))
-	if p := LoadTheme(filepath.Join(dir, "theme.json")); !p.Band.GetReverse() || !p.prompt.GetBold() {
+	if p := Load(filepath.Join(dir, "theme.json")); !p.Band.GetReverse() || !p.prompt.GetBold() {
 		t.Error("no fallback without a theme")
 	}
 }
@@ -66,7 +66,7 @@ func TestPaletteSwitch(t *testing.T) {
 func TestFoundAsNvim(t *testing.T) {
 	dir := t.TempDir()
 	writeTheme(t, filepath.Join(dir, "theme.json"), `{"accent": "#d9541c", "band": "#ebbfa7", "bg": "#f4ede4", "fg": "#2b2826"}`)
-	p := LoadTheme(filepath.Join(dir, "theme.json"))
+	p := Load(filepath.Join(dir, "theme.json"))
 	for _, c := range []struct {
 		name      string
 		got, want any

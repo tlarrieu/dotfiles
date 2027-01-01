@@ -2,14 +2,15 @@ package main
 
 import (
 	"cmp"
+	"deck/agentd/wire"
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/agentd/wire"
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -26,11 +27,11 @@ var serverFaces = []struct {
 	style         *lipgloss.Style
 	word          string
 }{
-	{"needs-auth", gPending, &ui.Yellow, "to sign in to"},
-	{"failed", gFailure, &ui.Red, "failed"},
-	{"pending", gPending, &ui.Blue, "connecting"},
-	{"connected", gSuccess, &ui.Green, ""},
-	{"disabled", gFailure, &ui.Dim, "off"},
+	{"needs-auth", glyphs.Pending, &theme.Yellow, "to sign in to"},
+	{"failed", glyphs.Failure, &theme.Red, "failed"},
+	{"pending", glyphs.Pending, &theme.Blue, "connecting"},
+	{"connected", glyphs.Success, &theme.Green, ""},
+	{"disabled", glyphs.Failure, &theme.Dim, "off"},
 }
 
 var mcpDone = map[string]string{"reconnect": "Reconnected to", "enable": "Turned on", "disable": "Turned off", "logout": "Signed out of"}
@@ -121,7 +122,7 @@ func serverRank(s wire.Server) int {
 }
 
 func serverItem(s wire.Server) ui.PickItem {
-	it := ui.PickItem{Value: s.Name, Label: s.Name, Glyph: ui.Dim.Render(gPending + " "), Note: s.Status}
+	it := ui.PickItem{Value: s.Name, Label: s.Name, Glyph: theme.Dim.Render(glyphs.Pending + " "), Note: s.Status}
 	if i := serverRank(s); i >= 0 {
 		f := serverFaces[i]
 		it.Glyph, it.Note = f.style.Render(f.glyph+" "), f.word
@@ -196,7 +197,7 @@ func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
 		items = append(items, can[w])
 	}
 	it := serverItem(s)
-	m.picker = newPicker(r, headed("MCP server ", s.Name, ui.Dim.Render("  "+it.Note)), items, false, func(chosen []ui.PickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("MCP server ", s.Name, theme.Dim.Render("  "+it.Note)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		if len(chosen) == 0 {
 			return nil
 		}

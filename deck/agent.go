@@ -1,6 +1,10 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/source"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"errors"
 	"fmt"
@@ -11,9 +15,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"deck/source"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -263,12 +264,12 @@ func (m *model) agentBusy() bool {
 }
 
 func unspawnedTab(why string, width int) []string {
-	out := []string{"", ui.Red.Render(gAgentSpawning+" ") + " " + ui.Bold.Render("No agent started"), ""}
+	out := []string{"", theme.Red.Render(gAgentSpawning+" ") + " " + theme.Bold.Render("No agent started"), ""}
 	if r, n := utf8.DecodeRuneInString(why); r != utf8.RuneError {
 		why = string(unicode.ToUpper(r)) + why[n:] // agent-pr's, mid-sentence: "could not fetch…"
 	}
-	out = append(out, ui.Wrap(why, width, ui.Red)...)
-	return append(out, "", ui.Dim.Render("x: dismiss  f: try again"))
+	out = append(out, ui.Wrap(why, width, theme.Red)...)
+	return append(out, "", theme.Dim.Render("x: dismiss  f: try again"))
 }
 
 // box: turn's card, its last one's first lines as boxed already: a long turn's
@@ -290,9 +291,9 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	live := m.liveLines(session, max(width-4, 1))
 	switch {
 	case log == nil:
-		return underCard([]string{m.spin.View() + ui.Blue.Render("reading its transcript")}, width)
+		return underCard([]string{m.spin.View() + theme.Blue.Render("reading its transcript")}, width)
 	case log.err != "":
-		return underCard(ui.Wrap(log.err, width-4, ui.Red), width)
+		return underCard(ui.Wrap(log.err, width-4, theme.Red), width)
 	case len(log.entries) == 0 && len(live) > 0 && !running: // why its turn failed, say
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
@@ -316,7 +317,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
 		label := m.thinkingLabel(log.asked, log.spent.Tokens)
 		if e := m.retrying(session); e != nil { // under what it said
-			turn = withLive(turn, ui.Wrap(e.Text, max(width-4, 1), ui.Red))
+			turn = withLive(turn, ui.Wrap(e.Text, max(width-4, 1), theme.Red))
 			label = gThinking + " Retrying, " + e.Name
 		}
 		last = m.working(log.box(turn, width), label, width)
@@ -329,7 +330,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		if m.older == session {
 			said = "Reading what came before…"
 		}
-		return slices.Concat([]string{ui.Dim.Render(ui.Cut(said, width))}, log.lines, last)
+		return slices.Concat([]string{theme.Dim.Render(ui.Cut(said, width))}, log.lines, last)
 	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
 }
@@ -422,7 +423,7 @@ func fitting(label string, room int) string {
 }
 
 func cardFoot(label string, width int) string {
-	return ui.CardLine.Render("╰─ ") + label + ui.CardLine.Render(" "+strings.Repeat("─", max(width-5-ui.Width(label), 0))+"╯")
+	return theme.CardLine.Render("╰─ ") + label + theme.CardLine.Render(" "+strings.Repeat("─", max(width-5-ui.Width(label), 0))+"╯")
 }
 
 func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
@@ -437,7 +438,7 @@ func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, 
 		}
 		card := cardBox(turn, width)
 		if label := fitting(took[i], width-5); label != "" && ui.Width(label) <= width-5 {
-			card[len(card)-1] = cardFoot(ui.Dim.Render(label), width)
+			card[len(card)-1] = cardFoot(theme.Dim.Render(label), width)
 		}
 		if i == len(turns)-1 {
 			return cards, last, card
@@ -538,10 +539,10 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			if line, failed := toolsSummary(entries[i:end]); line != "" {
 				if failed > 0 {
-					failed := ui.Red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
+					failed := theme.Red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
 					line = ui.Cut(line, max(width-2-ui.Width(failed), 1)) + failed
 				}
-				out = append(out, ui.Green.Render(ui.GlyphBullet+" ")+ui.Cut(line, max(width-2, 1)), "")
+				out = append(out, theme.Green.Render(glyphs.Bullet+" ")+ui.Cut(line, max(width-2, 1)), "")
 				calls = append(calls, [2]int{start, len(out)})
 				i = end - 1
 				continue
@@ -549,18 +550,18 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			said := ui.WrapCopied(e.Text, width-2, ui.Bold)
+			said := ui.WrapCopied(e.Text, width-2, theme.Bold)
 			if transcript.Cancelled(entries, i) {
-				said = cancelledAfter(said, width-2, ui.Bold)
+				said = cancelledAfter(said, width-2, theme.Bold)
 			}
-			hang(ui.Bold.Render(gPrompt+" "), "  ", said)
+			hang(theme.Bold.Render(gPrompt+" "), "  ", said)
 			out = append(out, cardRule)
 		case transcript.Text:
-			hang(ui.Plain().Render(ui.GlyphBullet+" "), "  ", ui.MarkdownCopied(e.Text, width-2, ui.Plain()))
+			hang(theme.Plain().Render(glyphs.Bullet+" "), "  ", ui.MarkdownCopied(e.Text, width-2, theme.Plain()))
 			out = append(out, "")
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, outputLines, open) {
-				out = append(out, ui.WrapCopied("  "+l, width, ui.Dim)...)
+				out = append(out, ui.WrapCopied("  "+l, width, theme.Dim)...)
 			}
 			out = append(out, "")
 		case transcript.Tool:
@@ -569,15 +570,15 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 				out = append(out, openTool(e, tied, width)...)
 				break
 			}
-			head := toolLead(tied) + ui.Bold.Render(e.Name)
+			head := toolLead(tied) + theme.Bold.Render(e.Name)
 			if e.Text != "" {
-				head += " " + ui.CutCopied(e.Text, max(width-ui.Width(head)-1, 1), ui.Dim)
+				head += " " + ui.CutCopied(e.Text, max(width-ui.Width(head)-1, 1), theme.Dim)
 			}
 			out = append(out, head)
 		case transcript.Result:
-			style := ui.Dim
+			style := theme.Dim
 			if e.Error {
-				style = ui.Red
+				style = theme.Red
 			}
 			lead, rest := resultLead(entries, i)
 			if open {
@@ -599,11 +600,11 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			out = append(out, lead+ui.CutCopied(first, max(width-3, 1), style))
 			if e.Lines > 1 {
-				out = append(out, rest+ui.Dim.Render(fmt.Sprintf("… +%d lines", e.Lines-1))+hintTools())
+				out = append(out, rest+theme.Dim.Render(fmt.Sprintf("… +%d lines", e.Lines-1))+hintTools())
 			}
 			out = append(out, resultGap(entries, i))
 		case transcript.Compacted:
-			out = append(out, ui.Dim.Render("— the context got compacted here —"), "")
+			out = append(out, theme.Dim.Render("— the context got compacted here —"), "")
 		}
 		if e.Kind == transcript.Prompt || e.Kind == transcript.Text {
 			said = append(said, [2]int{start, len(out)})
@@ -625,7 +626,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 		}
 	}
-	drawn(said, func(s string) string { return toned(s, ui.Past) })
+	drawn(said, func(s string) string { return toned(s, theme.Past) })
 	drawn(calls, softened)
 	drawn(kept, func(s string) string { return s })
 	for j := range out {
@@ -686,13 +687,13 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	n := len(lines) - 1
 	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
 	if ui.Width(last)+ui.Width(cancelled) > width {
-		return append(lines[:n+1:n+1], ui.MarkCopy(ui.CopyEnd, "")+ui.Dim.Render(ui.Cut(cancelledAlone, width)))
+		return append(lines[:n+1:n+1], ui.MarkCopy(ui.CopyEnd, "")+theme.Dim.Render(ui.Cut(cancelledAlone, width)))
 	}
 	mark := ""
 	if end := strings.Index(lines[n], ui.CopyMarkEnd); strings.HasPrefix(lines[n], ui.CopyMark) {
 		mark = lines[n][:end+len(ui.CopyMarkEnd)]
 	}
-	return append(lines[:n:n], mark+style.Render(last)+ui.MarkCopy(ui.CopyEnd, "")+ui.Dim.Render(cancelled))
+	return append(lines[:n:n], mark+style.Render(last)+ui.MarkCopy(ui.CopyEnd, "")+theme.Dim.Render(cancelled))
 }
 
 func promptAlone(turn []string) bool {
@@ -706,17 +707,17 @@ func faint(s string) string {
 
 // softened: soft throughout, its colors kept; faint without a theme.
 func softened(s string) string {
-	if colorOn(ui.Soft) == "" {
+	if colorOn(theme.Soft) == "" {
 		return faint(s)
 	}
 	dot := ""
-	for _, lead := range []string{ui.GlyphBullet + " ", ui.GlyphBulletTie + " ", ui.GlyphLinkLast + " ", ui.GlyphLinkTee + " ", ui.ToolBar} {
-		if rest, ok := strings.CutPrefix(s, ui.Green.Render(lead)); ok {
-			dot, s = ui.Green.Faint(true).Render(lead), rest
+	for _, lead := range []string{glyphs.Bullet + " ", glyphs.BulletTie + " ", glyphs.LinkLast + " ", glyphs.LinkTee + " ", ui.ToolBar} {
+		if rest, ok := strings.CutPrefix(s, theme.Green.Render(lead)); ok {
+			dot, s = theme.Green.Faint(true).Render(lead), rest
 			break
 		}
 	}
-	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), ui.Soft)
+	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), theme.Soft)
 }
 
 // colorOn: what sets style's color; "" for none, no theme.
@@ -888,13 +889,13 @@ func stickyPrompt(full []string, start int, lines []string, width int) (out []st
 		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
 		tail, last := "", text(prompt[len(prompt)-1])
 		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == cancelledAlone {
-			tail = ui.Dim.Render(cancelled)
+			tail = theme.Dim.Render(cancelled)
 		}
 		cutLine := prompt[pinnedPromptLines-1]
 		inner := max(width-2, 1)
 		keep := min(ui.Width(text(cutLine)), max(inner-2-ui.Width(tail), 0))
 		prompt = append(prompt[:pinnedPromptLines-1:pinnedPromptLines-1],
-			ui.CardLine.Render("│")+ui.Pad(ansi.Truncate(ansi.Cut(cutLine, 1, 1+inner), keep+1, "…")+tail, inner)+ui.CardLine.Render("│"))
+			theme.CardLine.Render("│")+ui.Pad(ansi.Truncate(ansi.Cut(cutLine, 1, 1+inner), keep+1, "…")+tail, inner)+theme.CardLine.Render("│"))
 	}
 	head := len(prompt) + 2
 	if start+head <= rule { // a long one's last lines in sight still

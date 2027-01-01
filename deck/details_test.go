@@ -1,6 +1,11 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/source"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"fmt"
 	"regexp"
@@ -12,10 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
-
-	"deck/board"
-	"deck/source"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -306,9 +307,9 @@ func TestActivityPushes(t *testing.T) {
 		}}
 	lines, stops := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, ui.GlyphBulletTie+" ada pushed 2 commits · 2h ago", "\n  ├─"+ui.GlyphBulletEnd+" aaa1111 Start it", "\n  ╰─"+ui.GlyphBulletEnd+" bbb2222 Test it", "╭",
-		"dave commented", "Between the pushes", ui.GlyphBullet+" ada force-pushed bbb2222 → ccc3333", "\n\n",
-		ui.GlyphBulletTie+" ada pushed a commit · 1h ago", "\n  ╰─"+ui.GlyphBulletEnd+" ddd4444 Fix it")
+	inOrder(t, v, glyphs.BulletTie+" ada pushed 2 commits · 2h ago", "\n  ├─"+glyphs.BulletEnd+" aaa1111 Start it", "\n  ╰─"+glyphs.BulletEnd+" bbb2222 Test it", "╭",
+		"dave commented", "Between the pushes", glyphs.Bullet+" ada force-pushed bbb2222 → ccc3333", "\n\n",
+		glyphs.BulletTie+" ada pushed a commit · 1h ago", "\n  ╰─"+glyphs.BulletEnd+" ddd4444 Fix it")
 	if len(stops) != 1 || stops[0].key != "c1" {
 		t.Errorf("stops: %+v", stops)
 	}
@@ -334,7 +335,7 @@ func TestActivityPushesJoined(t *testing.T) {
 		}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, "ada pushed 3 commits\n", "├─"+ui.GlyphBulletEnd+" aaa1111 Start it · 9h ago\n", "├─"+ui.GlyphBulletEnd+" bbb2222 long", "… · 8h ago\n", "╰─"+ui.GlyphBulletEnd+" ccc3333 Test it · 7h ago\n",
+	inOrder(t, v, "ada pushed 3 commits\n", "├─"+glyphs.BulletEnd+" aaa1111 Start it · 9h ago\n", "├─"+glyphs.BulletEnd+" bbb2222 long", "… · 8h ago\n", "╰─"+glyphs.BulletEnd+" ccc3333 Test it · 7h ago\n",
 		"dave pushed a commit · 6h ago\n", "ddd4444 Help\n",
 		"ada pushed 2 commits\n", "eee5555 Fix it · 5h ago\n", "fff6666 Name it · 3h ago\n", "Between the pushes",
 		"ada pushed a commit · 2h ago\n", "abc7777 Answer\n", "force-pushed abc7777 → abd8888 · 1h ago")
@@ -360,9 +361,9 @@ func TestActivityForcePushes(t *testing.T) {
 	}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─"+ui.GlyphBulletEnd+" aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
-		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─"+ui.GlyphBulletEnd+" bbb2222 Test it", "\n  ╰─"+ui.GlyphBulletEnd+" ccc3333 Fix it",
-		"ada pushed a commit", "\n  ╰─"+ui.GlyphBulletEnd+" ddd4444 Name it")
+	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─"+glyphs.BulletEnd+" aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
+		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─"+glyphs.BulletEnd+" bbb2222 Test it", "\n  ╰─"+glyphs.BulletEnd+" ccc3333 Fix it",
+		"ada pushed a commit", "\n  ╰─"+glyphs.BulletEnd+" ddd4444 Name it")
 	if strings.Contains(v, "╭") || strings.Count(v, "\n\n") != 3 {
 		t.Errorf("not 4 events, unboxed:\n%s", v)
 	}
@@ -374,8 +375,8 @@ func TestActivity(t *testing.T) {
 	m, _ := demoModel(t)
 	v := plainText(activityTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}))
 	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments · Batch this", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
-		"▎ ╭─", "▎ │ " + gGitHub + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
-		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
+		"▎ ╭─", "▎ │ " + glyphs.GitHub + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
+		"▎ ├─", "▎ │ " + glyphs.Reply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
 	inOrder(t, v, order...)
 	if strings.Count(v, "bob") != 2 || strings.Contains(v, "▌") {
 		t.Errorf("its author not on its state's line, or a mark not its bar:\n%s", v)
@@ -395,7 +396,7 @@ func TestActivity(t *testing.T) {
 		thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
 	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true, Mine: true})
 	v = plainText(activityTab(&d, 100, m.now, time.Time{}))
-	inOrder(t, v, "bob changes requested", gReply+" me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo")
+	inOrder(t, v, "bob changes requested", glyphs.Reply+" me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo")
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
 		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
 	}
@@ -403,12 +404,12 @@ func TestActivity(t *testing.T) {
 	// in parens
 	m.details["pr:acme/api#4127"] = &d
 	pick(t, m, "#4127")
-	if want := gDraftComment + " Activity │" + m.talkCount(m.selected()) + "(3)"; !shown(m, want) {
+	if want := glyphs.DraftComment + " Activity │" + m.talkCount(m.selected()) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	quiet(m, "pr:acme/api#4127")
 	showTab(m, tabActivity)
-	if want := gDraftComment + " Activity │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
+	if want := glyphs.DraftComment + " Activity │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	var long []string
@@ -423,11 +424,11 @@ func TestActivity(t *testing.T) {
 		t.Errorf("comments clipped:\n%s", v)
 	}
 	if strings.TrimRight(ansi.Strip(lines[1]), " ") != "▎ + x" || !strings.HasPrefix(ansi.Strip(lines[2]), "▎ ╭─") ||
-		!strings.HasPrefix(ansi.Strip(lines[3]), "▎ │ "+gGitHub+" open · bob") || !strings.HasPrefix(ansi.Strip(lines[4]), "▎ ├─") ||
+		!strings.HasPrefix(ansi.Strip(lines[3]), "▎ │ "+glyphs.GitHub+" open · bob") || !strings.HasPrefix(ansi.Strip(lines[4]), "▎ ├─") ||
 		!strings.HasPrefix(ansi.Strip(lines[len(lines)-1]), "▎ ╰─") {
 		t.Errorf("not the code under where it is, then its state and author:\n%s", strings.Join(lines[:6], "\n"))
 	}
-	if !regexp.MustCompile(`Paragraph 19\. *│\n▎ ├─+┤\n▎ │ ` + gReply + ` alice`).MatchString(v) {
+	if !regexp.MustCompile(`Paragraph 19\. *│\n▎ ├─+┤\n▎ │ ` + glyphs.Reply + ` alice`).MatchString(v) {
 		t.Errorf("a reply not ruled apart in the card, its author atop, the bar along:\n%s", v)
 	}
 	d = *m.details["pr:acme/api#4127"]
@@ -552,18 +553,18 @@ func TestReviewers(t *testing.T) {
 	// Atop the checks, in a card: a team's members under it; full width
 	lines := overviewTab(d, 70)
 	text := strings.Join(lines, "\n")
-	wantIn(t, text, "Approvals", ui.GlyphLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed")
+	wantIn(t, text, "Approvals", glyphs.LinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed")
 	for _, l := range lines {
 		if n := ui.Width(l); n > 70 {
 			t.Errorf("%d wide: %q", n, l)
 		}
 	}
 	for _, l := range lines { // a code owner: its shield, not its state's glyph
-		if strings.Contains(l, "code owner") && !strings.Contains(l, gCodeOwner) {
+		if strings.Contains(l, "code owner") && !strings.Contains(l, glyphs.CodeOwner) {
 			t.Errorf("a code owner without its shield: %q", l)
 		}
 	}
-	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], ui.GlyphLinkLast) ||
+	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], glyphs.LinkLast) ||
 		!strings.Contains(lines[4], "steven") {
 		t.Errorf("approvals, then steven under Accounting:\n%s", text)
 	}
@@ -781,9 +782,9 @@ func TestChecksByWorkflow(t *testing.T) {
 			got = append(got, strings.Join(strings.Fields(l), " "))
 		}
 	}
-	want := []string{"Checks 8 passed, 13 skipped", gPending + " Browser tests 1/2", gSuccess + " Ruby tests 2/2",
-		gSuccess + " Tests 2 passed 1 skipped", gSuccess + " Gems 1 passed 1 skipped", gSkipped + " App 10 skipped",
-		gSuccess + " Others 2 passed 1 skipped"}
+	want := []string{"Checks 8 passed, 13 skipped", glyphs.Pending + " Browser tests 1/2", glyphs.Success + " Ruby tests 2/2",
+		glyphs.Success + " Tests 2 passed 1 skipped", glyphs.Success + " Gems 1 passed 1 skipped", glyphs.Skipped + " App 10 skipped",
+		glyphs.Success + " Others 2 passed 1 skipped"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -996,11 +997,11 @@ func TestLoadingAlike(t *testing.T) {
 // line, dimmed there too; not known, none
 func TestPaneHeadCreator(t *testing.T) {
 	head := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", "", 60), "\n")
-	if !strings.Contains(head, ui.Dim.Render("(Hugo Ferrand)")) || !strings.Contains(head, ui.Bold.Render(" Round totals ")) {
+	if !strings.Contains(head, theme.Dim.Render("(Hugo Ferrand)")) || !strings.Contains(head, theme.Bold.Render(" Round totals ")) {
 		t.Errorf("not its creator dimmed after its title:\n%q", head)
 	}
 	wrapped := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", "", 30), "\n")
-	if !strings.Contains(wrapped, ui.Dim.Render("(Hugo")) || !strings.Contains(wrapped, ui.Dim.Render("Ferrand)")) {
+	if !strings.Contains(wrapped, theme.Dim.Render("(Hugo")) || !strings.Contains(wrapped, theme.Dim.Render("Ferrand)")) {
 		t.Errorf("wrapped, not its creator dimmed on both lines:\n%s\n%q", ansi.Strip(wrapped), wrapped)
 	}
 	if none := plainText(paneHead("", "INV-7", "Round totals", "", "", 60)); strings.Contains(none, "(") {
@@ -1150,7 +1151,7 @@ func TestStickyPrompt(t *testing.T) {
 			t.Errorf("at its end, not pinned: %q", ansi.Strip(lines[1]))
 		}
 	}
-	card := cardBox(append(append(cancelledAfter(ui.Wrap(gPrompt+strings.Repeat(" word", 40), width-4, ui.Bold), width-4, ui.Bold), cardRule),
+	card := cardBox(append(append(cancelledAfter(ui.Wrap(gPrompt+strings.Repeat(" word", 40), width-4, theme.Bold), width-4, theme.Bold), cardRule),
 		strings.Split(strings.Repeat("x\n", 20), "\n")...), width)
 	if got, _ := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || ui.Width(got[3]) != width {
 		t.Errorf("cancelled not told: %q", ansi.Strip(got[3]))
@@ -1209,7 +1210,7 @@ func TestActivityHidden(t *testing.T) {
 func TestActivityApproval(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.ANSI)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
-	line := ui.Green.Faint(true)
+	line := theme.Green.Faint(true)
 	card := func(r review) []string {
 		d := &detail{}
 		if r.Hidden != "" {
@@ -1221,7 +1222,7 @@ func TestActivityApproval(t *testing.T) {
 	}
 	for _, why := range []string{"", "resolved"} {
 		got := card(review{ID: "R1", Author: "erin", State: "APPROVED", Body: "Fine by me", Hidden: why})
-		for _, want := range []string{ui.Green.Render(gApproved + " "), ui.Cyan.Render("erin")} {
+		for _, want := range []string{theme.Green.Render(glyphs.Approved + " "), theme.Cyan.Render("erin")} {
 			if !strings.Contains(got[1], want) {
 				t.Errorf("hidden %q: no %q in %q", why, want, got[1])
 			}
@@ -1235,7 +1236,7 @@ func TestActivityApproval(t *testing.T) {
 			t.Errorf("hidden %q: its edges, torn: %q", why, edge)
 		}
 	}
-	if got := card(review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], ui.Cyan.Render("erin")) || strings.HasPrefix(got[0], ui.SGR(line)) {
+	if got := card(review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], theme.Cyan.Render("erin")) || strings.HasPrefix(got[0], ui.SGR(line)) {
 		t.Errorf("a comment's: %q", got)
 	}
 }

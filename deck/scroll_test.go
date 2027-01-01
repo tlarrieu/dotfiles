@@ -2,14 +2,14 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/glyphs"
+	"deck/source"
 	"deck/ui"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
-	"deck/source"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -142,7 +142,7 @@ func TestSentryInInbox(t *testing.T) {
 	if strings.Contains(frame, "Loupe") {
 		t.Errorf("a Loupe section:\n%s", frame)
 	}
-	for _, header := range []string{gLevel + " Sentry", gProject + " ", gCapLeft + gProject, "No project"} {
+	for _, header := range []string{gLevel + " Sentry", gProject + " ", glyphs.CapLeft + gProject, "No project"} {
 		if strings.Contains(frame[inbox:build], header) {
 			t.Errorf("a subsection's header (%q) in the inbox:\n%s", header, frame[inbox:build])
 		}
@@ -469,7 +469,7 @@ func TestEmptyStates(t *testing.T) {
 	view := screen(m)
 	wantIn(t, view, "Nothing matches “auniset”", "esc clears the filter", "Nothing selected")
 	for _, l := range strings.Split(view, "\n") {
-		if strings.Contains(l, gNoMatch) != strings.Contains(l, gNoRow) {
+		if strings.Contains(l, glyphs.NoMatch) != strings.Contains(l, gNoRow) {
 			t.Errorf("their glyphs not on one line:\n%s", view)
 			break
 		}

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"deck/archive"
+	"deck/board"
+	"deck/glyphs"
 	"errors"
 	"slices"
 	"strings"
@@ -8,9 +11,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/archive"
-	"deck/board"
 )
 
 const archivedKey, archivedPR = "pr:acme/api#4120", "acme/api#4120"
@@ -81,7 +81,7 @@ func TestArchive(t *testing.T) {
 	}
 	view := ansi.Strip(m.viewList(140))
 	wantIn(t, view, "Others'")
-	if strings.Contains(view, gSnooze) {
+	if strings.Contains(view, glyphs.Snooze) {
 		t.Errorf("archived, told as snoozed:\n%s", view)
 	}
 	if strings.Contains(view, "Mine") {

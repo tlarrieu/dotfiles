@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
 	"fmt"
@@ -20,9 +22,9 @@ func searched(width int, lines ...string) []searchLine {
 
 // Smart case, matches across wrapped lines; a card's borders never match.
 func TestFindAll(t *testing.T) {
-	card := cardBox(ui.Wrap("The quick brown fox jumps over the lazy dog, the end", 20, ui.Plain()), 24)
+	card := cardBox(ui.Wrap("The quick brown fox jumps over the lazy dog, the end", 20, theme.Plain()), 24)
 	short := cardBox([]string{"one quick", "brown bread"}, 40)
-	word := cardBox(ui.Wrap(strings.Repeat("x", 18)+"needle", 20, ui.Plain()), 24)
+	word := cardBox(ui.Wrap(strings.Repeat("x", 18)+"needle", 20, theme.Plain()), 24)
 	for _, c := range []struct {
 		name  string
 		lines []string
@@ -39,7 +41,7 @@ func TestFindAll(t *testing.T) {
 		{"a border", card, "│", 0},
 		{"none over another", []string{"aaaa"}, "aa", 2},
 		{"accents", []string{"L'ÉTÉ dernier"}, "été", 1},
-		{"styled", []string{ui.Bold.Render("ne") + ui.Dim.Render("edle")}, "needle", 1},
+		{"styled", []string{theme.Bold.Render("ne") + theme.Dim.Render("edle")}, "needle", 1},
 		{"nothing", card, "zzz", 0},
 		{"no query", card, "", 0},
 	} {
@@ -122,11 +124,11 @@ func TestTypedBox(t *testing.T) {
 			}
 		}
 		typed(m, "a")
-		if over, b := typedOver(m), bottomLine(m); !strings.Contains(over, "  a ") || strings.Contains(b, gFilter) || strings.Contains(b, gSearch) {
+		if over, b := typedOver(m), bottomLine(m); !strings.Contains(over, "  a ") || strings.Contains(b, glyphs.Filter) || strings.Contains(b, glyphs.Search) {
 			t.Errorf("%s: over %q, bottom %q", k, over, b)
 		}
 		press(m, "enter")
-		if over, b := typedOver(m), bottomLine(m); strings.Contains(over, gFilter) || strings.Contains(over, gSearch) || !strings.Contains(b, gFilter+" a") && !strings.Contains(b, gSearch) {
+		if over, b := typedOver(m), bottomLine(m); strings.Contains(over, glyphs.Filter) || strings.Contains(over, glyphs.Search) || !strings.Contains(b, glyphs.Filter+" a") && !strings.Contains(b, glyphs.Search) {
 			t.Errorf("%s kept: over %q, bottom %q", k, over, b)
 		}
 	}
@@ -169,16 +171,16 @@ func TestKeptSlants(t *testing.T) {
 	m := searchModel(t, 10)
 	m.filter.SetValue("4127")
 	m.search.query = "needle"
-	filter, search := gFilter+" 4127", gSearch+" needle"
-	if got, want := ansi.Strip(m.barStrip(80, true)), " "+sepThin+" "+filter+" "+sepThin+" "+search; !strings.HasPrefix(got, want) {
+	filter, search := glyphs.Filter+" 4127", glyphs.Search+" needle"
+	if got, want := ansi.Strip(m.barStrip(80, true)), " "+glyphs.SepThin+" "+filter+" "+glyphs.SepThin+" "+search; !strings.HasPrefix(got, want) {
 		t.Errorf("after the lines: %q, not %q", got, want)
 	}
-	if got, want := ansi.Strip(m.barStrip(80, false)), " "+filter+" "+sepThin+" "+search; !strings.HasPrefix(got, want) {
+	if got, want := ansi.Strip(m.barStrip(80, false)), " "+filter+" "+glyphs.SepThin+" "+search; !strings.HasPrefix(got, want) {
 		t.Errorf("first: %q, not %q", got, want)
 	}
 	m.filter.SetValue("")
 	m.search.query = ""
-	if got := m.barStrip(80, true); strings.Contains(got, sepThin) {
+	if got := m.barStrip(80, true); strings.Contains(got, glyphs.SepThin) {
 		t.Errorf("nothing kept: %q", got)
 	}
 }

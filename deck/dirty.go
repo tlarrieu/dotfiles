@@ -1,14 +1,14 @@
 package main
 
 import (
-	"deck/ui"
+	"deck/board"
+	"deck/glyphs"
+	"deck/source"
+	"deck/theme"
+	"deck/work"
 	"encoding/json"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/source"
-	"deck/work"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -254,13 +254,13 @@ func changeMarks(count func(int) string, files, added, changed, removed int) []c
 		n     int
 		sign  string
 		style lipgloss.Style
-	}{{added, "+", ui.Green}, {changed, "~", ui.Yellow}, {removed, "-", ui.Red}} {
+	}{{added, "+", theme.Green}, {changed, "~", theme.Yellow}, {removed, "-", theme.Red}} {
 		if c.n > 0 {
 			out = append(out, changeMark{c.sign + count(c.n), c.style})
 		}
 	}
 	if len(out) == 0 && files > 0 {
-		return []changeMark{{gChangesLocal + " " + itoa(files), ui.Yellow}}
+		return []changeMark{{glyphs.ChangesLocal + " " + itoa(files), theme.Yellow}}
 	}
 	return out
 }

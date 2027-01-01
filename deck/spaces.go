@@ -2,6 +2,11 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/files"
+	"deck/glyphs"
+	"deck/source"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"net/url"
@@ -12,10 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/files"
-	"deck/source"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -219,14 +220,14 @@ func memberItems(lines []string, now string, delegates bool) []ui.PickItem {
 		}
 		return it
 	}
-	person := ui.Dim.Render(gAssignee + " ")
+	person := theme.Dim.Render(glyphs.Assignee + " ")
 	var items []ui.PickItem
 	if me != nil {
 		items = append(items, assigned(ui.PickItem{Label: me.name, Value: "me", Glyph: person}))
 	}
-	items = append(items, assigned(ui.PickItem{Label: "No one", Value: noOne, Glyph: ui.Dim.Render(gUnassigned + " ")}))
+	items = append(items, assigned(ui.PickItem{Label: "No one", Value: noOne, Glyph: theme.Dim.Render(glyphs.Unassigned + " ")}))
 	for _, a := range agents {
-		items = append(items, ui.PickItem{Label: a.name, Value: agentPick + a.id, Glyph: ui.Dim.Render(gAppUser + " "), Note: "agent"})
+		items = append(items, ui.PickItem{Label: a.name, Value: agentPick + a.id, Glyph: theme.Dim.Render(gAppUser + " "), Note: "agent"})
 	}
 	for _, o := range others {
 		items = append(items, assigned(ui.PickItem{Label: o.name, Value: o.id, Glyph: person}))
@@ -575,7 +576,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	}
 	title := headed("project for ", r.Ticket.ID)
 	if r.Ticket.Project != "" {
-		title += ui.Dim.Render(" · from " + r.Ticket.Project)
+		title += theme.Dim.Render(" · from " + r.Ticket.Project)
 	}
 	m.picker = newPicker(r, title, items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"os/exec"
@@ -223,15 +225,15 @@ func (m *model) agentIn(dir string) *board.Row {
 	return nil
 }
 
-var poolStates = map[string]lipgloss.Style{"busy": ui.Accent, "stopped": ui.Dim, "kept": ui.Yellow, "idle": ui.Green, "changed": ui.Yellow, "missing": ui.Red, "broken": ui.Red, "warming": ui.Blue, "interrupted": ui.Yellow}
+var poolStates = map[string]lipgloss.Style{"busy": theme.Accent, "stopped": theme.Dim, "kept": theme.Yellow, "idle": theme.Green, "changed": theme.Yellow, "missing": theme.Red, "broken": theme.Red, "warming": theme.Blue, "interrupted": theme.Yellow}
 
 func (m *model) viewPool(width int) []string {
 	p := m.pool
 	inner := max(min(width-8, 110), 20)
 	title := "Agent worktrees"
-	lines := []string{"", strings.Repeat(" ", (inner-ui.Width(title))/2) + ui.Bold.Render(title), ""}
+	lines := []string{"", strings.Repeat(" ", (inner-ui.Width(title))/2) + theme.Bold.Render(title), ""}
 	if !p.loaded {
-		lines = append(lines, ui.Dim.Render("  Reading the slots…"))
+		lines = append(lines, theme.Dim.Render("  Reading the slots…"))
 	}
 	repo := ""
 	for i, r := range p.rows {
@@ -240,15 +242,15 @@ func (m *model) viewPool(width int) []string {
 				lines = append(lines, "")
 			}
 			repo = r.repo
-			lines = append(lines, ui.Dim.Bold(true).Render(r.repo))
+			lines = append(lines, theme.Dim.Bold(true).Render(r.repo))
 		}
-		head := ui.Dim.Render(ui.GlyphHexagon + " ")
+		head := theme.Dim.Render(glyphs.Hexagon + " ")
 		if i == p.sel {
-			head = ui.Accent.Render(ui.GlyphHexagonOn + " ")
+			head = theme.Accent.Render(glyphs.HexagonOn + " ")
 		}
 		where := r.Branch
 		if where == "" {
-			where = ui.Dim.Render(r.Commit)
+			where = theme.Dim.Render(r.Commit)
 		}
 		size := ""
 		if n, ok := p.sizes[r.Worktree]; ok && n >= 0 {
@@ -257,22 +259,22 @@ func (m *model) viewPool(width int) []string {
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
 		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + ui.Cut(where, 40)
 		if a := m.agentIn(r.Worktree); a != nil && a.Title != "" && a.Title != r.Branch {
-			line += "  " + ui.Dim.Render(ui.Cut(a.Title, max(inner-ui.Width(line)-2, 1)))
+			line += "  " + theme.Dim.Render(ui.Cut(a.Title, max(inner-ui.Width(line)-2, 1)))
 		}
 		line = ui.Cut(line, inner)
 		if i == p.sel {
-			line = ui.Shade(line, inner, ui.CursorRow)
+			line = ui.Shade(line, inner, theme.CursorRow)
 		}
 		lines = append(lines, line)
 	}
 	foot := ui.KeyHints([][2]string{{"enter", "shell"}, {"r", "recreate"}, {"x", "remove"},
 		{"w", "warm up the pool"}, {"m", "idle ones to master"}, {"esc", "close"}}, inner)
 	if m.poolDoing != "" {
-		foot = ui.Accent.Render(m.poolDoing + "…")
+		foot = theme.Accent.Render(m.poolDoing + "…")
 	}
 	lines = append(lines, "", strings.Repeat(" ", max((inner-ui.Width(foot))/2, 0))+foot, "")
 	for i, l := range lines {
-		lines[i] = ui.Shade(ui.Pad(" "+l, inner+2), inner+2, ui.Prompt)
+		lines[i] = ui.Shade(ui.Pad(" "+l, inner+2), inner+2, theme.Prompt)
 	}
 	return lines
 }

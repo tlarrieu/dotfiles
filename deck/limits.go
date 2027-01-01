@@ -2,7 +2,8 @@ package main
 
 import (
 	"deck/agentd/wire"
-	"deck/ui"
+	"deck/glyphs"
+	"deck/theme"
 	"fmt"
 	"math"
 	"strings"
@@ -32,9 +33,9 @@ func usedPct(l wire.Limit) int { return min(max(int(math.Round(l.Used*100)), 0),
 func limitStyle(pct int) lipgloss.Style {
 	switch {
 	case pct >= 90:
-		return ui.Red
+		return theme.Red
 	case pct >= 75:
-		return ui.Yellow
+		return theme.Yellow
 	}
 	return lipgloss.NewStyle()
 }
@@ -48,9 +49,9 @@ func (m *model) limitGauges() string {
 	}
 	gauge := func(label string, lim wire.Limit) string {
 		pct := usedPct(lim)
-		return limitStyle(pct).Faint(true).Render(fmt.Sprintf("%s %s %d%%", label, progressMark(pct), pct))
+		return limitStyle(pct).Faint(true).Render(fmt.Sprintf("%s %s %d%%", label, glyphs.Filled(pct), pct))
 	}
-	return gauge("session", l.Session) + ui.Dim.Render(" · ") + gauge("weekly", l.Week)
+	return gauge("session", l.Session) + theme.Dim.Render(" · ") + gauge("weekly", l.Week)
 }
 
 // gauged: a bar width wide at pct, its cells filled and not. Some used shows
@@ -60,7 +61,7 @@ func gauged(pct, width int) string {
 	if pct > 0 {
 		filled = max(filled, 1)
 	}
-	return strings.Repeat(gGaugeOn, filled) + strings.Repeat(gGaugeOff, width-filled)
+	return strings.Repeat(glyphs.GaugeOn, filled) + strings.Repeat(glyphs.GaugeOff, width-filled)
 }
 
 // barWidth: a bar's in /cost's dialog, which has room for more detail
@@ -79,12 +80,12 @@ func (m *model) limitLines() []string {
 		pct := usedPct(c.lim)
 		tone := limitStyle(pct)
 		if pct < 75 {
-			tone = ui.Blue
+			tone = theme.Blue
 		}
 		bar := tone.Render(gauged(pct, barWidth))
-		lines = append(lines, "", ui.Bold.Render(c.title), bar+"  "+fmt.Sprintf("%d%% used", pct))
+		lines = append(lines, "", theme.Bold.Render(c.title), bar+"  "+fmt.Sprintf("%d%% used", pct))
 		if c.lim.Resets > 0 {
-			lines = append(lines, ui.Dim.Render("Resets "+resetsAt(time.Unix(c.lim.Resets, 0), m.now)))
+			lines = append(lines, theme.Dim.Render("Resets "+resetsAt(time.Unix(c.lim.Resets, 0), m.now)))
 		}
 	}
 	return lines

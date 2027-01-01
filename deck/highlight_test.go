@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 
 func TestFilterLit(t *testing.T) {
 	m, _ := demoModel(t)
-	on := ui.SGR(ui.Match)
+	on := ui.SGR(theme.Match)
 	if on == "" {
 		on = "\x1b[7m"
 	}

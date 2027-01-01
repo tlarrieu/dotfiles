@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
 	"deck/ui"
 	"errors"
 	"fmt"
@@ -8,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -60,23 +60,23 @@ func TestInstant(t *testing.T) {
 	}{
 		"a review": {pr, func(m *model, r *board.Row) tea.Cmd { return m.postReview(r, r, "APPROVE", "Good", "") }, func(m *model, r *board.Row) bool {
 			d := m.details[detailKey(r)]
-			return icons("", gDraftComment)(m, r) && !r.Asks() && len(d.Reviews) == 1 && d.Reviews[0].ID == "r2" && d.Reviewers[0].State == "APPROVED"
+			return icons("", glyphs.DraftComment)(m, r) && !r.Asks() && len(d.Reviews) == 1 && d.Reviews[0].ID == "r2" && d.Reviewers[0].State == "APPROVED"
 		}},
 		"a review discarded": {pr, func(m *model, r *board.Row) tea.Cmd {
 			m.confirmDiscard(r, r, 2)
 			return m.confirm.onYes()
 		}, func(m *model, r *board.Row) bool {
-			return icons("", gDraftComment)(m, r) && len(m.details[detailKey(r)].Threads) == 1
+			return icons("", glyphs.DraftComment)(m, r) && len(m.details[detailKey(r)].Threads) == 1
 		}},
 		"a draft deleted": {pr, func(m *model, r *board.Row) tea.Cmd {
 			m.confirmDrop(r, "k3")
 			return m.confirm.onYes()
-		}, icons(gDraftComment+" 1", "")},
-		"a draft reply":      {pr, func(m *model, r *board.Row) tea.Cmd { return m.draftReply(r, nil, "t1", "And") }, icons(gDraftComment+" 3", "")},
+		}, icons(glyphs.DraftComment+" 1", "")},
+		"a draft reply":      {pr, func(m *model, r *board.Row) tea.Cmd { return m.draftReply(r, nil, "t1", "And") }, icons(glyphs.DraftComment+" 3", "")},
 		"a comment":          {pr, func(m *model, r *board.Row) tea.Cmd { return m.sendComment(r, nil, "Hi") }, func(m *model, r *board.Row) bool { return !r.Asks() }},
-		"acknowledged":       {pr, func(m *model, r *board.Row) tea.Cmd { r.Mention = ""; return m.acknowledge(r) }, icons("", gThread)},
+		"acknowledged":       {pr, func(m *model, r *board.Row) tea.Cmd { r.Mention = ""; return m.acknowledge(r) }, icons("", glyphs.Thread)},
 		"a mention":          {pr, func(m *model, r *board.Row) tea.Cmd { return m.acknowledge(r) }, func(m *model, r *board.Row) bool { return !r.Asks() }},
-		"a ticket's comment": {ticket, func(m *model, r *board.Row) tea.Cmd { return m.postComment(r, nil, "INV-31", "c1", "On it") }, icons("", gComment)},
+		"a ticket's comment": {ticket, func(m *model, r *board.Row) tea.Cmd { return m.postComment(r, nil, "INV-31", "c1", "On it") }, icons("", glyphs.Comment)},
 		"a ticket's edited": {ticket, func(m *model, r *board.Row) tea.Cmd { return m.saveEdit(r, nil, "INV-31", "c2", "Better") }, func(m *model, r *board.Row) bool {
 			return m.tickets["INV-31"].Comments[1].Body == "Better"
 		}},
@@ -170,7 +170,7 @@ func TestInstantOvertaken(t *testing.T) {
 	behind := func() detailMsg {
 		return detailMsg{key: key, d: &detail{Threads: []thread{{ID: "t2", Mine: true, Draft: true}}}}
 	}
-	drafts := func() bool { return strings.Contains(m.marks(r, false, plainly, 0), gDraftComment) }
+	drafts := func() bool { return strings.Contains(m.marks(r, false, plainly, 0), glyphs.DraftComment) }
 	m.fetching[key] = true
 	cmd := m.postReview(r, r, "COMMENT", "", "")
 	m.gotDetails(behind())

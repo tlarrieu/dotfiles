@@ -1,8 +1,8 @@
 package main
 
 import (
+	"deck/glyphs"
 	"deck/settings"
-	"deck/ui"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -106,11 +106,11 @@ func twoHunks() string {
 func TestFocusHunksStay(t *testing.T) {
 	m, _ := focusModel(t, twoHunks())
 	press(m, "þ")
-	if v := screen(m); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
+	if v := screen(m); shownFile(t, m) != "f1.rb" || !strings.Contains(v, glyphs.Hunk+" 100 │ + f1 at 100") {
 		t.Errorf("not its second hunk:\n%s", v)
 	}
 	press(m, "þ")
-	if v := screen(m); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
+	if v := screen(m); shownFile(t, m) != "f1.rb" || !strings.Contains(v, glyphs.Hunk+" 100 │ + f1 at 100") {
 		t.Errorf("past its last: moved:\n%s", v)
 	}
 	press(m, "ß")
@@ -210,7 +210,7 @@ func TestFocusViewed(t *testing.T) {
 		t.Fatalf("no card:\n%s", v)
 	}
 	press(m, "ctrl+p")
-	if v := screen(m); shownFile(t, m) != "f3.rb" || !strings.Contains(v, gViewed+" 3/3") || !strings.Contains(v, "f3 starts") {
+	if v := screen(m); shownFile(t, m) != "f3.rb" || !strings.Contains(v, glyphs.Viewed+" 3/3") || !strings.Contains(v, "f3 starts") {
 		t.Errorf("not back to the last, in full, marked:\n%s", v)
 	}
 	press(m, "w")
@@ -309,7 +309,7 @@ func TestFocusPicker(t *testing.T) {
 	for _, it := range m.picker.Items {
 		got = append(got, strings.TrimSpace(ansi.Strip(it.Glyph)+it.Label+" "+it.Note))
 	}
-	rb, png := fileKinds[".rb"].glyph+" ", fileKinds[".png"].glyph+" "
+	rb, png := glyphs.Files[".rb"].Glyph+" ", glyphs.Files[".png"].Glyph+" "
 	want := []string{rb + "f1.rb", rb + "f2.rb", rb + "(viewed) f3.rb", png + "(noise) logo.png"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("items %q, want %q", got, want)
@@ -370,8 +370,8 @@ func TestFocusPickerRows(t *testing.T) {
 	drawn(m, "w")
 	press(m, "ctrl+t")
 	view := ansi.Strip(m.viewPicker(150))
-	rb, md := fileKinds[".rb"].glyph, fileKinds[".md"].glyph
-	for _, row := range []string{ui.GlyphHexagonOn + " " + md + " README.md\n", ui.GlyphHexagon + " " + rb + " rate.rb lib\n", ui.GlyphHexagon + " " + rb + " (viewed) invoice.rb app/models"} {
+	rb, md := glyphs.Files[".rb"].Glyph, glyphs.Files[".md"].Glyph
+	for _, row := range []string{glyphs.HexagonOn + " " + md + " README.md\n", glyphs.Hexagon + " " + rb + " rate.rb lib\n", glyphs.Hexagon + " " + rb + " (viewed) invoice.rb app/models"} {
 		if !strings.Contains(strings.ReplaceAll(view, " \n", "\n"), strings.TrimSuffix(row, "\n")) {
 			t.Errorf("no %q:\n%s", row, view)
 		}
@@ -440,15 +440,15 @@ func TestPickFileFull(t *testing.T) {
 func TestFocusFiletype(t *testing.T) {
 	m, _ := focusModel(t, oneHunkDiff("app/models/invoice.rb", "web/App.tsx"))
 	bottom := func() string { return strings.TrimSpace(ansi.Strip(m.viewBottom())) }
-	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+fileKinds[".rb"].glyph+" ruby") {
+	if b := bottom(); !strings.HasSuffix(b, glyphs.SepLeft+" "+glyphs.Files[".rb"].Glyph+" ruby") {
 		t.Errorf("invoice.rb: %q", b)
 	}
 	drawn(m, "ctrl+n")
-	if b := bottom(); shownFile(t, m) != "web/App.tsx" || !strings.HasSuffix(b, sepLeft+" "+fileKinds[".tsx"].glyph+" typescriptreact") {
+	if b := bottom(); shownFile(t, m) != "web/App.tsx" || !strings.HasSuffix(b, glyphs.SepLeft+" "+glyphs.Files[".tsx"].Glyph+" typescriptreact") {
 		t.Errorf("App.tsx (%s): %q", shownFile(t, m), b)
 	}
 	drawn(m, "tab")
-	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+gGitHub+" github") {
+	if b := bottom(); !strings.HasSuffix(b, glyphs.SepLeft+" "+glyphs.GitHub+" github") {
 		t.Errorf("beside the list: %q", b)
 	}
 }

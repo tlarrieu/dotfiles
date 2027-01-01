@@ -1,13 +1,12 @@
 package main
 
 import (
+	"deck/board"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
 )
 
 const reviewedKey = "pr:acme/api#4120"

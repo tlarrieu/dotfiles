@@ -1,12 +1,11 @@
 package main
 
 import (
-	"deck/ui"
+	"deck/board"
+	"deck/theme"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -17,7 +16,7 @@ import (
 func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea.Cmd {
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
-	a.lead = ui.Dim.Render("edit on ")
+	a.lead = theme.Dim.Render("edit on ")
 	a.input.SetValue(mine.body)
 	m.talkBoxed(a, r, key, true, mine.body)
 	people, read := m.mentionsFor(r)

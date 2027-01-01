@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"strings"
@@ -33,7 +35,7 @@ func TestPickerClick(t *testing.T) {
 	}
 	n := len(s.called)
 	mouse(m, tea.MouseButtonLeft, screenRow(m, "assign to"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphTelescope))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, glyphs.Telescope))
 	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if m.picker == nil || len(s.called) != n {
 		t.Fatalf("a click off its items: closed, or saved %q", s.called[n:])
@@ -90,14 +92,14 @@ func TestPickerClickMulti(t *testing.T) {
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagonChecked+" Bob"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, glyphs.HexagonChecked+" Bob"))
 	wantIn(t, screen(m), "reviewers on acme/api#4127 · pick several")
-	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagon+" robo"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagon+" Invoicing"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagonChecked+" Invoicing"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, glyphs.Hexagon+" robo"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, glyphs.Hexagon+" Invoicing"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, glyphs.HexagonChecked+" Invoicing"))
 	frame := screen(m)
-	if m.picker == nil || !strings.Contains(frame, ui.GlyphHexagon+" Bob") || !strings.Contains(frame, ui.GlyphHexagonChecked+" robo") ||
-		!strings.Contains(frame, ui.GlyphHexagon+" Invoicing") {
+	if m.picker == nil || !strings.Contains(frame, glyphs.Hexagon+" Bob") || !strings.Contains(frame, glyphs.HexagonChecked+" robo") ||
+		!strings.Contains(frame, glyphs.Hexagon+" Invoicing") {
 		t.Fatalf("not toggled clicked:\n%s", frame)
 	}
 	press(m, "enter")
@@ -138,7 +140,7 @@ func TestPickerCount(t *testing.T) {
 func TestPickerTitle(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
-	m.picker = newPicker(nil, ui.Bold.Render("INV-31")+": priority", []ui.PickItem{{Label: "High"}}, false, nil)
+	m.picker = newPicker(nil, theme.Bold.Render("INV-31")+": priority", []ui.PickItem{{Label: "High"}}, false, nil)
 	view := m.viewPicker(120)
 	lines := strings.Split(ansi.Strip(view), "\n")
 	at, bar := -1, -1
@@ -146,7 +148,7 @@ func TestPickerTitle(t *testing.T) {
 		if strings.Contains(l, "INV-31: priority") {
 			at = i
 		}
-		if strings.Contains(l, ui.GlyphTelescope) {
+		if strings.Contains(l, glyphs.Telescope) {
 			bar = i
 		}
 	}
@@ -165,7 +167,7 @@ func TestPickerTitle(t *testing.T) {
 	if strings.TrimSpace(small[0]+small[2]) != "" || !strings.Contains(small[1], "INV-31") || !strings.Contains(small[3], "High") {
 		t.Errorf("no filter: no blank line around it:\n%s", strings.Join(small, "\n"))
 	}
-	got := dimmed(ui.Bold.Render("INV-31") + ": priority")
+	got := dimmed(theme.Bold.Render("INV-31") + ": priority")
 	if !strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[0m\x1b[2m: priority") || !strings.HasPrefix(got, "\x1b[2m") {
 		t.Errorf("not dimmed, its bold kept: %q", got)
 	}
@@ -181,7 +183,7 @@ func TestPickerFixedChoices(t *testing.T) {
 		return nil
 	}).FixedChoices()
 	v := screen(m)
-	if strings.Contains(v, ui.GlyphTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, ui.PickDigits[2].Glyph+" "+ui.GlyphHexagon+" High") {
+	if strings.Contains(v, glyphs.Telescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, ui.PickDigits[2].Glyph+" "+glyphs.Hexagon+" High") {
 		t.Fatalf("a filter, no title, or not numbered:\n%s", v)
 	}
 	press(m, "h", "i", "j")

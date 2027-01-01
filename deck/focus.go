@@ -1,6 +1,9 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"path/filepath"
@@ -8,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -166,8 +167,8 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	m.focusSet(at)
 	if at < 0 {
 		m.paneStops = nil
-		return append(emptyCard(gViewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
-			"", ui.Dim.Render(" ctrl+p the last one · ctrl+t any of them"))
+		return append(emptyCard(glyphs.Viewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
+			"", theme.Dim.Render(" ctrl+p the last one · ctrl+t any of them"))
 	}
 	f := marks.files[at]
 	out := slices.Clone(lines[f.top : f.bottom+1])
@@ -197,13 +198,13 @@ func (m *model) focusFoot(at, width int) []string {
 	}
 	place := fmt.Sprintf("%d/%d", at+1, len(m.focusSpans))
 	if viewed > 0 {
-		place += ui.Dim.Render(fmt.Sprintf(" · %d viewed", viewed))
+		place += theme.Dim.Render(fmt.Sprintf(" · %d viewed", viewed))
 	}
 	if m.focusSpans[at].viewed {
-		place = ui.Green.Render(gViewed+" ") + place
+		place = theme.Green.Render(glyphs.Viewed+" ") + place
 	}
-	mark := ui.Dim.Render(gNextFile+" ") + " "
-	line := mark + ui.Dim.Render("The last file") + cardCell + place
+	mark := theme.Dim.Render(gNextFile+" ") + " "
+	line := mark + theme.Dim.Render("The last file") + cardCell + place
 	for _, s := range m.focusSpans[at+1:] {
 		if !s.viewed {
 			room := max(width-4-ui.Width(mark)-(ui.Width(place)+3), 1) // its cell's, a space each side and an edge
@@ -343,11 +344,11 @@ func (m *model) pickFile(r *board.Row) {
 		}
 		switch { // told before its name, after its icon: found by the word too
 		case s.faded || s.top < 0:
-			it.Glyph += ui.Dim.Render("(noise) ")
+			it.Glyph += theme.Dim.Render("(noise) ")
 			it.Find += "\nnoise"
 			noisy = append(noisy, it)
 		case s.viewed:
-			it.Glyph += ui.Dim.Render("(viewed) ")
+			it.Glyph += theme.Dim.Render("(viewed) ")
 			it.Find += "\nviewed"
 			viewed = append(viewed, it)
 		default:

@@ -2,6 +2,8 @@ package main
 
 import (
 	"deck/agentd/wire"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
 	"encoding/json"
@@ -59,34 +61,34 @@ func TestSettle(t *testing.T) {
 	m.note = ""
 	m.running = map[string]wire.Info{"1": {Names: map[string]string{"us.anthropic.claude-opus-5-6-20261001-v1:0": "Opus 5.6"}}}
 	v := events(m, l, wire.Event{Kind: wire.Set, Model: "us.anthropic.claude-opus-5-6-20261001-v1:0", Mode: "plan"})
-	if !strings.Contains(bottom(), " Opus 5.6 · plan "+sepLeft) || strings.Count(v, "Opus 5.6 · plan") != 1 {
+	if !strings.Contains(bottom(), " Opus 5.6 · plan "+glyphs.SepLeft) || strings.Count(v, "Opus 5.6 · plan") != 1 {
 		t.Errorf("not in the bottom line alone:\n%s", v)
 	}
 	press(m, "i")
-	if v := bottom(); !strings.Contains(v, " Opus 5.6 · plan "+sepLeft) {
+	if v := bottom(); !strings.Contains(v, " Opus 5.6 · plan "+glyphs.SepLeft) {
 		t.Errorf("its prompt open: %s", v)
 	}
 	press(m, "shift+tab")
 	if got := s.last(s.called); got != "agent_set 1 mode default" {
 		t.Errorf("shift+tab: %q", got)
 	}
-	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, " Opus 5.6 · high · plan "+sepLeft) {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, " Opus 5.6 · high · plan "+glyphs.SepLeft) {
 		t.Errorf("its effort: not told:\n%s", v)
 	}
 	lipgloss.SetColorProfile(termenv.ANSI)
-	for effort, style := range map[string]lipgloss.Style{"low": ui.Dim, "medium": ui.Green, "high": ui.Yellow, "xhigh": ui.Red, "max": ui.Magenta} {
+	for effort, style := range map[string]lipgloss.Style{"low": theme.Dim, "medium": theme.Green, "high": theme.Yellow, "xhigh": theme.Red, "max": theme.Magenta} {
 		events(m, l, wire.Event{Kind: wire.Set, Effort: effort})
-		want := ui.Dim.Render("Opus 5.6") + ui.Dim.Render(" · ") + style.Faint(true).Render(effort) + ui.Dim.Render(" · ") + ui.Cyan.Render("plan")
+		want := theme.Dim.Render("Opus 5.6") + theme.Dim.Render(" · ") + style.Faint(true).Render(effort) + theme.Dim.Render(" · ") + theme.Cyan.Render("plan")
 		if m.runsOn() != want {
 			t.Errorf("%s: not in its color", effort)
 		}
 	}
 	events(m, l, wire.Event{Kind: wire.Set, Mode: "auto"})
-	if !strings.Contains(m.runsOn(), ui.Cyan.Faint(true).Render("auto")) {
+	if !strings.Contains(m.runsOn(), theme.Cyan.Faint(true).Render("auto")) {
 		t.Error("auto: not dim")
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
-	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " Opus 5.6 "+sepLeft) {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " Opus 5.6 "+glyphs.SepLeft) {
 		t.Errorf("asking first: not told:\n%s", v)
 	}
 	// What's told there first: a note too long to leave it room.
@@ -107,7 +109,7 @@ func TestSettle(t *testing.T) {
 		t.Fatal("not asked, or twice at once")
 	}
 	m.Update(ask())
-	if v := bottom(); !strings.Contains(v, " Haiku 5.5 · accept edits "+sepLeft) {
+	if v := bottom(); !strings.Contains(v, " Haiku 5.5 · accept edits "+glyphs.SepLeft) {
 		t.Errorf("another tab: %s", v)
 	}
 	s.replies["agent_running"] = "!no daemon"
@@ -202,7 +204,7 @@ func TestResultsInARow(t *testing.T) {
 	entries := []transcript.Entry{{Kind: transcript.Tool, Name: "Bash", Text: "a", Input: `{"command":"a"}`},
 		{Kind: transcript.Tool, Name: "Bash", Text: "b", Input: `{"command":"b"}`},
 		{Kind: transcript.Result, Text: "one\ntwo", Lines: 2}, {Kind: transcript.Result, Text: "three\nfour", Lines: 2}}
-	want := ui.GlyphBullet + " Bash a\n" + ui.GlyphBulletTie + " Bash b\n├─ one\n│  two\n│\n╰─ three\n   four"
+	want := glyphs.Bullet + " Bash a\n" + glyphs.BulletTie + " Bash b\n├─ one\n│  two\n│\n╰─ three\n   four"
 	trimmed := func(lines []string) string {
 		for i, l := range lines {
 			lines[i] = strings.TrimRight(ansi.Strip(l), " ")
@@ -220,10 +222,10 @@ func TestResultsInARow(t *testing.T) {
 
 // The hint unfolding a failure is dimmer than the rest of the line.
 func TestToolsHintDimmer(t *testing.T) {
-	wasSoft := ui.Soft
+	wasSoft := theme.Soft
 	colorsOn(t, termenv.TrueColor)
-	defer func() { ui.Soft = wasSoft }()
-	ui.Soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#777777"))
+	defer func() { theme.Soft = wasSoft }()
+	theme.Soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#777777"))
 	tool := transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "make"}
 	lines := transcriptTurns([]transcript.Entry{{Kind: transcript.Prompt, Text: "Go"}, tool, tool, {Kind: transcript.Result, Text: "boom", Error: true}}, 60, false)[0]
 	line := lines[len(lines)-1]

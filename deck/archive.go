@@ -2,15 +2,16 @@ package main
 
 import (
 	"cmp"
+	"deck/glyphs"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/archive"
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // e: a row put away, with what's drawn under it, till something happens on one
@@ -594,5 +595,5 @@ func (m *model) timeOf(r *board.Row) string {
 	if g.until.IsZero() {
 		return board.Span(m.now.Sub(g.at), false, false)
 	}
-	return gSnooze + " " + board.Span(g.until.Sub(m.now), false, true)
+	return glyphs.Snooze + " " + board.Span(g.until.Sub(m.now), false, true)
 }

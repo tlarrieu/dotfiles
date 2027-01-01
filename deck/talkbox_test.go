@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strings"
@@ -42,7 +44,7 @@ func TestTalkBoxReply(t *testing.T) {
 	}
 	typed(m, "Agreed")
 	lines := strings.Split(screen(m), "\n")
-	said, label, typedAt, next := lineOf(lines, "Suggested change"), lineOf(lines, gComment+"  Agreed")-1, lineOf(lines, gComment+"  Agreed"), lineOf(lines, "alice ·")
+	said, label, typedAt, next := lineOf(lines, "Suggested change"), lineOf(lines, glyphs.Comment+"  Agreed")-1, lineOf(lines, glyphs.Comment+"  Agreed"), lineOf(lines, "alice ·")
 	if said < 0 || label <= said || typedAt != label+1 || next <= typedAt {
 		t.Fatalf("not under bob's, before alice's (%d, %d, %d, %d):\n%s", said, label, typedAt, next, strings.Join(lines, "\n"))
 	}
@@ -72,7 +74,7 @@ func TestTalkBoxEdit(t *testing.T) {
 		t.Fatalf("not an edit's box: %+v", m.ask)
 	}
 	view := screen(m)
-	if strings.Count(view, "Fair: moving it") != 1 || !strings.Contains(view, gComment+"  Fair: moving it") || !strings.Contains(view, "alice · 4h ago") || strings.Contains(view, "my comment of") {
+	if strings.Count(view, "Fair: moving it") != 1 || !strings.Contains(view, glyphs.Comment+"  Fair: moving it") || !strings.Contains(view, "alice · 4h ago") || strings.Contains(view, "my comment of") {
 		t.Fatalf("not in its place:\n%s", view)
 	}
 	press(m, "esc")
@@ -166,7 +168,7 @@ func TestTalkBoxMentions(t *testing.T) {
 	m.ask.people = func() []person { return people }
 	typed(m, "@b")
 	lines := strings.Split(screen(m), "\n")
-	input, listed, next := lineOf(lines, gComment+"  @b"), lineOf(lines, "@bea"), lineOf(lines, "alice ·")
+	input, listed, next := lineOf(lines, glyphs.Comment+"  @b"), lineOf(lines, "@bea"), lineOf(lines, "alice ·")
 	if input < 0 || listed <= input+1 || next <= listed {
 		t.Fatalf("not listed under its input (%d, %d, %d):\n%s", input, listed, next, strings.Join(lines, "\n"))
 	}
@@ -189,7 +191,7 @@ func TestNewBox(t *testing.T) {
 	}
 	typed(m, "Shipping it")
 	lines := strings.Split(screen(m), "\n")
-	input, last := lineOf(lines, gComment+"  Shipping it"), lineOf(lines, "erin approved")
+	input, last := lineOf(lines, glyphs.Comment+"  Shipping it"), lineOf(lines, "erin approved")
 	label := input - 1
 	if last < 0 || label <= last || input < len(lines)-4 || !strings.Contains(lines[label], "╭─") || strings.Contains(lines[label], "a new comment") {
 		t.Fatalf("not at the bottom, under the tab's end (%d, %d, %d):\n%s", last, label, input, strings.Join(lines, "\n"))
@@ -262,14 +264,14 @@ func TestTalkBoxFramed(t *testing.T) {
 	lines := strings.Split(m.View(), "\n")
 	label := -1
 	for i, l := range lines {
-		if strings.Contains(ansi.Strip(l), gComment+"  a comment, in markdown") {
+		if strings.Contains(ansi.Strip(l), glyphs.Comment+"  a comment, in markdown") {
 			label = i
 		}
 	}
 	if label < 1 {
 		t.Fatalf("no input, its glyph and two spaces:\n%s", plainText(lines))
 	}
-	if rule := lines[label-1]; !strings.Contains(ansi.Strip(rule), "├─") || !strings.Contains(rule, ui.SGR(ui.FrameLit)+"├") {
+	if rule := lines[label-1]; !strings.Contains(ansi.Strip(rule), "├─") || !strings.Contains(rule, ui.SGR(theme.FrameLit)+"├") {
 		t.Errorf("the rule over it not in the frame: %q", rule)
 	}
 }
@@ -281,7 +283,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	typed(m, "Agreed")
 	press(m, "esc")
 	lines := strings.Split(screen(m), "\n")
-	said, draft, next := lineOf(lines, "currency.round(amount)"), lineOf(lines, gComment+"  Agreed"), lineOf(lines, "alice ·")
+	said, draft, next := lineOf(lines, "currency.round(amount)"), lineOf(lines, glyphs.Comment+"  Agreed"), lineOf(lines, "alice ·")
 	if draft <= said || next <= draft || lineOf(lines, "· draft") >= 0 {
 		t.Fatalf("not under bob's, dimmed (%d, %d, %d):\n%s", said, draft, next, strings.Join(lines, "\n"))
 	}
@@ -289,7 +291,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	typed(m, "Later")
 	press(m, "esc")
 	lines = strings.Split(screen(m), "\n")
-	if at := lineOf(lines, gComment+"  Later"); at < len(lines)-5 || strings.Contains(lines[at-1], "draft") {
+	if at := lineOf(lines, glyphs.Comment+"  Later"); at < len(lines)-5 || strings.Contains(lines[at-1], "draft") {
 		t.Errorf("a new comment's not at the bottom:\n%s", strings.Join(lines, "\n"))
 	}
 	l, _ := linesModel(t, 150)
@@ -297,7 +299,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	typed(l, "Hmm")
 	press(l, "esc")
 	lines = strings.Split(ansi.Strip(l.View()), "\n")
-	line, top, head, body := lineOf(lines, "│   one"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gGitHub+" draft"), lineOf(lines, "┆ "+gGitHub+"  Hmm")
+	line, top, head, body := lineOf(lines, "│   one"), lineOf(lines, "▎ ╭┄"), lineOf(lines, glyphs.GitHub+" draft"), lineOf(lines, "┆ "+glyphs.GitHub+"  Hmm")
 	if line < 0 || top != line+1 || head >= 0 || body != top+1 || !strings.Contains(lines[body+1], "╰┄") {
 		t.Errorf("a line's not under it, as a thread dashed (%d, %d, %d, %d):\n%s", line, top, head, body, strings.Join(lines, "\n"))
 	}
@@ -318,7 +320,7 @@ func TestTalkBoxCursor(t *testing.T) {
 		t.Fatal("no cursor")
 	}
 	l := []rune(ansi.Strip(strings.Split(frame, "\n")[at[0]]))
-	if col := strings.Index(string(l), gComment+"  "); col < 0 || at[1] != len([]rune(string(l)[:col]))+3 {
+	if col := strings.Index(string(l), glyphs.Comment+"  "); col < 0 || at[1] != len([]rune(string(l)[:col]))+3 {
 		t.Errorf("cursor at %d, not after its glyph: %q", at[1], string(l))
 	}
 	if strings.Contains(frame, ui.CursorMark) {
@@ -389,7 +391,7 @@ func TestNewBoxSending(t *testing.T) {
 	typed(m, "Shipping it")
 	press(m, "enter")
 	lines := strings.Split(screen(m), "\n")
-	head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "Shipping it")
+	head, body := lineOf(lines, glyphs.Sending+" sending…"), lineOf(lines, "Shipping it")
 	if head < 1 || body != head+2 || !strings.HasPrefix(strings.TrimSpace(lines[head-1]), "╭┄") || !strings.HasPrefix(strings.TrimSpace(lines[body]), "┆") {
 		t.Fatalf("not told sending, dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
 	}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/glyphs"
 	"encoding/base64"
 	"regexp"
 	"strings"
@@ -59,7 +60,7 @@ type copied struct {
 
 // drawnLead: deck's own before a text unmarked: a tool's bullet, its result's
 // bend, a quote's bar
-var drawnLead = regexp.MustCompile("^(?:[" + GlyphBullet + GlyphBulletTie + "] |" + GlyphLinkLast + " |" + GlyphLinkTee + " |" + ToolBar + "|(?:▎ ?)+)")
+var drawnLead = regexp.MustCompile("^(?:[" + glyphs.Bullet + glyphs.BulletTie + "] |" + glyphs.LinkLast + " |" + glyphs.LinkTee + " |" + ToolBar + "|(?:▎ ?)+)")
 
 func CopiedOf(line string) copied {
 	c := copied{At: -1, End: -1}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"path/filepath"
@@ -176,11 +178,11 @@ func TestDiffTabCards(t *testing.T) {
 	if !strings.Contains(tab, "10 │   def total") || !strings.Contains(tab, "12 │ +   [amount, 0].max") {
 		t.Errorf("no rule between numbers and code:\n%s", tab)
 	}
-	if strings.Contains(plainText(ui.DiffBlock(d.files[0].hunks[0].lines, "x.rb", 80, ui.Plain())), "│") {
+	if strings.Contains(plainText(ui.DiffBlock(d.files[0].hunks[0].lines, "x.rb", 80, theme.Plain())), "│") {
 		t.Error("a rule in a thread's code too")
 	}
-	if back := ui.SGR(ui.CodeBack); back != "" {
-		context := ui.DiffLines(d.files[0].hunks[0].lines[:1], "x.rb", 80, ui.Plain(), true, nil)[0]
+	if back := ui.SGR(theme.CodeBack); back != "" {
+		context := ui.DiffLines(d.files[0].hunks[0].lines[:1], "x.rb", 80, theme.Plain(), true, nil)[0]
 		if strings.Contains(context, back) {
 			t.Errorf("code's background on an unchanged line: %q", context)
 		}
@@ -222,10 +224,10 @@ func TestDiffTabThreads(t *testing.T) {
 	}
 	find := func(s string) int { return findFrom(0, s) }
 	removed, line12 := find("11 │ -"), find("12 │ +")
-	open, said, reply := findFrom(line12, gGitHub+" open"), find("Clamp it in the model?"), find("Done")
+	open, said, reply := findFrom(line12, glyphs.GitHub+" open"), find("Clamp it in the model?"), find("Done")
 	closed := findFrom(reply, "▎ ╰─")
-	if !(line12 < open && open < said && said < reply && reply < closed) || !strings.Contains(rows[open], "▎ │ "+gGitHub) ||
-		!strings.HasSuffix(strings.TrimRight(rows[open-1], " │"), "╮") || !strings.Contains(rows[open+1], "▎ ├─") || !strings.Contains(rows[reply-2], "▎ │ "+gReply+" me") ||
+	if !(line12 < open && open < said && said < reply && reply < closed) || !strings.Contains(rows[open], "▎ │ "+glyphs.GitHub) ||
+		!strings.HasSuffix(strings.TrimRight(rows[open-1], " │"), "╮") || !strings.Contains(rows[open+1], "▎ ├─") || !strings.Contains(rows[reply-2], "▎ │ "+glyphs.Reply+" me") ||
 		!strings.Contains(rows[reply-3], "▎ ├─") || !strings.Contains(rows[reply-1], "▎ ├─") || !strings.Contains(rows[said], "▎ │ Clamp") ||
 		!strings.HasSuffix(strings.TrimRight(rows[closed], " │"), "╯") {
 		t.Errorf("bob's thread not under line 12, a bar along it, a card beside it (its state atop, ruled off, replies' authors ruled off):\n%s", tab)
@@ -238,10 +240,10 @@ func TestDiffTabThreads(t *testing.T) {
 	// draft, resolved.
 	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
 	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
-		threadBar(open1).GetForeground() != ui.Cyan.GetForeground() || threadBar(done).GetForeground() != ui.Dim.GetForeground() || threadBar(draft).GetForeground() != ui.Cyan.GetForeground() {
+		threadBar(open1).GetForeground() != theme.Cyan.GetForeground() || threadBar(done).GetForeground() != theme.Dim.GetForeground() || threadBar(draft).GetForeground() != theme.Cyan.GetForeground() {
 		t.Error("not open first, then drafts, then resolved")
 	}
-	if !strings.Contains(rows[open], gGitHub+" open · bob · 0m ago") {
+	if !strings.Contains(rows[open], glyphs.GitHub+" open · bob · 0m ago") {
 		t.Errorf("its state not before its author: %q", rows[open])
 	}
 	if left := find("Why not keep sum?"); left != removed+4 {
@@ -267,29 +269,29 @@ func TestDiffTabNoSigns(t *testing.T) {
 	ui.Codes.Added = lipgloss.NewStyle().Background(lipgloss.Color("#203020"))
 	ui.Codes.Removed = lipgloss.NewStyle().Background(lipgloss.Color("#302020"))
 	lines := parseDiff(sampleDiff).files[0].hunks[0].lines
-	bare := plainText(ui.DiffLines(lines, "x.rb", 80, ui.Plain(), true, nil))
+	bare := plainText(ui.DiffLines(lines, "x.rb", 80, theme.Plain(), true, nil))
 	if !strings.Contains(bare, "12 │   [amount, 0].max") || !strings.Contains(bare, "11 │   lines.sum") || strings.Contains(bare, "│ +") || strings.Contains(bare, "│ -") {
 		t.Errorf("signs on their backgrounds:\n%s", bare)
 	}
 	// The background across the line, its number too; the rule on it takes
 	// the line's color.
-	rule := ui.Green.Render("│")
-	for k, row := range ui.DiffLines(lines, "x.rb", 80, ui.Plain(), true, nil) {
+	rule := theme.Green.Render("│")
+	for k, row := range ui.DiffLines(lines, "x.rb", 80, theme.Plain(), true, nil) {
 		back := strings.Index(row, ui.SGR(ui.Codes.Added))
 		switch {
 		case lines[k].Sign == '+' && (back < 0 || back > strings.Index(row, "│") || !strings.Contains(row, rule)):
 			t.Errorf("an added line's band not across, or its rule not green: %q", row)
-		case lines[k].Sign == '-' && !strings.Contains(row, ui.Red.Render("│")):
+		case lines[k].Sign == '-' && !strings.Contains(row, theme.Red.Render("│")):
 			t.Errorf("a removed line's rule not red: %q", row)
-		case lines[k].Sign == ' ' && (back >= 0 || !strings.Contains(row, ui.CardLine.Render("│"))):
+		case lines[k].Sign == ' ' && (back >= 0 || !strings.Contains(row, theme.CardLine.Render("│"))):
 			t.Errorf("an unchanged line's rule not the cards': %q", row)
 		}
 	}
-	if block := plainText(ui.DiffBlock(lines, "x.rb", 80, ui.Plain())); !strings.Contains(block, "+ ") {
+	if block := plainText(ui.DiffBlock(lines, "x.rb", 80, theme.Plain())); !strings.Contains(block, "+ ") {
 		t.Errorf("a thread's code lost its signs:\n%s", block)
 	}
 	ui.Codes.Added = lipgloss.NewStyle()
-	if bare := plainText(ui.DiffLines(lines, "x.rb", 80, ui.Plain(), true, nil)); !strings.Contains(bare, "│ +") {
+	if bare := plainText(ui.DiffLines(lines, "x.rb", 80, theme.Plain(), true, nil)); !strings.Contains(bare, "│ +") {
 		t.Errorf("no background, no sign either:\n%s", bare)
 	}
 }
@@ -551,9 +553,9 @@ func TestDiffSizeShown(t *testing.T) {
 	}, fetched: fetched{at: m.now}}
 	shown := func(glyph, n string) string {
 		g, c, _ := strings.Cut(n, " ")
-		return ui.Dim.Render(glyph+" ") + ui.Green.Render(g) + " " + ui.Red.Render(c)
+		return theme.Dim.Render(glyph+" ") + theme.Green.Render(g) + " " + theme.Red.Render(c)
 	}
-	hidden := func(glyph, n string) string { return ui.Dim.Render(glyph + " " + n) }
+	hidden := func(glyph, n string) string { return theme.Dim.Render(glyph + " " + n) }
 	check := func(name string, specs, noise string) {
 		t.Helper()
 		got := m.diffSize(r)

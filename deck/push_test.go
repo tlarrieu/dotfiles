@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/work"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/work"
 )
 
 func commitsOf(n int, what string) (out []work.Commit) {
@@ -78,13 +78,13 @@ func TestPushWork(t *testing.T) {
 		t.Errorf("not at once: %+v", r)
 	}
 	loading := ansi.Strip(m.spin.View()) + "1 "
-	if got := ansi.Strip(m.marks(r, false, plainly, 0)); !strings.Contains(got, loading) || strings.Contains(got, gUnpushed) || strings.Count(rowShown(m, r.Key), loading[:len(loading)-2]) != 1 {
+	if got := ansi.Strip(m.marks(r, false, plainly, 0)); !strings.Contains(got, loading) || strings.Contains(got, glyphs.Unpushed) || strings.Count(rowShown(m, r.Key), loading[:len(loading)-2]) != 1 {
 		t.Errorf("under way: %q in %q", got, rowShown(m, r.Key))
 	}
 	for _, msg := range msgsOf(cmd) {
 		m.Update(msg)
 	}
-	if got := ansi.Strip(m.marks(m.selected(), false, plainly, 0)); strings.Contains(got, loading) || strings.Contains(got, gUnpushed) {
+	if got := ansi.Strip(m.marks(m.selected(), false, plainly, 0)); strings.Contains(got, loading) || strings.Contains(got, glyphs.Unpushed) {
 		t.Errorf("pushed: %q", got)
 	}
 	sent, _ := json.Marshal(p)
@@ -139,13 +139,13 @@ func TestPushCountedMeanwhile(t *testing.T) {
 		m.Update(msg)
 	}
 	marks := func() string { return m.marks(m.selected(), false, plainly, 0) }
-	if strings.Contains(marks(), gUnpushed) {
+	if strings.Contains(marks(), glyphs.Unpushed) {
 		t.Errorf("pushed: %q", ansi.Strip(marks()))
 	}
-	if m.keepCount(late); strings.Contains(marks(), gUnpushed) {
+	if m.keepCount(late); strings.Contains(marks(), glyphs.Unpushed) {
 		t.Errorf("a count begun before, over after: %q", ansi.Strip(marks()))
 	}
-	if m.keepCount(countIn(m.sh, dir)); !strings.Contains(marks(), gUnpushed+" 1") {
+	if m.keepCount(countIn(m.sh, dir)); !strings.Contains(marks(), glyphs.Unpushed+" 1") {
 		t.Errorf("committed since: %q", ansi.Strip(marks()))
 	}
 }

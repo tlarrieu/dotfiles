@@ -1,13 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -48,14 +49,14 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	}
 	var items []ui.PickItem
 	if me != nil {
-		items = append(items, assigned(ui.PickItem{Label: me.name, Value: "me", Glyph: ui.Accent.Render(gAssignee + " ")}))
+		items = append(items, assigned(ui.PickItem{Label: me.name, Value: "me", Glyph: theme.Accent.Render(glyphs.Assignee + " ")}))
 	}
-	items = append(items, assigned(ui.PickItem{Label: "No one", Value: noOne, Glyph: ui.Dim.Render(gUnassigned + " ")}))
+	items = append(items, assigned(ui.PickItem{Label: "No one", Value: noOne, Glyph: theme.Dim.Render(glyphs.Unassigned + " ")}))
 	for _, u := range users {
-		items = append(items, assigned(ui.PickItem{Label: u.name, Value: u.id, Glyph: ui.Dim.Render(gAssignee + " ")}))
+		items = append(items, assigned(ui.PickItem{Label: u.name, Value: u.id, Glyph: theme.Dim.Render(glyphs.Assignee + " ")}))
 	}
 	for _, t := range teams {
-		items = append(items, assigned(ui.PickItem{Label: t.name, Value: t.id, Glyph: ui.Dim.Render(gReviewTeam + " ")}))
+		items = append(items, assigned(ui.PickItem{Label: t.name, Value: t.id, Glyph: theme.Dim.Render(gReviewTeam + " ")}))
 	}
 	ids := map[string]string{}
 	if me != nil {
@@ -96,19 +97,19 @@ func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 		fields             map[string]any
 	}
 	statuses := []status{
-		{"Resolve", ui.Green.Render(gTicketDone + " "), "resolved", map[string]any{"status": "resolved"}},
-		{"Resolve in the next release", ui.Green.Render(gDeploying + " "), "resolved in the next release",
+		{"Resolve", theme.Green.Render(gTicketDone + " "), "resolved", map[string]any{"status": "resolved"}},
+		{"Resolve in the next release", theme.Green.Render(glyphs.Deploying + " "), "resolved in the next release",
 			map[string]any{"status": "resolvedInNextRelease"}},
-		{"Archive until it escalates", ui.Dim.Render(gArchive + " "), "archived until it escalates",
+		{"Archive until it escalates", theme.Dim.Render(glyphs.Archive + " "), "archived until it escalates",
 			map[string]any{"status": "ignored", "substatus": "archived_until_escalating"}},
 	}
 	// Until it happens n times more (Sentry's counts)
 	for _, n := range []int{10, 100, 1000} {
-		statuses = append(statuses, status{fmt.Sprintf("Archive until it happens %d more times", n), ui.Dim.Render(gArchive + " "),
+		statuses = append(statuses, status{fmt.Sprintf("Archive until it happens %d more times", n), theme.Dim.Render(glyphs.Archive + " "),
 			fmt.Sprintf("archived until it happens %d more times", n),
 			map[string]any{"status": "ignored", "substatus": "archived_until_condition_met", "statusDetails": map[string]any{"ignoreCount": n}}})
 	}
-	statuses = append(statuses, status{"Archive forever", ui.Dim.Render(gArchive + " "), "archived for good",
+	statuses = append(statuses, status{"Archive forever", theme.Dim.Render(glyphs.Archive + " "), "archived for good",
 		map[string]any{"status": "ignored", "substatus": "archived_forever"}})
 	var items []ui.PickItem
 	byLabel := map[string]status{}

@@ -1,15 +1,15 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/glyphs"
+	"deck/source"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/agentd/wire"
-	"deck/source"
 )
 
 // An agent on an older claude than the one installed: told in the bottom
@@ -26,7 +26,7 @@ func TestRestart(t *testing.T) {
 		t.Errorf("up to date: %q", got)
 	}
 	m.running["1"] = wire.Info{ID: "1", Model: "claude-opus-5-6", Version: "2.1.9", Installed: "2.1.10"}
-	if v := screen(m); !strings.Contains(v, "claude-opus-5-6 · ↑ 2.1.10 "+sepLeft) {
+	if v := screen(m); !strings.Contains(v, "claude-opus-5-6 · ↑ 2.1.10 "+glyphs.SepLeft) {
 		t.Errorf("not told:\n%s", v)
 	}
 	press(m, "R")

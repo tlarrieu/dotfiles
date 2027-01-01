@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/glyphs"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestMentionKinds(t *testing.T) {
 	press(m, "C")
 	typed(m, "@de")
 	view := ansi.Strip(m.viewAsk(120, 40))
-	wantIn(t, view, gReviewTeam+" @devs", "Devs · my team", gAssignee+" @deb", gAppUser+" @depbot")
+	wantIn(t, view, gReviewTeam+" @devs", "Devs · my team", glyphs.Assignee+" @deb", gAppUser+" @depbot")
 	typed(m, "v")
 	press(m, "tab")
 	if v := m.ask.input.Value(); v != "@acme/devs " {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"cmp"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"slices"
@@ -651,9 +653,9 @@ func (m *model) litHits(lines []string, start int) []string {
 
 func (s *search) glyph() string {
 	if s.back {
-		return gSearch + " ↑"
+		return glyphs.Search + " ↑"
 	}
-	return gSearch
+	return glyphs.Search
 }
 
 // count: which match I'm on of how many, round past an end told ("": nothing
@@ -702,12 +704,12 @@ func (m *model) searchPill() string {
 		return ""
 	}
 	pill := keptPill(s.glyph(), s.query)
-	switch count := s.count(ui.Red, m.searchPartial()); {
+	switch count := s.count(theme.Red, m.searchPartial()); {
 	case count == "":
 		return pill
 	case len(s.hits) == 0 && !m.searchPartial():
 		return pill + " " + count
 	default:
-		return pill + " " + ui.Dim.Render(count)
+		return pill + " " + theme.Dim.Render(count)
 	}
 }

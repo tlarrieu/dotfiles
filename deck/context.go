@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"strings"
@@ -41,12 +42,12 @@ func (m *model) contextEdge(card []string, session string, width int, edge, full
 	if !ok || left < 5 {
 		return card
 	}
-	told := ui.Dim // as thick as the border: its color alone tells it
+	told := theme.Dim // as thick as the border: its color alone tells it
 	switch {
 	case percent >= contextHot:
-		full, told = ui.Red, ui.Red.Faint(true)
+		full, told = theme.Red, theme.Red.Faint(true)
 	case percent >= contextWarm:
-		full, told = ui.Yellow, ui.Yellow.Faint(true)
+		full, told = theme.Yellow, theme.Yellow.Faint(true)
 	}
 	used := func(side int) int { return max((side*percent+50)/100, 1) }
 	l, r := used(left), used(right)

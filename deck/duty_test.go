@@ -1,6 +1,9 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/settings"
 	"deck/ui"
 	"encoding/json"
 	"os"
@@ -8,9 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
-	"deck/settings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -146,17 +146,17 @@ func TestDutyBar(t *testing.T) {
 	m := dutyModel(t, `{"linear": {}}`)
 	m.status.Duty = settings.Duty{Projects: []string{"E-invoicing"}}
 	bar := func() string { return ansi.Strip(m.viewBottom()) }
-	if got := bar(); !strings.Contains(got, sepLeft+" "+gDuty+" "+sepThinRight+" "+gUpdated) || ui.Width(got) != m.width {
+	if got := bar(); !strings.Contains(got, glyphs.SepLeft+" "+gDuty+" "+glyphs.SepThinRight+" "+glyphs.Updated) || ui.Width(got) != m.width {
 		t.Errorf("with the age: %q", got)
 	}
 	m.now = m.loadedAt.Add(2 * staleAfter)
-	if got := bar(); !strings.Contains(got, sepLeft+" "+gDuty+" "+sepLeft+" "+gUpdated) || ui.Width(got) != m.width {
+	if got := bar(); !strings.Contains(got, glyphs.SepLeft+" "+gDuty+" "+glyphs.SepLeft+" "+glyphs.Updated) || ui.Width(got) != m.width {
 		t.Errorf("stale: %q", got)
 	}
 	m.now = m.loadedAt
 	for m.width = 200; strings.Contains(bar(), gDuty); m.width-- {
 	}
-	if got := bar(); !strings.Contains(got, gUpdated) || !strings.Contains(got, barRow(m.selected(), m.shortNames)) {
+	if got := bar(); !strings.Contains(got, glyphs.Updated) || !strings.Contains(got, barRow(m.selected(), m.shortNames)) {
 		t.Errorf("narrow, at %d: %q", m.width, got)
 	}
 }

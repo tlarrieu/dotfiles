@@ -1,7 +1,7 @@
 package main
 
 import (
-	"deck/ui"
+	"deck/glyphs"
 	"regexp"
 	"strings"
 	"testing"
@@ -29,7 +29,7 @@ func TestIssueTab(t *testing.T) {
 		}
 		last = at
 	}
-	if !regexp.MustCompile(`regressed · \S+ +· `+gAssignee+` `).MatchString(view) || strings.Count(pane, "╭") != 1 ||
+	if !regexp.MustCompile(`regressed · \S+ +· `+glyphs.Assignee+` `).MatchString(view) || strings.Count(pane, "╭") != 1 ||
 		!strings.HasPrefix(pane, "╭") {
 		t.Errorf("not one card:\n%s", pane)
 	}
@@ -111,7 +111,7 @@ func TestIssueKeys(t *testing.T) {
 	if r := m.selected(); !r.Child || r.Parent.Label() != "#4120" {
 		t.Errorf("not under #4120: %+v", r)
 	}
-	if view := screen(m); !strings.Contains(view, ui.GlyphLinkLast) {
+	if view := screen(m); !strings.Contains(view, glyphs.LinkLast) {
 		t.Errorf("no mark:\n%s", view)
 	}
 	if m.eggFor(m.selected()) != eggSpawning {

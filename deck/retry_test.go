@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/agentd/wire"
+	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
 	"path/filepath"
@@ -167,17 +168,17 @@ func TestCancelHint(t *testing.T) {
 // It glows with the label, in grey, at half its strength; a frame reused too
 func TestCancelHintGlow(t *testing.T) {
 	m := glowingModel(t)
-	tones := ui.GlowTones
-	ui.GlowTones = map[string]string{"": "#f0f0f0"}
-	t.Cleanup(func() { ui.GlowTones = tones })
+	tones := theme.GlowTones
+	theme.GlowTones = map[string]string{"": "#f0f0f0"}
+	t.Cleanup(func() { theme.GlowTones = tones })
 	m.View()
-	at := time.Now().Truncate(glowPeriod)
+	at := time.Now().Truncate(theme.GlowPeriod)
 	seen := map[string]bool{}
 	for i := range 5 {
 		now := at.Add(time.Duration(i) * 200 * time.Millisecond)
 		m.Update(glowMsg(now))
-		grey := ui.Blend(ui.Blend("#f0f0f0", ui.GlowFrom, glowFaint), ui.GlowFrom, glowAt(now))
-		if v := m.View(); !strings.Contains(v, m.thinkingStyle().Render(m.pulse.label)+ui.Fg(grey).Render(cancelHint)) {
+		grey := theme.Blend(theme.Blend("#f0f0f0", theme.GlowFrom, theme.GlowFaint), theme.GlowFrom, theme.GlowAt(now))
+		if v := m.View(); !strings.Contains(v, m.thinkingStyle().Render(m.pulse.label)+theme.Fg(grey).Render(cancelHint)) {
 			t.Fatalf("frame %d: not in %s", i, grey)
 		}
 		seen[grey] = true

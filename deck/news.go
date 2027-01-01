@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strings"
@@ -271,7 +272,7 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 		}
 		out, stops = append(out, lines...), append(stops, at...)
 	}
-	waiting, fresh := ui.Bold.Render("Waiting on you"), ui.Bold.Render("New")+ui.Dim.Render(" since "+ago(since, m.now)+" · space: seen")
+	waiting, fresh := theme.Bold.Render("Waiting on you"), theme.Bold.Render("New")+theme.Dim.Render(" since "+ago(since, m.now)+" · space: seen")
 	if r.Ticket != nil {
 		told := func(title string, comments []ticketComment, changes []ticketEvent) {
 			if len(comments)+len(changes) == 0 {
@@ -292,9 +293,9 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 		}
 	}
 	if detailRow(r).Group == board.Review { // between others too
-		waiting = ui.Bold.Render("Still open")
+		waiting = theme.Bold.Render("Still open")
 	}
-	told(ui.Bold.Render("Your pending review")+ui.Dim.Render(" · v: submit"), &detail{Threads: n.pending})
+	told(theme.Bold.Render("Your pending review")+theme.Dim.Render(" · v: submit"), &detail{Threads: n.pending})
 	told(waiting, &n.waiting)
 	told(fresh, &n.fresh)
 	return out, stops

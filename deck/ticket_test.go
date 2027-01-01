@@ -1,13 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -20,7 +21,7 @@ func TestTicketTab(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	showTab(m, tabMain)
 	view := screen(m)
-	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(screen(m)) {
+	if !regexp.MustCompile(`triage · ` + glyphs.Urgent + ` +· ` + glyphs.Assignee + ` me · ` + glyphs.Label + ` bug`).MatchString(screen(m)) {
 		t.Errorf("not whose it is, with its state:\n%s", screen(m))
 	}
 	// Its age from its first date; not known (a cache from before it was
@@ -67,7 +68,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	// Its glyph spans two cells, so a space after it.
 	pickKey(t, m, "linear:INV-12")
-	if view := screen(m); !strings.Contains(view, gPullRequest+"  #4127 ") || !strings.Contains(view, "in review") {
+	if view := screen(m); !strings.Contains(view, glyphs.PullRequest+"  #4127 ") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pane := plainText(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""))
@@ -218,7 +219,7 @@ func TestShippedTicket(t *testing.T) {
 	r.Ticket.PRs = map[string]string{"acme/api#4090": "MERGED"}
 	pickKey(t, m, "linear:INV-28")
 	view := screen(m)
-	if !strings.Contains(view, gMerged) {
+	if !strings.Contains(view, glyphs.Merged) {
 		t.Errorf("not marked shipped:\n%s", view)
 	}
 }
@@ -226,7 +227,7 @@ func TestShippedTicket(t *testing.T) {
 // A draft drawn as on its own row, not as one open
 func TestDraftGlyph(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
-	for state, want := range map[string]string{"DRAFT": ui.Dim.Render(gDraft + " "), "OPEN": ui.Green.Render(gPullRequest + " ")} {
+	for state, want := range map[string]string{"DRAFT": theme.Dim.Render(glyphs.Draft + " "), "OPEN": theme.Green.Render(glyphs.PullRequest + " ")} {
 		if got := prGlyph(state); got != want {
 			t.Errorf("%s: %q, want %q", state, got, want)
 		}
@@ -237,11 +238,11 @@ func TestDraftGlyph(t *testing.T) {
 func TestShippedTicketUnderPR(t *testing.T) {
 	pr := &board.Row{Repo: "acme/api", Number: 4090}
 	r := &board.Row{Ticket: &board.Ticket{PRs: map[string]string{"acme/api#4090": "MERGED"}, Landing: true}}
-	if !strings.Contains(indicators(r, false, 0, "", false, false, "", plainly, 0), gMerged) {
+	if !strings.Contains(indicators(r, false, 0, "", false, false, "", plainly, 0), glyphs.Merged) {
 		t.Error("on its own: not marked shipped")
 	}
 	r.Child, r.Parent = true, pr
-	if strings.Contains(indicators(r, false, 0, "", false, false, "", plainly, 0), gMerged) {
+	if strings.Contains(indicators(r, false, 0, "", false, false, "", plainly, 0), glyphs.Merged) {
 		t.Error("under its pull request: marked shipped")
 	}
 }
@@ -295,11 +296,11 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 }
 
 // Whose a ticket is, in the Ticket tab: someone else's, their (dimmed) face and
-// name; no one's, gUnassigned
+// name; no one's, glyphs.Unassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
 	press(m, "g", "b", "z", "a") // Alice's: folded, as closed ones.
-	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
+	for key, want := range map[string]string{"space:INV-33": glyphs.Assignee + " +Alice Martin", "space:INV-35": glyphs.Unassigned + " "} {
 		pickKey(t, m, key)
 		if view := screen(m); !regexp.MustCompile(`· ` + want).MatchString(view) {
 			t.Errorf("%s: no %q in:\n%s", key, want, view)
@@ -364,62 +365,62 @@ func TestBarRow(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 30)
 	bottom := func() string { return ansi.Strip(m.viewBottom()) }
-	for key, want := range map[string]string{"linear:INV-31": "INV-31", "pr:acme/api#4127": gRepo + " api", "sentry:101": "API-3F2"} {
+	for key, want := range map[string]string{"linear:INV-31": "INV-31", "pr:acme/api#4127": glyphs.Repo + " api", "sentry:101": "API-3F2"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasPrefix(b, "  "+gModeNormal+"  "+sepRight+" "+want+" "+sepRight) || !strings.Contains(b, sepLeft+" "+gUpdated+" ") {
+		if b := bottom(); !strings.HasPrefix(b, "  "+glyphs.ModeNormal+"  "+glyphs.SepRight+" "+want+" "+glyphs.SepRight) || !strings.Contains(b, glyphs.SepLeft+" "+glyphs.Updated+" ") {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
 	// At its right, the row's kind, as nvim's filetype.
-	for key, want := range map[string]string{"pr:acme/api#4127": gGitHub + " github",
-		"sentry:101": gLevel + " sentry", "agent:1": gAgents + " agent", "place:1": gWorktree + " checkout", "local:1": gLocal + " branch"} {
+	for key, want := range map[string]string{"pr:acme/api#4127": glyphs.GitHub + " github",
+		"sentry:101": gLevel + " sentry", "agent:1": gAgents + " agent", "place:1": glyphs.Worktree + " checkout", "local:1": glyphs.Local + " branch"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+want+" ") || strings.Contains(b, "g? keys") {
+		if b := bottom(); !strings.HasSuffix(b, glyphs.SepLeft+" "+want+" ") || strings.Contains(b, "g? keys") {
 			t.Errorf("%s, its kind: %q", key, b)
 		}
 	}
 	tk := m.visible[pickKey(t, m, "linear:INV-31")].Ticket
 	for _, c := range []struct{ typ, state, glyph string }{{"started", "In Review", gTicketReview}, {"started", "In Progress", gTicketStarted}, {"unstarted", "Todo", gTicketTodo}} {
 		tk.Type, tk.State = c.typ, c.state
-		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+c.glyph+" linear ") {
+		if b := bottom(); !strings.HasSuffix(b, glyphs.SepLeft+" "+c.glyph+" linear ") {
 			t.Errorf("%s ticket: %q", c.state, b)
 		}
 	}
 	m.shortNames = map[string]string{"api": "a"}
 	pickKey(t, m, "pr:acme/api#4127")
-	if b := bottom(); !strings.Contains(b, sepRight+" "+gRepo+" a "+sepRight) {
+	if b := bottom(); !strings.Contains(b, glyphs.SepRight+" "+glyphs.Repo+" a "+glyphs.SepRight) {
 		t.Errorf("not its short name: %q", b)
 	}
 	m.shortNames = nil
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	r.Branch = "tl/" + strings.Repeat("x", 50)
-	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 9)+"… "+sepRight) {
+	if b := bottom(); !strings.Contains(b, glyphs.Repo+" api "+glyphs.SepThin+" "+glyphs.Branch+" tl/"+strings.Repeat("x", 9)+"… "+glyphs.SepRight) {
 		t.Errorf("its branch, cut: %q", b)
 	}
 	r.Dir = "/home/ada/dev/api-agents/api-3"
-	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gWorktree+" 3 "+sepThin+" "+gBranch+" tl/") {
+	if b := bottom(); !strings.Contains(b, glyphs.Repo+" api "+glyphs.SepThin+" "+glyphs.Worktree+" 3 "+glyphs.SepThin+" "+glyphs.Branch+" tl/") {
 		t.Errorf("its worktree's slot: %q", b)
 	}
 	r.Dir = "/home/ada/dev/api-review"
-	if b := bottom(); strings.Contains(b, gWorktree) {
+	if b := bottom(); strings.Contains(b, glyphs.Worktree) {
 		t.Errorf("a slot for a checkout of no agent's: %q", b)
 	}
 	// Refreshing: how long ago, no blanks.
 	status := func() string {
 		b := bottom()
-		return b[strings.LastIndex(b[:strings.LastIndex(b, sepLeft)], sepLeft):strings.LastIndex(b, sepLeft)]
+		return b[strings.LastIndex(b[:strings.LastIndex(b, glyphs.SepLeft)], glyphs.SepLeft):strings.LastIndex(b, glyphs.SepLeft)]
 	}
 	for _, ago := range []time.Duration{0, 30 * time.Second, 5 * time.Minute, 42 * time.Minute, 3 * time.Hour} {
 		m.loadedAt = m.now.Add(-ago)
 		was := status()
 		m.refreshing = true
-		if now := status(); now != strings.Replace(was, gUpdated+" ", ansi.Strip(m.spin.View()), 1) {
+		if now := status(); now != strings.Replace(was, glyphs.Updated+" ", ansi.Strip(m.spin.View()), 1) {
 			t.Errorf("%s ago, refreshing: %q, was %q", ago, now, was)
 		}
 		m.refreshing = false
 	}
 	m.say("Copied")
-	if b := bottom(); !strings.Contains(b, sepRight+" Copied ") {
+	if b := bottom(); !strings.Contains(b, glyphs.SepRight+" Copied ") {
 		t.Errorf("no note: %q", b)
 	}
 	// Narrow: the row's block goes first, then where the data stands.
@@ -436,12 +437,12 @@ func TestAgeStyle(t *testing.T) {
 	for _, c := range []struct {
 		ago  time.Duration
 		want lipgloss.Style
-	}{{6 * day, ui.Plain()}, {8 * day, ui.Yellow}, {15 * day, ui.Red}} {
+	}{{6 * day, theme.Plain()}, {8 * day, theme.Yellow}, {15 * day, theme.Red}} {
 		if got := ageStyle(now.Add(-c.ago), now).GetForeground(); got != c.want.GetForeground() {
 			t.Errorf("%v ago: %v, want %v", c.ago, got, c.want.GetForeground())
 		}
 	}
-	if ui.Yellow.GetForeground() == ui.Red.GetForeground() || ui.Yellow.GetForeground() == ui.Plain().GetForeground() {
+	if theme.Yellow.GetForeground() == theme.Red.GetForeground() || theme.Yellow.GetForeground() == theme.Plain().GetForeground() {
 		t.Fatal("the colors told apart by nothing")
 	}
 }
@@ -524,7 +525,7 @@ func TestTabsKeysHint(t *testing.T) {
 			pickKey(t, m, key)
 			lines := strings.Split(m.View(), "\n")
 			top := ansi.Strip(lines[0])
-			if !strings.HasSuffix(top, " g? keys ") || !strings.Contains(lines[0], ui.Dim.Render("g? keys")) || ui.Width(top) != 200 || strings.Contains(top, " deck") {
+			if !strings.HasSuffix(top, " g? keys ") || !strings.Contains(lines[0], theme.Dim.Render("g? keys")) || ui.Width(top) != 200 || strings.Contains(top, " deck") {
 				t.Errorf("full %v, %s: %q", full, key, top)
 			}
 		}
@@ -548,27 +549,27 @@ func TestBarStale(t *testing.T) {
 	resize(m, 200, 30)
 	block := func(bg string) string {
 		text, _ := m.barStatus()
-		return barStyle(ui.BarTones.Ink, bg).Render(" " + text + " ")
+		return theme.Tones(theme.Bar.Ink, bg).Render(" " + text + " ")
 	}
 	m.loadedAt = m.now.Add(-3 * time.Minute)
-	if text, _ := m.barStatus(); text != gUpdated+" 3m" {
+	if text, _ := m.barStatus(); text != glyphs.Updated+" 3m" {
 		t.Errorf("fresh: %q", text)
 	}
-	if b := m.viewBottom(); strings.Contains(b, block(ui.BarTones.Stale)) {
+	if b := m.viewBottom(); strings.Contains(b, block(theme.Bar.Stale)) {
 		t.Errorf("3m, yellow: %q", b)
 	}
 	m.loadedAt = m.now.Add(-6 * time.Minute)
-	if b := m.viewBottom(); !strings.Contains(b, block(ui.BarTones.Stale)) {
+	if b := m.viewBottom(); !strings.Contains(b, block(theme.Bar.Stale)) {
 		t.Errorf("6m, not yellow: %q", b)
 	}
 	m.refreshing = true
-	if b := m.viewBottom(); strings.Contains(b, block(ui.BarTones.Stale)) {
+	if b := m.viewBottom(); strings.Contains(b, block(theme.Bar.Stale)) {
 		t.Errorf("refreshing, yellow: %q", b)
 	}
 	m.refreshing = false
 	m.status.Failed, m.failUntil = "GitHub", m.now.Add(failShown)
 	text, _ := m.barStatus()
-	if b := m.viewBottom(); !strings.Contains(b, barStyle(ui.BarTones.Fail, "").Render(text)) {
+	if b := m.viewBottom(); !strings.Contains(b, theme.Tones(theme.Bar.Fail, "").Render(text)) {
 		t.Errorf("failed, not red: %q", b)
 	}
 }
@@ -605,19 +606,19 @@ func TestTicketEvents(t *testing.T) {
 	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "https://linear.app/acme/issue/INV-1/a-title", 80, now, "", time.Time{})
 	v := plainText(lines)
 	// Each glyph in line with the comments', the line after it
-	first, on, last := func(g string) string { return "  " + g + "  " + ui.GlyphBulletTie + " " }, func(g string) string { return "\n  " + g + "  " + ui.GlyphBulletOn + " " },
-		func(g string) string { return "\n  " + g + "  " + ui.GlyphBulletLast + " " }
+	first, on, last := func(g string) string { return "  " + g + "  " + glyphs.BulletTie + " " }, func(g string) string { return "\n  " + g + "  " + glyphs.BulletOn + " " },
+		func(g string) string { return "\n  " + g + "  " + glyphs.BulletLast + " " }
 	inOrder(t, v, first(gNew)+"Ada created it · 5h ago"+
-		on(gChanges)+"Ada updated the description · 4h ago"+
+		on(glyphs.Changes)+"Ada updated the description · 4h ago"+
 		on(gEvents)+"Ada added related issues INV-3, INV-4, INV-5 · 4h ago"+
 		last(gEvents)+"Ada marked it as blocked by INV-2 · 4h ago\n╭",
 		"Bea commented", "On it", "╯\n"+first(gTicketTodo)+"Bea moved to In Progress, then back to Todo · 3h ago"+
 			on(gEvents)+"Blocking issue INV-2 was resolved · 3h ago"+
 			on(gTicketReview)+"Bea moved from Todo to In Review · 2h ago"+
-			on(gLabel)+"Bea added label TLS-1 · 1h ago"+
-			on(gMerged)+"Bea linked Fix it · 1h ago"+
-			on(ui.GlyphPaperclip)+"Bea linked Notes · 1h ago"+
-			last(gHigh)+"Bea changed priority from No priority to High · 1h ago")
+			on(glyphs.Label)+"Bea added label TLS-1 · 1h ago"+
+			on(glyphs.Merged)+"Bea linked Fix it · 1h ago"+
+			on(glyphs.Paperclip)+"Bea linked Notes · 1h ago"+
+			last(glyphs.High)+"Bea changed priority from No priority to High · 1h ago")
 	if n := len(lines); lines[n-1] != "" || lines[n-2] == "" {
 		t.Errorf("not one blank line under the last event: %q", lines[n-2:])
 	}

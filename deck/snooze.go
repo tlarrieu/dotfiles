@@ -1,15 +1,15 @@
 package main
 
 import (
+	"deck/archive"
+	"deck/board"
+	"deck/files"
+	"deck/theme"
 	"deck/ui"
 	"os"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/archive"
-	"deck/board"
-	"deck/files"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -40,7 +40,7 @@ func (m *model) snooze(r *board.Row) tea.Cmd {
 			return nil
 		}
 	}
-	title := headed("snooze ", r.Label(), ui.Dim.Render(" until"))
+	title := headed("snooze ", r.Label(), theme.Dim.Render(" until"))
 	var items []ui.PickItem
 	at := map[string]time.Time{}
 	for _, s := range snoozeTimes(m.now) {

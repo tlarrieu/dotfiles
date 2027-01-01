@@ -1,17 +1,18 @@
 package main
 
 import (
+	"deck/board"
+	"deck/clean"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
+	"deck/work"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/clean"
-	"deck/work"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -367,7 +368,7 @@ func (e codeEntry) span(path string, top, bottom int) fileSpan {
 // tab's alone.
 func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, diffMarks) {
 	if len(d.files) == 0 {
-		return emptyCard(gChangesLocal, "No changes", width), nil, diffMarks{}
+		return emptyCard(glyphs.ChangesLocal, "No changes", width), nil, diffMarks{}
 	}
 	var marks diffMarks
 	diffMarksOf := &marks // marks is shadowed in a hunk: its lines' colors
@@ -388,40 +389,40 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 	var out []string
 	for _, e := range entries {
 		f := d.files[e.file]
-		counts := ui.Green.Render(fmt.Sprintf("+%d", f.add)) + " " + ui.Red.Render(fmt.Sprintf("−%d", f.del))
+		counts := theme.Green.Render(fmt.Sprintf("+%d", f.add)) + " " + theme.Red.Render(fmt.Sprintf("−%d", f.del))
 		switch {
 		case e.untested:
-			counts = ui.Yellow.Render("untested") + ui.Dim.Render(" · ") + counts
+			counts = theme.Yellow.Render("untested") + theme.Dim.Render(" · ") + counts
 		case !view.focus || view.specs == nil || e.faded:
 		case e.of != "":
-			counts = ui.Dim.Render("tests "+filepath.Base(e.of)+" · ") + counts
+			counts = theme.Dim.Render("tests "+filepath.Base(e.of)+" · ") + counts
 		case e.specs > 0:
-			counts = ui.Dim.Render(ui.Plural(e.specs, "spec")+" · ") + counts
+			counts = theme.Dim.Render(ui.Plural(e.specs, "spec")+" · ") + counts
 		case !e.spec:
-			counts = ui.Dim.Render("no spec · ") + counts
+			counts = theme.Dim.Render("no spec · ") + counts
 		}
 		if f.note != "" {
-			counts = ui.Dim.Render(f.note+" · ") + counts
+			counts = theme.Dim.Render(f.note+" · ") + counts
 		}
 		switch {
 		case f.local > 0:
-			counts = ui.Yellow.Render(itoa(f.local)+" local") + ui.Dim.Render(" · ") + counts
+			counts = theme.Yellow.Render(itoa(f.local)+" local") + theme.Dim.Render(" · ") + counts
 		case f.unpushed:
-			counts = ui.Yellow.Render("local") + ui.Dim.Render(" · ") + counts
+			counts = theme.Yellow.Render("local") + theme.Dim.Render(" · ") + counts
 		}
 		if e.dismissed {
-			counts = ui.Yellow.Render("changed since viewed") + ui.Dim.Render(" · ") + counts
+			counts = theme.Yellow.Render("changed since viewed") + theme.Dim.Render(" · ") + counts
 		}
 		// its path cut from the left, its name kept
 		room := max(inner-ui.Width(counts)-3, 1)
 		mark := ""
 		if e.viewed {
-			mark, room = ui.Green.Render(gViewed+" ")+ui.CardLine.Render("│")+" ", max(room-4, 1)
+			mark, room = theme.Green.Render(glyphs.Viewed+" ")+theme.CardLine.Render("│")+" ", max(room-4, 1)
 		}
 		headed := rowText{text: f.headText(), col: 2 + 4*b2i(e.viewed), room: room, skip: tailSkip(f.headText(), room)}
-		name := ui.Bold.Render(ui.CutLeft(f.path, room))
+		name := theme.Bold.Render(ui.CutLeft(f.path, room))
 		if f.from != "" {
-			name = ui.CutLeft(ui.Dim.Render(f.from+" → ")+name, room)
+			name = ui.CutLeft(theme.Dim.Render(f.from+" → ")+name, room)
 		}
 		name = mark + name
 		card := []string{name + cardCell + counts}
@@ -463,7 +464,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			card = append(card, cardRule)
 			marks.hunks = append(marks.hunks, len(out)+1+len(card))
 			if h.in != "" {
-				in := ui.Dim.Render(ui.Cut("⋯ "+h.in, inner))
+				in := theme.Dim.Render(ui.Cut("⋯ "+h.in, inner))
 				if view.marked {
 					in = marks.markTexts(in, rowText{text: h.in, col: 4, room: max(inner-2, 1)})
 				}
@@ -512,7 +513,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				continue
 			}
 			texts, lead := ui.LineTexts(lines), ui.CodeCols(lines, true).Lead()
-			for k, row := range ui.DiffLines(lines, f.path, inner, ui.Plain(), true, marks) {
+			for k, row := range ui.DiffLines(lines, f.path, inner, theme.Plain(), true, marks) {
 				if view.marked {
 					t := rowText{text: texts[k], col: 2 + lead, room: max(inner-lead, 1), hunk: nth, line: k, slides: true}
 					t.skip = lines[k].SlidTo(t.text, t.room)
@@ -538,7 +539,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		box := cardBox(card, width)
 		if e.faded {
 			for k, l := range box {
-				if box[k] = fade(l); view.marked { // marked: its mark kept, not faded
+				if box[k] = theme.Fade(l); view.marked { // marked: its mark kept, not faded
 					if id := foldOf(l); id != "" && foldOf(box[k]) == "" {
 						box[k] = markFold(id, box[k])
 					}
@@ -549,14 +550,14 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		out = append(out, box...)
 	}
 	if len(entries) == 0 {
-		out = emptyCard(gChangesLocal, "Nothing but noise", width)
+		out = emptyCard(glyphs.ChangesLocal, "Nothing but noise", width)
 	}
 	if d.left > 0 || diffCapped(d) {
 		note := "The rest left out: too long to show here"
 		if d.left > 0 {
 			note = fmt.Sprintf("%d more files left out", d.left)
 		}
-		out = append(out, "", ui.Dim.Render(note+" (t: nvim there, o: on GitHub)"))
+		out = append(out, "", theme.Dim.Render(note+" (t: nvim there, o: on GitHub)"))
 	}
 	return out, all, marks
 }
@@ -610,11 +611,11 @@ func markThread(t thread, lines []ui.DiffLine, at int) []int {
 func threadBar(t thread) lipgloss.Style {
 	switch {
 	case t.Resolved && !t.Draft || t.NoteSent:
-		return ui.Dim
+		return theme.Dim
 	case t.Note > 0 || t.ToAgent:
-		return ui.Magenta
+		return theme.Magenta
 	}
-	return ui.Cyan
+	return theme.Cyan
 }
 
 func threadRank(t thread) int {
@@ -632,13 +633,13 @@ func threadWithCodeStops(t thread, width int, now, seen time.Time) ([]string, []
 	if t.Outdated {
 		where += " · outdated"
 	}
-	out := []string{ui.Dim.Render(ui.CutLeft(where, width))}
+	out := []string{theme.Dim.Render(ui.CutLeft(where, width))}
 	code := hunkLines(t)
 	marks := make([]lipgloss.Style, len(code))
 	for i := range marks {
 		marks[i] = threadBar(t)
 	}
-	out = append(out, ui.DiffLines(code, t.Path, width, ui.Plain(), true, marks)...)
+	out = append(out, ui.DiffLines(code, t.Path, width, theme.Plain(), true, marks)...)
 	inline, stops := threadInlineStops(t, width, now, seen)
 	return append(out, inline...), shifted(stops, len(out))
 }
@@ -666,12 +667,12 @@ func allDimmed(lines []string) []string {
 func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
 
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
-	bar, state := threadBar(t), ui.Accent.Render(gGitHub+" open")
+	bar, state := threadBar(t), theme.Accent.Render(glyphs.GitHub+" open")
 	switch {
 	case t.Draft:
-		state = ui.Accent.Render(gGitHub + " draft")
+		state = theme.Accent.Render(glyphs.GitHub + " draft")
 	case t.Resolved: // resolved ones fold, unless unfolded
-		state = ui.Dim.Render(gGitHub + " resolved")
+		state = theme.Dim.Render(glyphs.GitHub + " resolved")
 	}
 	card := max(width-2, 6)
 	inner := card - 4
@@ -681,17 +682,17 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		across, side = "┄", "┆"
 	}
 	row := func(l string) string {
-		return lead + ui.Dim.Render(side) + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + ui.Dim.Render(side)
+		return lead + theme.Dim.Render(side) + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + theme.Dim.Render(side)
 	}
-	top, bottom := lead+ui.Dim.Render("╭"+strings.Repeat(across, card-2)+"╮"), lead+ui.Dim.Render("╰"+strings.Repeat(across, card-2)+"╯")
+	top, bottom := lead+theme.Dim.Render("╭"+strings.Repeat(across, card-2)+"╮"), lead+theme.Dim.Render("╰"+strings.Repeat(across, card-2)+"╯")
 	if t.Resolved && !t.Unfolded {
 		said := ""
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
 		}
-		return []string{top, row(ui.Dim.Render(gGitHub + " resolved · " + t.Author + said + begins(t.Body))), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
+		return []string{top, row(theme.Dim.Render(glyphs.GitHub + " resolved · " + t.Author + said + begins(t.Body))), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
 	}
-	rule := lead + ui.Dim.Render("├"+strings.Repeat(across, card-2)+"┤")
+	rule := lead + theme.Dim.Render("├"+strings.Repeat(across, card-2)+"┤")
 	out := []string{top}
 	talk, more := threadTalk(t, hunkLines(t), inner, now, seen)
 	var stops []stop
@@ -699,16 +700,16 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		from := len(out)
 		lines := s.lines
 		if i == 0 && t.Note > 0 {
-			head := ui.Accent.Render(gAgents + " not sent")
+			head := theme.Accent.Render(gAgents + " not sent")
 			if t.NoteSent {
-				lines, head = allDimmed(lines), ui.Dim.Render(gAgents+" sent")
+				lines, head = allDimmed(lines), theme.Dim.Render(gAgents+" sent")
 			}
 			out = append(out, row(head), rule)
 		} else if i == 0 && sending(t) { // mine, just now: its state alone, all dimmed while GitHub answers
-			out = append(out, row(ui.Dim.Render(gSending+" sending…")), rule)
+			out = append(out, row(theme.Dim.Render(glyphs.Sending+" sending…")), rule)
 			lines = allDimmed(lines)
 		} else if i == 0 {
-			out = append(out, row(ackedHead(headReactions(state+ui.Dim.Render(" · ")+authorName(t.Author, false)+ui.Dim.Render(since(t.At, now)), t.Reactions)+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
+			out = append(out, row(ackedHead(headReactions(state+theme.Dim.Render(" · ")+authorName(t.Author, false)+theme.Dim.Render(since(t.At, now)), t.Reactions)+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
 		} else {
 			out = append(out, rule, row(s.head), rule)
 			from++

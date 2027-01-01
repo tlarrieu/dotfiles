@@ -1,13 +1,13 @@
 package main
 
 import (
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -28,9 +28,9 @@ func reactionLine(rs []reaction, width int) string {
 			if r.Content != f.content || r.Count <= 0 {
 				continue
 			}
-			style := ui.Dim
+			style := theme.Dim
 			if r.Mine {
-				style = ui.Accent
+				style = theme.Accent
 			}
 			parts = append(parts, f.emoji+" "+style.Render(strconv.Itoa(r.Count)))
 		}
@@ -43,7 +43,7 @@ func reactionLine(rs []reaction, width int) string {
 
 func headReactions(head string, rs []reaction) string {
 	if l := reactionLine(rs, math.MaxInt); l != "" {
-		return head + ui.Dim.Render(" · ") + l
+		return head + theme.Dim.Render(" · ") + l
 	}
 	return head
 }

@@ -1,12 +1,13 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -38,8 +39,8 @@ func TestDetailNoRule(t *testing.T) {
 		}
 		tabs := string([]rune(lines[0])[left:])
 		lead := "  " + gDollar + " " + gSubagents + " Agent" // a cell of padding; with a theme, the pill's cap instead
-		if ui.Pill.GetBackground() != (lipgloss.NoColor{}) {
-			lead = " " + gCapLeft + gDollar + " " + gSubagents + " Agent"
+		if theme.Pill.GetBackground() != (lipgloss.NoColor{}) {
+			lead = " " + glyphs.CapLeft + gDollar + " " + gSubagents + " Agent"
 		}
 		if !strings.HasPrefix(tabs, lead) {
 			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)
@@ -89,7 +90,7 @@ func TestPickerStaysPut(t *testing.T) {
 	lines := strings.Split(frame, "\n")
 	found := false
 	for n, l := range lines {
-		if i := strings.Index(l, ui.GlyphTelescope); i >= 0 { // its bar's: two spaces in
+		if i := strings.Index(l, glyphs.Telescope); i >= 0 { // its bar's: two spaces in
 			found = true
 			if left := ui.Width(l[:i]) - 2; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
@@ -170,8 +171,8 @@ func TestPickerRefilled(t *testing.T) {
 		t.Fatal("closed")
 	}
 	frame := screen(m)
-	if p.Filter.Value() != "o" || !strings.Contains(frame, ui.GlyphHexagonChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
-		!strings.Contains(frame, "Ops") || !strings.Contains(frame, ui.GlyphHexagonChecked+" Bob") {
+	if p.Filter.Value() != "o" || !strings.Contains(frame, glyphs.HexagonChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
+		!strings.Contains(frame, "Ops") || !strings.Contains(frame, glyphs.HexagonChecked+" Bob") {
 		t.Errorf("not refilled as it was (typed %q):\n%s", p.Filter.Value(), frame)
 	}
 }
@@ -262,19 +263,19 @@ func TestBarMode(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 40)
 	pickKey(t, m, "pr:acme/api#4127")
-	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeNormal+"  "+sepRight) {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+glyphs.ModeNormal+"  "+glyphs.SepRight) {
 		t.Errorf("normal: %q", got)
 	}
 	press(m, "g")
-	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeCommand+" g  "+sepRight) || m.barModeOf() != ui.ModeCommand {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+glyphs.ModeCommand+" g  "+glyphs.SepRight) || m.barModeOf() != theme.ModeCommand {
 		t.Errorf("g: %q", got)
 	}
 	press(m, "z")
-	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeNormal+"  ") {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+glyphs.ModeNormal+"  ") {
 		t.Errorf("gz, nothing: %q", got)
 	}
 	press(m, "ctrl+f")
-	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeInsert+"  ") {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+glyphs.ModeInsert+"  ") {
 		t.Errorf("filtering: %q", got)
 	}
 	press(m, "esc", "esc")
@@ -282,7 +283,7 @@ func TestBarMode(t *testing.T) {
 	showTab(m, tabActivity)
 	m.View()
 	talkIn(m)
-	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+glyphs.ModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's
 		t.Errorf("comment mode: %q", got)
 	}
 }
@@ -341,7 +342,7 @@ func TestDraftsOnRow(t *testing.T) {
 	quiet(m, r.Key)
 	r.Drafts, r.Comments = 2, 1
 	line := ansi.Strip(rowShown(m, r.Key))
-	if i, j := strings.Index(line, gDraftComment+" 2"), strings.Index(line, gComment+" 1"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(line, glyphs.DraftComment+" 2"), strings.Index(line, glyphs.Comment+" 1"); i < 0 || j < 0 || i > j {
 		t.Errorf("drafts not before the comments: %q", line)
 	}
 }
@@ -379,7 +380,7 @@ func TestChecksCancelled(t *testing.T) {
 	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "PENDING"},
 		{Name: "Ruby tests (2)", State: "FAILURE"}, {Name: "Ruby tests (3)", State: "CANCELLED"}}
 	lines := plainText(checkLines(checks, 60))
-	failed, cancelled, running := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, gCanceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
+	failed, cancelled, running := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, glyphs.Canceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
 	if failed < 0 || running < failed || cancelled < running {
 		t.Errorf("order, glyphs:\n%s", lines)
 	}
@@ -451,7 +452,7 @@ func TestStaleSaid(t *testing.T) {
 		{board.Status{Agents: "agent-list failed (exit 1)"}, "Agents: agent-list failed (exit 1)"},
 	} {
 		m.status, m.failUntil = c.st, m.now.Add(failShown)
-		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.Contains(b, sepRight+" "+c.want+" ") || !strings.HasSuffix(b, " "+sepLeft+" "+gLevel+" sentry") {
+		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.Contains(b, glyphs.SepRight+" "+c.want+" ") || !strings.HasSuffix(b, " "+glyphs.SepLeft+" "+gLevel+" sentry") {
 			t.Errorf("%q: %q", c.want, b)
 		}
 	}
@@ -461,17 +462,17 @@ func TestStaleSaid(t *testing.T) {
 // dimmed (whole words: agents too, not "agentic")
 func TestHelpDescAgent(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	word := ui.Magenta.Render("agent")
-	if got, want := helpDesc("prompt agent"), ui.Dim.Render("prompt ")+word+ui.Dim.Render(""); got != want {
+	word := theme.Magenta.Render("agent")
+	if got, want := helpDesc("prompt agent"), theme.Dim.Render("prompt ")+word+theme.Dim.Render(""); got != want {
 		t.Errorf("prompt agent: %q, want %q", got, want)
 	}
-	if got := helpDesc("close agent / dismiss failed"); !strings.HasPrefix(got, ui.Dim.Render("close ")+word) {
+	if got := helpDesc("close agent / dismiss failed"); !strings.HasPrefix(got, theme.Dim.Render("close ")+word) {
 		t.Errorf("close agent: %q", got)
 	}
-	if got := helpDesc("agents"); got != ui.Dim.Render("")+ui.Magenta.Render("agents")+ui.Dim.Render("") {
+	if got := helpDesc("agents"); got != theme.Dim.Render("")+theme.Magenta.Render("agents")+theme.Dim.Render("") {
 		t.Errorf("agents: %q", got)
 	}
-	if got := helpDesc("agentic refresh"); got != ui.Dim.Render("agentic refresh") {
+	if got := helpDesc("agentic refresh"); got != theme.Dim.Render("agentic refresh") {
 		t.Errorf("agentic: %q", got)
 	}
 	if ansi.Strip(helpDesc("comment (agent's work: note)")) != "comment (agent's work: note)" {
@@ -494,7 +495,7 @@ func TestFailureFades(t *testing.T) {
 		t.Fatalf("not told: %q", ansi.Strip(m.viewBottom()))
 	}
 	m.now = m.now.Add(failShown + time.Second)
-	if shown() || !strings.Contains(ansi.Strip(m.viewBottom()), gUpdated) {
+	if shown() || !strings.Contains(ansi.Strip(m.viewBottom()), glyphs.Updated) {
 		t.Fatalf("still told: %q", ansi.Strip(m.viewBottom()))
 	}
 	load(board.Status{LinearStale: "timed out"})

@@ -1,9 +1,10 @@
 package main
 
 import (
-	"deck/ui"
-
 	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
+	"deck/ui"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -37,8 +38,8 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	sel := func() int { return max(len(items)-1, 0) }
 	at := 0
 	if r.Closed {
-		add("closed", "Closed", ui.Red.Render(gPullClosed+" "), true, "")
-		add("reopen", "Reopen", ui.Green.Render(gPullRequest+" "), false, "")
+		add("closed", "Closed", theme.Red.Render(glyphs.PullClosed+" "), true, "")
+		add("reopen", "Reopen", theme.Green.Render(glyphs.PullRequest+" "), false, "")
 	} else {
 		inQueue := ""
 		if queued {
@@ -48,7 +49,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 		if r.Draft {
 			at = sel()
 		}
-		add("ready", "Ready for review", ui.Green.Render(gPullRequest+" "), !r.Draft && !queued, inQueue)
+		add("ready", "Ready for review", theme.Green.Render(glyphs.PullRequest+" "), !r.Draft && !queued, inQueue)
 		if !r.Draft && !queued {
 			at = sel()
 		}
@@ -67,11 +68,11 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 		case q == "page":
 			add("page", "Merge on GitHub", faceGlyph("MERGED"), false, "")
 		}
-		add("close", "Close", ui.Red.Render(gPullClosed+" "), false, "")
+		add("close", "Close", theme.Red.Render(glyphs.PullClosed+" "), false, "")
 	}
 	title := headed("status on ", rowRef(r))
 	if queued {
-		title += ui.Dim.Render(" · in the merge queue")
+		title += theme.Dim.Render(" · in the merge queue")
 	}
 	m.picker = newPicker(r, title, items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]

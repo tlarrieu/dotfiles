@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/glyphs"
 	"deck/ui"
 	"slices"
 	"strings"
@@ -150,7 +151,7 @@ func TestHeadFacts(t *testing.T) {
 		t.Fatalf("no header at %d", width)
 		return ""
 	}
-	bar := progressMark(40)
+	bar := glyphs.Filled(40)
 	inOrder(t, line(90), "at risk", due, bar)
 	had := []bool{true, true, true}
 	for width := 90; width > 20; width-- {
@@ -181,8 +182,8 @@ func TestProjectPane(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 200, 70)
 	onHead(t, m, "E-invoicing")
-	inOrder(t, screen(m), "Project", "Activity", "in progress · "+progressMark(40), "Alice Martin", "initiative Compliance", "due ", "Invoices sent through",
-		"Milestones", "Receive invoices  "+progressMark(100), "Send invoices     "+progressMark(40), "Documents and links", "Choosing a platform", "Specs", "Tickets", "Triage", "Every invoice goes through a PDP")
+	inOrder(t, screen(m), "Project", "Activity", "in progress · "+glyphs.Filled(40), "Alice Martin", "initiative Compliance", "due ", "Invoices sent through",
+		"Milestones", "Receive invoices  "+glyphs.Filled(100), "Send invoices     "+glyphs.Filled(40), "Documents and links", "Choosing a platform", "Specs", "Tickets", "Triage", "Every invoice goes through a PDP")
 	showTab(m, tabActivity)
 	inOrder(t, screen(m), "at risk", "sandbox is down", "fixed this week", "archive the XML")
 
@@ -467,7 +468,7 @@ func TestProjectNote(t *testing.T) {
 
 func TestProgressMark(t *testing.T) {
 	for pct, want := range map[int]rune{0: 0xF02D9, 1: 0xF0AC3, 40: 0xF0AC4, 50: 0xF0AC5, 80: 0xF0AC7, 99: 0xF0AC7, 100: 0xF0AC8} {
-		if got := progressMark(pct); got != string(want) {
+		if got := glyphs.Filled(pct); got != string(want) {
 			t.Errorf("%d%%: %+q, want %U", pct, got, want)
 		}
 	}

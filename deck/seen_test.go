@@ -1,14 +1,13 @@
 package main
 
 import (
+	"deck/board"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // Said since on a ticket, but mine: marked until space, looked at or not

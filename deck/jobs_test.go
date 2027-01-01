@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/transcript"
 	"deck/ui"
 	"os"
 	"path/filepath"
@@ -8,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -24,7 +24,7 @@ func TestJobsTab(t *testing.T) {
 	if m.shownTab() != tabAgent || slices.Contains(m.tabPriority(r), tabJobs) {
 		t.Fatalf("landed on %d of %v", m.shownTab(), m.tabPriority(r))
 	}
-	if v := screen(m); !strings.Contains(v, " Agent"+gCapRight+pillCount(4)+gCapRight) {
+	if v := screen(m); !strings.Contains(v, " Agent"+glyphs.CapRight+pillCount(4)+glyphs.CapRight) {
 		t.Errorf("its jobs not counted on the card alone:\n%s", v)
 	}
 	for _, c := range []struct {
@@ -51,9 +51,9 @@ func TestJobsTab(t *testing.T) {
 		}
 	}
 	v := screen(m)
-	wantIn(t, v, " Agent"+gCapRight+pillCount(4)+gCapRight, "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
+	wantIn(t, v, " Agent"+glyphs.CapRight+pillCount(4)+glyphs.CapRight, "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
 		"monitor · 18m left ─╮", "start -> running (ticks=481)", "╰─ … 3 more ─", gAgentRunning+" Rounding review", "subagent · 2m10 · 61k", "Grep round(", "╰─ … 11 more ─",
-		"╭─ Over · 2 done, 1 failed ─", "│ "+gFailure+" Run the slow specs", "exit 1")
+		"╭─ Over · 2 done, 1 failed ─", "│ "+glyphs.Failure+" Run the slow specs", "exit 1")
 	for _, width := range []int{20, 34, 60, 120} {
 		for _, l := range m.jobsContent(r, width) {
 			if ui.Width(l) != width {

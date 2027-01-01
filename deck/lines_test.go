@@ -2,6 +2,8 @@ package main
 
 import (
 	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"testing"
@@ -41,7 +43,7 @@ func TestLineMode(t *testing.T) {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
 	lines := strings.Split(screen(m), "\n")
-	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+" "+gGitHub+"  ") || m.barModeOf() != ui.ModeLines {
+	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+glyphs.ModeLines+" "+glyphs.GitHub+"  ") || m.barModeOf() != theme.ModeLines {
 		t.Errorf("its mode not told: %q", got)
 	}
 	drawn(m, "j")
@@ -204,7 +206,7 @@ func TestLineModeEdit(t *testing.T) {
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit || m.ask.input.Value() != "Rename it" {
 		t.Fatalf("not editing it: %+v", m.ask)
 	}
-	if view := screen(m); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, gComment+"  Rename it") {
+	if view := screen(m); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, glyphs.Comment+"  Rename it") {
 		t.Fatalf("not in its place:\n%s", view)
 	}
 	typed(m, ", please")
@@ -219,7 +221,7 @@ func TestLineModeEdit(t *testing.T) {
 	lines := strings.Split(screen(m), "\n")
 	// As a thread of mine once drafted, dashed; open, no head, the pencil in
 	// its input's prompt.
-	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gGitHub+" draft"), lineOf(lines, "┆ "+gGitHub+"  ")
+	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, glyphs.GitHub+" draft"), lineOf(lines, "┆ "+glyphs.GitHub+"  ")
 	if line < 0 || top != line+1 || head >= 0 || input != top+1 || !strings.Contains(lines[input+1], "╰┄") {
 		t.Errorf("its box not under its line, a thread's card (%d, %d, %d, %d):\n%s", line, top, head, input, strings.Join(lines, "\n"))
 	}
@@ -298,7 +300,7 @@ func TestLineModeFileMark(t *testing.T) {
 	drawn(m, "c", "k")
 	for _, l := range strings.Split(m.View(), "\n") {
 		if strings.Contains(ansi.Strip(l), "a.rb") {
-			if !strings.Contains(l, ui.SGR(ui.Accent.Bold(true))+"a.rb") || strings.Contains(l, ui.SGR(ui.CursorRow)) {
+			if !strings.Contains(l, ui.SGR(theme.Accent.Bold(true))+"a.rb") || strings.Contains(l, ui.SGR(theme.CursorRow)) {
 				t.Errorf("not marked so: %q", l)
 			}
 			return
@@ -322,7 +324,7 @@ func TestLineModeThread(t *testing.T) {
 	}
 	typed(m, "Because")
 	lines := strings.Split(screen(m), "\n")
-	if said, box := lineOf(lines, "Why deux?"), lineOf(lines, gComment+"  Because"); said < 0 || box <= said || box > said+3 {
+	if said, box := lineOf(lines, "Why deux?"), lineOf(lines, glyphs.Comment+"  Because"); said < 0 || box <= said || box > said+3 {
 		t.Fatalf("its box not under the comment (%d, %d):\n%s", said, box, strings.Join(lines, "\n"))
 	}
 	press(m, "enter")
@@ -368,7 +370,7 @@ func TestLineModeSending(t *testing.T) {
 	if body := lineOf(lines, "Not this"); body < 0 || !strings.Contains(lines[body], "┆ Not this") || lineOf(lines, "▎ ╭┄") < 0 {
 		t.Fatalf("not dashed, sent:\n%s", strings.Join(lines, "\n"))
 	}
-	if head := lineOf(lines, gSending+" sending…"); head < 0 || strings.Contains(lines[head], "me ·") || strings.Contains(lines[head], "ago") {
+	if head := lineOf(lines, glyphs.Sending+" sending…"); head < 0 || strings.Contains(lines[head], "me ·") || strings.Contains(lines[head], "ago") {
 		t.Errorf("not told sending, or who, when told:\n%s", strings.Join(lines, "\n"))
 	}
 	d := m.details[detailKey(m.selected())]
@@ -397,7 +399,7 @@ func TestLineModeEditSending(t *testing.T) {
 	typed(m, ", please")
 	press(m, "enter")
 	lines := strings.Split(screen(m), "\n")
-	if head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "┆ Rename it, please"); head < 0 || body != head+2 {
+	if head, body := lineOf(lines, glyphs.Sending+" sending…"), lineOf(lines, "┆ Rename it, please"); head < 0 || body != head+2 {
 		t.Fatalf("not told sending, its new text dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
 	}
 	d = m.details[detailKey(m.selected())]
@@ -411,7 +413,7 @@ func TestLineModeEditSending(t *testing.T) {
 	drawn(m, "c")
 	typed(m, " now")
 	press(m, "enter")
-	if view := screen(m); len(s.failed) == 0 || strings.Contains(view, "sending…") || !strings.Contains(view, gComment+"  Rename it, please now") {
+	if view := screen(m); len(s.failed) == 0 || strings.Contains(view, "sending…") || !strings.Contains(view, glyphs.Comment+"  Rename it, please now") {
 		t.Errorf("refused: not left in its box (%q):\n%s", s.last(s.failed), view)
 	}
 	if d = m.details[detailKey(m.selected())]; d.Threads[len(d.Threads)-1].Body != "Rename it, please" {
@@ -427,19 +429,19 @@ func TestLineModeEditSending(t *testing.T) {
 // A cursor's cyan, a range's blue
 func TestLineModeColors(t *testing.T) {
 	m, _ := linesModel(t, 150)
-	was := ui.ModeStyles
-	t.Cleanup(func() { ui.ModeStyles = was; ui.UseMode(ui.ModeNormal) })
-	tone := func(c string) ui.ModeTones {
-		return ui.ModeTones{Band: lipgloss.NewStyle().Background(lipgloss.Color(c)), BandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(c)),
+	was := theme.ModeStyles
+	t.Cleanup(func() { theme.ModeStyles = was; theme.UseMode(theme.ModeNormal) })
+	tone := func(c string) theme.ModeTones {
+		return theme.ModeTones{Band: lipgloss.NewStyle().Background(lipgloss.Color(c)), BandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(c)),
 			CursorRow: lipgloss.NewStyle().Background(lipgloss.Color(c)), FrameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(c))}
 	}
-	ui.ModeStyles = map[ui.BarMode]ui.ModeTones{ui.ModeNormal: tone("#111111"), ui.ModeLines: tone("#222222"), ui.ModeVisual: tone("#333333")}
+	theme.ModeStyles = map[theme.Mode]theme.ModeTones{theme.ModeNormal: tone("#111111"), theme.ModeLines: tone("#222222"), theme.ModeVisual: tone("#333333")}
 	colorsOn(t, termenv.TrueColor)
 	for _, c := range []struct {
 		keys []string
-		mode ui.BarMode
+		mode theme.Mode
 		sgr  string
-	}{{nil, ui.ModeNormal, "17;17;17"}, {[]string{"c"}, ui.ModeLines, "34;34;34"}, {[]string{"v"}, ui.ModeVisual, "51;51;51"}} {
+	}{{nil, theme.ModeNormal, "17;17;17"}, {[]string{"c"}, theme.ModeLines, "34;34;34"}, {[]string{"v"}, theme.ModeVisual, "51;51;51"}} {
 		drawn(m, c.keys...)
 		view := m.View()
 		if m.barModeOf() != c.mode || !strings.Contains(view, "48;2;"+c.sgr) {

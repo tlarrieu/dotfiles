@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"fmt"
 	"regexp"
 	"strings"
@@ -84,8 +85,6 @@ func CutLeft(s string, width int) string {
 	return s
 }
 
-func Plain() lipgloss.Style { return lipgloss.NewStyle() }
-
 // Shade: line padded to width, on style's background throughout. Its styled
 // parts reset it, so set again after each.
 func Shade(line string, width int, style lipgloss.Style) string {
@@ -104,9 +103,9 @@ func Wrap(s string, width int, style lipgloss.Style) []string {
 func KeyHints(keys [][2]string, room int) string {
 	var out string
 	for _, k := range keys {
-		hint := k[0] + " " + Dim.Render(k[1])
+		hint := k[0] + " " + theme.Dim.Render(k[1])
 		if out != "" {
-			hint = Dim.Render(" · ") + hint
+			hint = theme.Dim.Render(" · ") + hint
 		}
 		if Width(out)+Width(hint) > room {
 			break

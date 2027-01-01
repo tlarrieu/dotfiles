@@ -2,6 +2,12 @@ package main
 
 import (
 	"cmp"
+	"deck/agentd/wire"
+	"deck/agents"
+	"deck/clean"
+	"deck/glyphs"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"encoding/json"
 	"os"
@@ -9,11 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"deck/agentd/wire"
-	"deck/agents"
-	"deck/clean"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -287,25 +288,25 @@ func (m *model) liveLines(session string, width int) []string {
 			if i > 0 {
 				l.lines = append(l.lines, "")
 			}
-			said := func() []string { return ui.MarkdownCopied(p, max(width-2, 1), ui.Plain()) }
+			said := func() []string { return ui.MarkdownCopied(p, max(width-2, 1), theme.Plain()) }
 			if i >= len(l.said) { // not cached: another text each time
 				said = func() []string {
-					return ui.RenderMarkdown(p, ui.CodeAt{Copied: true, Writing: true}, max(width-2, 1), ui.Plain())
+					return ui.RenderMarkdown(p, ui.CodeAt{Copied: true, Writing: true}, max(width-2, 1), theme.Plain())
 				}
 			}
 			for j, line := range said() {
 				lead := "  "
 				if j == 0 {
-					lead = ui.GlyphBullet + " "
+					lead = glyphs.Bullet + " "
 				}
-				l.lines = append(l.lines, ui.Plain().Render(lead)+line)
+				l.lines = append(l.lines, theme.Plain().Render(lead)+line)
 			}
 		}
 		if l.failed != "" {
 			if len(parts) > 0 {
 				l.lines = append(l.lines, "")
 			}
-			l.lines = append(l.lines, ui.WrapCopied(l.failed, width, ui.Red)...)
+			l.lines = append(l.lines, ui.WrapCopied(l.failed, width, theme.Red)...)
 		}
 	}
 	return l.lines

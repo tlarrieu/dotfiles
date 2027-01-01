@@ -1,12 +1,15 @@
 package main
 
-import "deck/ui"
+import (
+	"deck/theme"
+	"deck/ui"
+)
 
 // lit: selected: on the cursor's shade
 func (m *model) lit(line string, selected bool) string {
 	under := ""
 	if selected {
-		under = ui.SGR(ui.CursorRow)
+		under = ui.SGR(theme.CursorRow)
 	}
 	return ui.Highlight(line, m.filterWords(), under)
 }

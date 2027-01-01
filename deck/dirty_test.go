@@ -2,7 +2,8 @@ package main
 
 import (
 	"deck/board"
-	"deck/ui"
+	"deck/glyphs"
+	"deck/theme"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestDirty(t *testing.T) {
 		m.Update(cmd())
 	}
 	count(`{"Files":2,"Added":12,"Changed":3,"Removed":5}`)
-	if s.lastOf("work_uncommitted") != "work_uncommitted "+dir || !strings.Contains(bottom(), sepRight+" +12 ~3 -5 ") {
+	if s.lastOf("work_uncommitted") != "work_uncommitted "+dir || !strings.Contains(bottom(), glyphs.SepRight+" +12 ~3 -5 ") {
 		t.Errorf("ran %q: %s", s.lastOf("work_uncommitted"), bottom())
 	}
 	if m.countDirty() != nil {
@@ -42,12 +43,12 @@ func TestDirty(t *testing.T) {
 		t.Errorf("none changed: %s", v)
 	}
 	m.say("a note")
-	if v := bottom(); !strings.Contains(v, " +2 "+sepThin+" a note") {
+	if v := bottom(); !strings.Contains(v, " +2 "+glyphs.SepThin+" a note") {
 		t.Errorf("a note told: %s", v)
 	}
 	m.note = ""
 	count(`{"Files":1}`)
-	if v := bottom(); !strings.Contains(v, gChangesLocal+" 1 ") {
+	if v := bottom(); !strings.Contains(v, glyphs.ChangesLocal+" 1 ") {
 		t.Errorf("no line changed: %s", v)
 	}
 	m.nvimUp, m.dirty.next = true, time.Time{}
@@ -57,14 +58,14 @@ func TestDirty(t *testing.T) {
 	s.replies["work_uncommitted"] = `{"Files":0}`
 	_, cmd := m.Update(nvimOver{})
 	drain(m, cmd)
-	if strings.ContainsAny(bottom(), "+~"+gChangesLocal) {
+	if strings.ContainsAny(bottom(), "+~"+glyphs.ChangesLocal) {
 		t.Errorf("committed in neovim: %s", bottom())
 	}
 
 	count(`{"Files":1,"Added":2}`)
 	r := m.selected()
 	m.dirty.key = "another"
-	if strings.ContainsAny(bottom(), "+~"+gChangesLocal) {
+	if strings.ContainsAny(bottom(), "+~"+glyphs.ChangesLocal) {
 		t.Errorf("another row's: %s", bottom())
 	}
 	if m.countDirty() == nil || m.dirty.key != r.Key {
@@ -78,11 +79,11 @@ func TestRowChanges(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
 	r := &board.Row{Changed: 2, Lines: board.Lines{Added: 12, Removed: 5}}
 	drawn := func() string { return indicators(r, false, 0, "", false, false, "", plainly, 0) }
-	if got, want := drawn(), ui.Green.Render("+12 ")+ui.Red.Render("-5 "); got != want {
+	if got, want := drawn(), theme.Green.Render("+12 ")+theme.Red.Render("-5 "); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	r.Tended = true
-	if got, want := drawn(), ui.Green.Faint(true).Render("+12 ")+ui.Red.Faint(true).Render("-5 "); got != want {
+	if got, want := drawn(), theme.Green.Faint(true).Render("+12 ")+theme.Red.Faint(true).Render("-5 "); got != want {
 		t.Errorf("an agent on them: %q, want %q", got, want)
 	}
 	r.Lines = board.Lines{Added: 1234, Changed: 999}
@@ -90,7 +91,7 @@ func TestRowChanges(t *testing.T) {
 		t.Errorf("many: %q", got)
 	}
 	r.Lines = board.Lines{}
-	if got := ansi.Strip(drawn()); got != gChangesLocal+" 2 " {
+	if got := ansi.Strip(drawn()); got != glyphs.ChangesLocal+" 2 " {
 		t.Errorf("no lines: %q", got)
 	}
 }
@@ -137,7 +138,7 @@ func TestAgentsCounted(t *testing.T) {
 		t.Errorf("committed: %+v", a.Lines)
 	}
 	recount(`{"Files":0,"Ahead":33}`)
-	if a.Ahead != 33 || !strings.Contains(ansi.Strip(m.View()), gUnpushed+" 33 ") {
+	if a.Ahead != 33 || !strings.Contains(ansi.Strip(m.View()), glyphs.Unpushed+" 33 ") {
 		t.Errorf("commits to push: %d, %s", a.Ahead, ansi.Strip(m.View()))
 	}
 	recount(`{"Files":0}`)

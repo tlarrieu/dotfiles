@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/theme"
 	"deck/ui"
 	"regexp"
 	"slices"
@@ -354,7 +355,7 @@ func TestTalkFramed(t *testing.T) {
 	m, _ := demoModel(t)
 	lines, stops := activityStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
 	in := func(s string) bool {
-		return strings.Contains(s, ui.FrameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != ""
+		return strings.Contains(s, theme.FrameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != ""
 	}
 	for _, s := range []stop{stops[0], stops[1]} { // a summary: its card's; a thread's comment: its own card's
 		out := slices.Clone(lines)

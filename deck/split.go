@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"time"
@@ -14,7 +15,7 @@ const splitMinWidth = 160
 
 // splitSep: the rule between the sides, styled at call: theme colors load
 // after deck starts.
-func splitSep() string { return " " + ui.CardLine.Render("│") + " " }
+func splitSep() string { return " " + theme.CardLine.Render("│") + " " }
 
 const splitSepW = 3
 
@@ -116,7 +117,7 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 			t.skip = ls[k].SlidTo(t.text, t.room)
 			texted[k] = append(texted[k], t)
 		}
-		out := ui.DiffLinesIn(ls, ts, cs, width, ui.Plain(), true, ms)
+		out := ui.DiffLinesIn(ls, ts, cs, width, theme.Plain(), true, ms)
 		for k, r := range rows {
 			if r.at(right) < 0 {
 				out[k] = ""

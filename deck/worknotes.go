@@ -2,13 +2,13 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -190,7 +190,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 		return nil
 	})
 	if m.ask != nil {
-		m.ask.lead = ui.Dim.Render("note on ") // as its box's glyph
+		m.ask.lead = theme.Dim.Render("note on ") // as its box's glyph
 		m.ask.glyphPrompt(gAgents)
 		m.ask.input.SetValue(n.text)
 		m.backTo(workNoteKey + itoa(id))
@@ -410,9 +410,9 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
-	lead, glyph := ui.Bold.Render(ui.Plural(len(notes), "note"))+ui.Dim.Render(" to agent on "), gAgents
+	lead, glyph := theme.Bold.Render(ui.Plural(len(notes), "note"))+theme.Dim.Render(" to agent on "), gAgents
 	if agentAt(r) == "" {
-		lead, glyph = ui.Bold.Render(ui.Plural(len(notes), "note"))+ui.Dim.Render(" to a new agent in "), gAgentSpawning
+		lead, glyph = theme.Bold.Render(ui.Plural(len(notes), "note"))+theme.Dim.Render(" to a new agent in "), gAgentSpawning
 	}
 	ids := idsOf(notes)
 	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {

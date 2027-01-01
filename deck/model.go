@@ -1,6 +1,16 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/archive"
+	"deck/board"
+	"deck/clean"
+	"deck/files"
+	"deck/glyphs"
+	"deck/settings"
+	"deck/source"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"fmt"
 	"maps"
@@ -16,15 +26,6 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
-
-	"deck/agentd/wire"
-	"deck/archive"
-	"deck/board"
-	"deck/clean"
-	"deck/files"
-	"deck/settings"
-	"deck/source"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -414,8 +415,8 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f.SetValue(filter)
 	now := time.Now()
 	m := &model{
-		filter: f, search: newSearch(), spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
-			spinner.WithStyle(ui.Blue)),
+		filter: f, search: newSearch(), spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: glyphs.Spin, FPS: time.Second / 8}),
+			spinner.WithStyle(theme.Blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnsBelow: map[string]time.Time{}, spawnPrompts: map[string]string{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
@@ -1337,7 +1338,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gen++
 	}
 	switch msg.(type) {
-	case ui.Palette, ui.CodeMsg, ui.PicMsg, tea.WindowSizeMsg: // the colors, the images, a cell's size: all that's drawn with them
+	case theme.Palette, ui.CodeMsg, ui.PicMsg, tea.WindowSizeMsg: // the colors, the images, a cell's size: all that's drawn with them
 		m.paints++
 	}
 	switch msg := msg.(type) {
@@ -1462,7 +1463,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case notesMsg:
 		m.notes = msg
 		return m, m.reload // the flags they tell to enable
-	case ui.Palette:
+	case theme.Palette:
 		msg.Apply()
 		ui.ForgetRenders()
 		ui.ForgetCode()

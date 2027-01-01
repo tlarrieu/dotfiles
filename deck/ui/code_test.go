@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -15,14 +16,14 @@ import (
 // As is until neovim answers; in its fence's language, else the thread's
 // file's
 func TestCodeColored(t *testing.T) {
-	back := CodeBack
+	back := theme.CodeBack
 	colorsOn(t, termenv.TrueColor)
-	CodeBack = lipgloss.NewStyle() // no theme: the bar before fenced code
+	theme.CodeBack = lipgloss.NewStyle() // no theme: the bar before fenced code
 	StartCode()
-	t.Cleanup(func() { Codes.On = false; CodeBack = back; clear(MdCache) })
+	t.Cleanup(func() { Codes.On = false; theme.CodeBack = back; clear(MdCache) })
 	clear(MdCache)
 	body := "Look:\n\n```ruby\ndef x\nend\n```\n\n```\nputs 1\n```\n\n```suggestion\ny = 2\n```"
-	lines := MarkdownIn(body, CodeAt{File: "app/a.rb"}, 40, Plain())
+	lines := MarkdownIn(body, CodeAt{File: "app/a.rb"}, 40, theme.Plain())
 	if v := plainText(lines); !strings.Contains(v, "│ def x") || !strings.Contains(v, "+ y = 2") {
 		t.Fatalf("not as is meanwhile:\n%s", v)
 	}
@@ -36,19 +37,19 @@ func TestCodeColored(t *testing.T) {
 		t.Fatal("not fetched once")
 	}
 	GotCode(CodeMsg{Keys: want, Lines: [][]string{{"DEF", "END"}, {"PUTS"}, {"Y"}}})
-	v := plainText(MarkdownIn(body, CodeAt{File: "app/a.rb"}, 40, Plain()))
+	v := plainText(MarkdownIn(body, CodeAt{File: "app/a.rb"}, 40, theme.Plain()))
 	wantIn(t, v, "│ DEF", "│ END", "│ PUTS", "+ Y")
 	// Asked again in another palette, not before
-	MarkdownIn("```go\nx := 1\n```", CodeAt{}, 40, Plain())
+	MarkdownIn("```go\nx := 1\n```", CodeAt{}, 40, theme.Plain())
 	if FetchCode(); len(Codes.Wanted) != 0 {
 		t.Error("wanted still")
 	}
-	MarkdownIn("```go\nx := 1\n```", CodeAt{}, 40, Plain())
+	MarkdownIn("```go\nx := 1\n```", CodeAt{}, 40, theme.Plain())
 	if len(Codes.Wanted) != 0 {
 		t.Error("asked again")
 	}
 	ForgetCode()
-	MarkdownIn("```go\nx := 1\n```", CodeAt{}, 41, Plain())
+	MarkdownIn("```go\nx := 1\n```", CodeAt{}, 41, theme.Plain())
 	if !Codes.Wanted[CodeKey{"go", "x := 1"}] {
 		t.Error("not asked again in a new palette")
 	}
@@ -89,14 +90,14 @@ func TestColorCode(t *testing.T) {
 
 // A margin in it rather than a bar; a suggestion's marks kept
 func TestCodeBack(t *testing.T) {
-	old, oldInline := CodeBack, codeInline
-	CodeBack = lipgloss.NewStyle().Background(lipgloss.Color("#123456"))
-	codeInline = lipgloss.NewStyle().Background(lipgloss.Color("#654321"))
+	old, oldInline := theme.CodeBack, theme.CodeInline
+	theme.CodeBack = lipgloss.NewStyle().Background(lipgloss.Color("#123456"))
+	theme.CodeInline = lipgloss.NewStyle().Background(lipgloss.Color("#654321"))
 	colorsOn(t, termenv.TrueColor)
-	t.Cleanup(func() { CodeBack, codeInline = old, oldInline; clear(MdCache) })
+	t.Cleanup(func() { theme.CodeBack, theme.CodeInline = old, oldInline; clear(MdCache) })
 	clear(MdCache)
 	const on, inline = "48;2;18;52;86", "48;2;101;67;32"
-	lines := Markdown("Say `x` here\n\n```\ndef y\n```\n\n```suggestion\nz\n```", 20, Plain())
+	lines := Markdown("Say `x` here\n\n```\ndef y\n```\n\n```suggestion\nz\n```", 20, theme.Plain())
 	if sug := ansi.Strip(lines[len(lines)-1]); sug != " + z"+strings.Repeat(" ", 16) {
 		t.Errorf("suggestion: %q", sug)
 	}

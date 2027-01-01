@@ -1,14 +1,13 @@
 package main
 
 import (
+	"deck/transcript"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/transcript"
 )
 
 // Told on the row and the Agent tab, no card in it; not finished ones, nor

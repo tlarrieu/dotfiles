@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/glyphs"
 	"deck/ui"
 	"strings"
 	"testing"
@@ -33,13 +34,13 @@ func TestCursorInFilter(t *testing.T) {
 	}
 	press(m, "ctrl+f")
 	line, col := cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, " "+gFilter+"  ") {
+	if got := before(line, col); !strings.HasSuffix(got, " "+glyphs.Filter+"  ") {
 		t.Fatalf("empty: cursor after %q", got)
 	}
 	typed(m, "api")
 	m.Update(tea.KeyMsg{Type: tea.KeyLeft})
 	line, col = cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, gFilter+"  ap") {
+	if got := before(line, col); !strings.HasSuffix(got, glyphs.Filter+"  ap") {
 		t.Fatalf("cursor after %q", got)
 	}
 }

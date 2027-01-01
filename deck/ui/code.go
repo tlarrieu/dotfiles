@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"deck/files"
+	"deck/theme"
+
 	_ "embed"
 	"encoding/json"
 	"os"
@@ -162,7 +164,7 @@ func backOf(c string) lipgloss.Style {
 	if c == "" {
 		return lipgloss.NewStyle()
 	}
-	return bg(c)
+	return theme.Bg(c)
 }
 
 func colorCode(keys []CodeKey) (colored, error) {

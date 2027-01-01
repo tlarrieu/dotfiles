@@ -2,16 +2,16 @@ package main
 
 import (
 	"cmp"
+	"deck/agentd/wire"
+	"deck/agents"
+	"deck/board"
+	"deck/clean"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
-
-	"deck/agentd/wire"
-	"deck/agents"
-	"deck/board"
-	"deck/clean"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -40,19 +40,19 @@ var effortNotes = map[string]string{"low": "the fastest: simple tasks", "medium"
 func effortStyle(level string) lipgloss.Style {
 	switch level {
 	case "medium":
-		return ui.Green.Faint(true)
+		return theme.Green.Faint(true)
 	case "high":
-		return ui.Yellow.Faint(true)
+		return theme.Yellow.Faint(true)
 	case "xhigh":
-		return ui.Red.Faint(true)
+		return theme.Red.Faint(true)
 	case "max":
-		return ui.Magenta.Faint(true)
+		return theme.Magenta.Faint(true)
 	}
-	return ui.Dim
+	return theme.Dim
 }
 
 func modeStyle(mode string) lipgloss.Style {
-	return ui.Cyan.Faint(mode == "auto")
+	return theme.Cyan.Faint(mode == "auto")
 }
 
 // setting: a prompt setting what an agent runs on: /model, /mode or /effort,
@@ -231,7 +231,7 @@ func (m *model) runsOn() string {
 	}
 	var told []string
 	if model != "" {
-		told = append(told, ui.Dim.Render(m.modelName(model)))
+		told = append(told, theme.Dim.Render(m.modelName(model)))
 	}
 	if effort != "" && effort != wire.NoEffort {
 		told = append(told, effortStyle(effort).Render(effort))
@@ -242,15 +242,15 @@ func (m *model) runsOn() string {
 		told = append(told, modeStyle(mode).Render(mode))
 	}
 	if cost := money(on.Cost); cost != "" {
-		told = append(told, ui.Dim.Render(cost))
+		told = append(told, theme.Dim.Render(cost))
 	}
 	if g := m.limitGauges(); g != "" {
 		told = append(told, g)
 	}
 	if on.Installed != "" {
-		told = append(told, ui.Yellow.Faint(true).Render("↑ "+on.Installed))
+		told = append(told, theme.Yellow.Faint(true).Render("↑ "+on.Installed))
 	}
-	return strings.Join(told, ui.Dim.Render(" · "))
+	return strings.Join(told, theme.Dim.Render(" · "))
 }
 
 // modelName: a model's name, as an agent's harness tells it; none does (not

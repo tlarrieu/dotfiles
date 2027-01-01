@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
 	"slices"
@@ -141,22 +142,22 @@ func runLines(entries []transcript.Entry) []runLine {
 			r, what := toolCall(e)
 			for i, l := range untabbed(what) {
 				if i == 0 {
-					out = append(out, runLine{toolLead(toolTied(entries, at)), rest, e.Name + " " + l, ui.Dim, len(e.Name)})
+					out = append(out, runLine{toolLead(toolTied(entries, at)), rest, e.Name + " " + l, theme.Dim, len(e.Name)})
 				} else {
-					out = append(out, runLine{rest, rest, l, ui.Dim, 0})
+					out = append(out, runLine{rest, rest, l, theme.Dim, 0})
 				}
 			}
 			for _, c := range changesAsked(r) {
-				style := ui.Red
+				style := theme.Red
 				if strings.HasPrefix(c, "+") {
-					style = ui.Green
+					style = theme.Green
 				}
 				out = append(out, runLine{rest, rest + "  ", c, style, 0})
 			}
 		case transcript.Result:
-			style := ui.Dim
+			style := theme.Dim
 			if e.Error {
-				style = ui.Red
+				style = theme.Red
 			}
 			lead, rest := resultLead(entries, at)
 			for _, l := range foldLines(e.Text, 0, true) {
@@ -167,7 +168,7 @@ func runLines(entries []transcript.Entry) []runLine {
 			out = append(out, runLine{lead: gap, rest: gap})
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, 0, true) {
-				out = append(out, runLine{"  ", "  ", l, ui.Dim, 0})
+				out = append(out, runLine{"  ", "  ", l, theme.Dim, 0})
 			}
 			out = append(out, runLine{})
 		}
@@ -184,7 +185,7 @@ func runWhole(entries []transcript.Entry, width int) []string {
 		}
 		style := l.style
 		if l.name > 0 {
-			style = ui.Plain()
+			style = theme.Plain()
 		}
 		for i, part := range ui.Wrap(l.text, max(width-max(ui.Width(l.lead), ui.Width(l.rest)), 1), style) {
 			lead := l.rest
@@ -192,11 +193,11 @@ func runWhole(entries []transcript.Entry, width int) []string {
 				lead = l.lead
 				if l.name > 0 {
 					if name, rest, ok := strings.Cut(part, " "); ok && len(name) == l.name {
-						part = ui.Bold.Render(name) + ui.Dim.Render(" "+rest)
+						part = theme.Bold.Render(name) + theme.Dim.Render(" "+rest)
 					}
 				}
 			} else if l.name > 0 {
-				part = ui.Dim.Render(part)
+				part = theme.Dim.Render(part)
 			}
 			out = append(out, lead+part)
 		}

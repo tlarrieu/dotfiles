@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"slices"
 	"strings"
 	"unicode"
@@ -76,7 +77,7 @@ func ShownRunes(line string) (text []rune) {
 // lightings: the filter's, its background alone; the search's, its text's
 // color too; the selection's, its background. No theme: reversed, the one I'm on underlined
 func lightings() [LitPicked + 1]string {
-	on := [...]string{litMatch: SGR(Match), LitFound: SGR(found), LitHere: SGR(foundHere), LitPicked: SGR(copying)}
+	on := [...]string{litMatch: SGR(theme.Match), LitFound: SGR(theme.Found), LitHere: SGR(theme.FoundHere), LitPicked: SGR(theme.Copying)}
 	for l, bare := range [...]string{litMatch: "\x1b[7m", LitFound: "\x1b[7m", LitHere: "\x1b[7;4m", LitPicked: "\x1b[7m"} {
 		if l > 0 && on[l] == "" {
 			on[l] = bare

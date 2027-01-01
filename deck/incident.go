@@ -1,11 +1,12 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strings"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -41,7 +42,7 @@ func (m *model) failingMark() string {
 	if len(told) == 0 {
 		return ""
 	}
-	return gFailure + " " + strings.Join(told, ", ")
+	return glyphs.Failure + " " + strings.Join(told, ", ")
 }
 
 // openIncident: gs: its page; more than one: which; none: what fails, why
@@ -62,7 +63,7 @@ func (m *model) openIncident() tea.Cmd {
 	for _, i := range all {
 		items = append(items, ui.PickItem{Label: i.Service + ": " + i.Title, Value: i.URL, Note: board.Span(m.now.Sub(i.Since), true, false)})
 	}
-	m.picker = newPicker(nil, ui.Dim.Render("open the page of"), items, false, func(chosen []ui.PickItem) tea.Cmd {
+	m.picker = newPicker(nil, theme.Dim.Render("open the page of"), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		return m.browse(chosen[0].Value, chosen[0].Value)
 	}).FixedChoices()
 	return nil

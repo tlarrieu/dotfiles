@@ -2,12 +2,13 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"math"
 	"slices"
 	"strings"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -75,9 +76,9 @@ func boxGlyph(b talkBox) string {
 	case b.note:
 		return gAgents
 	case b.code >= 0:
-		return gGitHub
+		return glyphs.GitHub
 	}
-	return gComment
+	return glyphs.Comment
 }
 
 // talkDraft: typed and left (esc), or sent and not taken yet.
@@ -220,11 +221,11 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 // unsentSplice: a line's draft left, under its line as a thread of mine.
 func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice, bool) {
 	sp, ok := m.codeSplice(content, d.box, func(inner int) []string { // the pencil before it, as the open box's prompt
-		lines := allDimmed(ui.Markdown(cleanBody(d.text), max(inner-3, 1), ui.Plain())) // dimmed: not sent.
+		lines := allDimmed(ui.Markdown(cleanBody(d.text), max(inner-3, 1), theme.Plain())) // dimmed: not sent.
 		for i, l := range lines {
 			lead := "   "
 			if i == 0 {
-				lead = ui.Dim.Render(boxGlyph(d.box) + "  ")
+				lead = theme.Dim.Render(boxGlyph(d.box) + "  ")
 			}
 			lines[i] = lead + l
 		}
@@ -303,11 +304,11 @@ func dashedCard(body func(inner int) []string, width int, bar lipgloss.Style) []
 	card := max(width-2, 6)
 	inner := card - 4
 	lead := bar.Render("▎") + " "
-	rule := lead + ui.Dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
+	rule := lead + theme.Dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
 	row := func(l string) string {
-		return lead + ui.Dim.Render("┆") + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + ui.Dim.Render("┆")
+		return lead + theme.Dim.Render("┆") + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + theme.Dim.Render("┆")
 	}
-	out := []string{lead + ui.Dim.Render("╭"+strings.Repeat("┄", card-2)+"╮")}
+	out := []string{lead + theme.Dim.Render("╭"+strings.Repeat("┄", card-2)+"╮")}
 	for _, l := range body(inner) {
 		if l == cardRule {
 			out = append(out, rule)
@@ -315,7 +316,7 @@ func dashedCard(body func(inner int) []string, width int, bar lipgloss.Style) []
 		}
 		out = append(out, row(l))
 	}
-	return append(out, lead+ui.Dim.Render("╰"+strings.Repeat("┄", card-2)+"╯"))
+	return append(out, lead+theme.Dim.Render("╰"+strings.Repeat("┄", card-2)+"╯"))
 }
 
 // unsentStop: c on a draft left: back in its box, as it was opened.
@@ -418,7 +419,7 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 	}
 	before, after := ansi.Cut(ref, 0, s.left), ansi.Cut(ref, width-s.right, width)
 	el, er := s.left-1, width-s.right
-	rule := ansi.Cut(ref, 0, el) + ui.CardLine.Render("├"+strings.Repeat("─", er-el-1)+"┤") + ansi.Cut(ref, er+1, width)
+	rule := ansi.Cut(ref, 0, el) + theme.CardLine.Render("├"+strings.Repeat("─", er-el-1)+"┤") + ansi.Cut(ref, er+1, width)
 	var box []string
 	for _, l := range lines(inner) {
 		if l == cardRule {
@@ -479,12 +480,12 @@ func draftBoxLines(d talkDraft, width int) []string {
 	room := max(width-5, 1)
 	var lines []string
 	for i, l := range strings.Split(d.text, "\n") {
-		for k, row := range ui.Wrap(l, room, ui.Dim) {
+		for k, row := range ui.Wrap(l, room, theme.Dim) {
 			lead := "   "
 			if i == 0 && k == 0 {
-				lead = gComment + "  "
+				lead = glyphs.Comment + "  "
 			}
-			lines = append(lines, " "+ui.Dim.Render(lead)+row)
+			lines = append(lines, " "+theme.Dim.Render(lead)+row)
 		}
 	}
 	return lines

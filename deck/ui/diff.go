@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"fmt"
 	"strconv"
 	"strings"
@@ -76,7 +77,7 @@ func CodeCols(lines []DiffLine, bare bool) lineCols {
 			c.num = max(c.num, len(strconv.Itoa(l.Num)))
 		}
 		c.marked = c.marked || l.Mark
-		c.margin = c.margin || !bare && SGR(CodeBack) != "" || l.Sign == '+' && SGR(Codes.Added) != "" || l.Sign == '-' && SGR(Codes.Removed) != ""
+		c.margin = c.margin || !bare && SGR(theme.CodeBack) != "" || l.Sign == '+' && SGR(Codes.Added) != "" || l.Sign == '-' && SGR(Codes.Removed) != ""
 	}
 	return c
 }
@@ -104,9 +105,9 @@ func DiffLinesIn(lines []DiffLine, texts, colored []string, width int, base lipg
 	backs := make([]lipgloss.Style, len(lines))
 	margin := ""
 	for i, l := range lines {
-		backs[i] = CodeBack
+		backs[i] = theme.CodeBack
 		if bare {
-			backs[i] = Plain()
+			backs[i] = theme.Plain()
 		}
 		switch {
 		case l.Sign == '+' && SGR(Codes.Added) != "":
@@ -128,18 +129,18 @@ func DiffLinesIn(lines []DiffLine, texts, colored []string, width int, base lipg
 				case bare && i < len(marks):
 					mark = marks[i].Render("▎") + " "
 				case bare:
-					mark = Accent.Render("▎") + " "
+					mark = theme.Accent.Render("▎") + " "
 				default:
-					mark = Accent.Render("▌") + " "
+					mark = theme.Accent.Render("▌") + " "
 				}
 			}
 		}
 		style, sign := base, " "
 		switch l.Sign {
 		case '+':
-			style, sign = Green.Inherit(base), "+"
+			style, sign = theme.Green.Inherit(base), "+"
 		case '-':
-			style, sign = Red.Inherit(base), "-"
+			style, sign = theme.Red.Inherit(base), "-"
 		}
 		head := ""
 		if signed {
@@ -152,16 +153,16 @@ func DiffLinesIn(lines []DiffLine, texts, colored []string, width int, base lipg
 			}
 			sep := " "
 			if bare { // an added line's green, a removed one's red: a line still, across the band
-				rule := CardLine
+				rule := theme.CardLine
 				if SGR(backs[i]) != "" && l.Sign != ' ' {
 					rule = style
 				}
 				sep = " " + rule.Inherit(base).Render("│") + " "
 				if l.Local {
-					sep = " " + Yellow.Inherit(base).Render("┃") + " "
+					sep = " " + theme.Yellow.Inherit(base).Render("┃") + " "
 				}
 			}
-			head = Dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + sep + head
+			head = theme.Dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + sep + head
 		}
 		head = margin + head
 		text, left := "", max(room-Width(head), 1)

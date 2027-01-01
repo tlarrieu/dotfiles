@@ -1,11 +1,11 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -19,8 +19,8 @@ func TestBarRowBranch(t *testing.T) {
 		"dark-mode":                            " dark-mode",
 		"refactor/money-rounding-half-to-even": " refactor/mon…",
 	} {
-		if got := barRow(&board.Row{Repo: "acme/api", Branch: branch}, nil); !strings.HasSuffix(got, gBranch+want) {
-			t.Errorf("%s: %q, want it to end in %q", branch, got, gBranch+want)
+		if got := barRow(&board.Row{Repo: "acme/api", Branch: branch}, nil); !strings.HasSuffix(got, glyphs.Branch+want) {
+			t.Errorf("%s: %q, want it to end in %q", branch, got, glyphs.Branch+want)
 		}
 	}
 }
@@ -29,11 +29,11 @@ func TestBarRowBranch(t *testing.T) {
 func TestBarSlantTold(t *testing.T) {
 	m, _ := demoModel(t)
 	m.filter.SetValue("dot")
-	if got := ansi.Strip(m.barStrip(80, false)); got != " "+gFilter+" dot" {
+	if got := ansi.Strip(m.barStrip(80, false)); got != " "+glyphs.Filter+" dot" {
 		t.Errorf("the filter alone: %q", got)
 	}
 	m.say("None here")
-	if got := ansi.Strip(m.barStrip(80, false)); got != " "+gFilter+" dot "+sepThin+" None here" {
+	if got := ansi.Strip(m.barStrip(80, false)); got != " "+glyphs.Filter+" dot "+glyphs.SepThin+" None here" {
 		t.Errorf("both: %q", got)
 	}
 	m.filter.SetValue("")
@@ -41,7 +41,7 @@ func TestBarSlantTold(t *testing.T) {
 		t.Errorf("told alone: %q", got)
 	}
 	// Uncommitted lines, a refresh failed, what's told: a slant between each
-	if got := ansi.Strip(m.barStrip(80, true)); got != " "+sepThin+" None here" {
+	if got := ansi.Strip(m.barStrip(80, true)); got != " "+glyphs.SepThin+" None here" {
 		t.Errorf("after something: %q", got)
 	}
 	m.width, m.height = 200, 40
@@ -52,7 +52,7 @@ func TestBarSlantTold(t *testing.T) {
 	if !failed {
 		t.Fatal("no failure")
 	}
-	if got, want := ansi.Strip(m.viewBottom()), " "+mark+" "+sepThin+" "+why+" "+sepThin+" None here"; !strings.Contains(got, want) {
+	if got, want := ansi.Strip(m.viewBottom()), " "+mark+" "+glyphs.SepThin+" "+why+" "+glyphs.SepThin+" None here"; !strings.Contains(got, want) {
 		t.Errorf("all three: %q, not %q", got, want)
 	}
 }

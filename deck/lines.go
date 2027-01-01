@@ -1,11 +1,11 @@
 package main
 
 import (
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strings"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -370,7 +370,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef,
 			return nil
 		})
 		if m.ask != nil {
-			m.ask.lead = ui.Dim.Render("note on ")
+			m.ask.lead = theme.Dim.Render("note on ")
 			m.boxIn(m.ask, b)
 		}
 		return cmd
@@ -390,7 +390,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef,
 	if m.ask == nil {
 		return cmd
 	}
-	m.ask.lead = ui.Dim.Render("comment on ")
+	m.ask.lead = theme.Dim.Render("comment on ")
 	m.boxIn(m.ask, b)
 	people, read := m.mentionsFor(r)
 	m.ask.people = people
@@ -470,7 +470,7 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 		return out, follow
 	}
 	from, to, _, _ := m.lineRange()
-	back := ui.SGR(ui.CursorRow)
+	back := ui.SGR(theme.CursorRow)
 	for i := from; i <= to; i++ {
 		row := m.paneCodes[i]
 		if row.at < 0 || row.at >= len(out) {
@@ -478,8 +478,8 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 		}
 		line := out[row.at]
 		if row.file {
-			if on := ui.SGR(ui.Bold); on != "" {
-				out[row.at] = strings.Replace(line, on, ui.SGR(ui.Accent.Bold(true)), 1)
+			if on := ui.SGR(theme.Bold); on != "" {
+				out[row.at] = strings.Replace(line, on, ui.SGR(theme.Accent.Bold(true)), 1)
 			}
 			continue
 		}
@@ -516,7 +516,7 @@ func backCols(line string, from, to int, set string) string {
 	if set == "" || from >= to {
 		return line
 	}
-	mid := sgrSeq.ReplaceAllStringFunc(ui.CutCols(line, from, to), func(s string) string { return s + set })
+	mid := theme.SgrSeq.ReplaceAllStringFunc(ui.CutCols(line, from, to), func(s string) string { return s + set })
 	return ui.CutCols(line, 0, from) + set + mid + "\x1b[0m" + ui.CutCols(line, to, width)
 }
 

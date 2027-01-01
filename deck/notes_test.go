@@ -1,7 +1,9 @@
 package main
 
 import (
+	"deck/glyphs"
 	"deck/notes"
+	"deck/theme"
 	"deck/ui"
 	"os"
 	"path/filepath"
@@ -81,9 +83,9 @@ func TestNoteKey(t *testing.T) {
 func TestNoteGlyphDimmedWhole(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	t.Cleanup(func() { clear(ui.MdCache) })
-	for _, glyph := range []string{gMerged, ""} {
+	for _, glyph := range []string{glyphs.Merged, ""} {
 		head := strings.Join(paneHead(glyph, "#1", "Round totals", "", "A note", 60), "\n")
-		if !strings.Contains(head, ui.Dim.Render(gAnnotation+" ")) {
+		if !strings.Contains(head, theme.Dim.Render(gAnnotation+" ")) {
 			t.Errorf("glyph %q: its second cell not dimmed with it: %q", glyph, head)
 		}
 	}

@@ -1,10 +1,9 @@
 package main
 
 import (
+	"deck/settings"
 	"deck/ui"
 	"time"
-
-	"deck/settings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )

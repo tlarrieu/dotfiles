@@ -1,12 +1,11 @@
 package main
 
 import (
-	"deck/ui"
+	"deck/board"
+	"deck/theme"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -83,9 +82,9 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 // comment)
 func answerLead(a answer) string {
 	if a.thread != "" || a.quote != "" {
-		return ui.Dim.Render("reply on ")
+		return theme.Dim.Render("reply on ")
 	}
-	return ui.Dim.Render("comment on ")
+	return theme.Dim.Render("comment on ")
 }
 
 // ticketThreadAnswer: a reply in the thread root, when last said in

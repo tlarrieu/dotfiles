@@ -3,6 +3,9 @@ package main
 import (
 	"cmp"
 	"context"
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"os"
@@ -13,8 +16,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/sys/unix"
@@ -257,9 +258,9 @@ func (m *model) jobsMark() string {
 	case 0:
 		return ""
 	case 1:
-		return ui.Green.Render(gNvim)
+		return theme.Green.Render(glyphs.Nvim)
 	default:
-		return ui.Green.Render(gNvim + " " + itoa(n))
+		return theme.Green.Render(glyphs.Nvim + " " + itoa(n))
 	}
 }
 

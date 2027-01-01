@@ -2,16 +2,16 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -465,77 +465,7 @@ var (
 	oscSeq = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
 	// an image's cell, its row and column as combining marks
 	picCell = regexp.MustCompile(string(placeholder) + `\p{Mn}*`)
-	sgrSeq  = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
 )
-
-// fadeBy: how much of a color is left under a peek
-const fadeBy = 0.4
-
-// fade: l (styled) faded into the background, all colors alike; no theme:
-// its colors dropped, dimmed
-func fade(l string) string {
-	if ui.FadeBg == "" {
-		return ui.Dim.Render(ansi.Strip(l))
-	}
-	faded := func(c string) string {
-		var r, g, b int
-		fmt.Sscanf(ui.Blend(c, ui.FadeBg, fadeBy), "#%02x%02x%02x", &r, &g, &b)
-		return fmt.Sprintf("%d;%d;%d", r, g, b)
-	}
-	text := "" // text with no color of its own: the foreground's, faded
-	if c := ui.FadeTones[-1]; c != "" {
-		text = "38;2;" + faded(c)
-	}
-	tone := func(kind string, i int) (string, bool) {
-		if c := ui.FadeTones[i]; c != "" {
-			return kind + ";2;" + faded(c), true
-		}
-		return "", false
-	}
-	out := sgrSeq.ReplaceAllStringFunc(l, func(seq string) string {
-		params := strings.Split(sgrSeq.FindStringSubmatch(seq)[1], ";")
-		var next []string
-		take := func(layer string, c int, was ...string) {
-			if t, ok := tone(layer, c); ok && c < 16 {
-				was = []string{t}
-			}
-			next = append(next, was...)
-		}
-		for i := 0; i < len(params); i++ {
-			n, err := strconv.Atoi(cmp.Or(params[i], "0"))
-			switch {
-			case err != nil:
-				next = append(next, params[i])
-			case n == 0 || n == 39:
-				next = append(next, params[i])
-				if text != "" {
-					next = append(next, text)
-				}
-			case n >= 30 && n <= 37 || n >= 90 && n <= 97:
-				take("38", n%10+8*b2i(n >= 90), params[i])
-			case n >= 40 && n <= 47 || n >= 100 && n <= 107:
-				take("48", n%10+8*b2i(n >= 100), params[i])
-			case (n == 38 || n == 48) && i+2 < len(params) && params[i+1] == "5":
-				c, _ := strconv.Atoi(params[i+2])
-				take(params[i], c, params[i:i+3]...)
-				i += 2
-			case (n == 38 || n == 48) && i+4 < len(params) && params[i+1] == "2":
-				r, _ := strconv.Atoi(params[i+2])
-				g, _ := strconv.Atoi(params[i+3])
-				b, _ := strconv.Atoi(params[i+4])
-				next = append(next, params[i]+";2;"+faded(fmt.Sprintf("#%02x%02x%02x", r, g, b)))
-				i += 4
-			default:
-				next = append(next, params[i])
-			}
-		}
-		return "\x1b[" + strings.Join(next, ";") + "m"
-	})
-	if text != "" {
-		out = "\x1b[" + text + "m" + out
-	}
-	return out + "\x1b[0m"
-}
 
 // peekDialog: a dialog opened from the peek (or since) over it, keyed first
 func (m *model) peekDialog() bool {
@@ -723,25 +653,25 @@ func (m *model) viewPeek(frame string) string {
 		}
 	})
 	inner := width - 2
-	box := []string{ui.CardLine.Render("╭" + strings.Repeat("─", inner) + "╮")}
+	box := []string{theme.CardLine.Render("╭" + strings.Repeat("─", inner) + "╮")}
 	for _, l := range strings.Split(body, "\n")[:min(strings.Count(body, "\n")+1, height-2)] {
-		box = append(box, ui.CardLine.Render("│")+ui.Pad(ui.Cut(l, inner), inner)+ui.CardLine.Render("│"))
+		box = append(box, theme.CardLine.Render("│")+ui.Pad(ui.Cut(l, inner), inner)+theme.CardLine.Render("│"))
 	}
 	for len(box) < height-1 {
-		box = append(box, ui.CardLine.Render("│")+strings.Repeat(" ", inner)+ui.CardLine.Render("│"))
+		box = append(box, theme.CardLine.Render("│")+strings.Repeat(" ", inner)+theme.CardLine.Render("│"))
 	}
-	box = append(box, ui.CardLine.Render("╰"+strings.Repeat("─", inner)+"╯"))
+	box = append(box, theme.CardLine.Render("╰"+strings.Repeat("─", inner)+"╯"))
 	lines := strings.Split(frame, "\n")
 	for i, l := range lines {
 		l = unlinked(l)
 		if i < py || i >= py+len(box) {
-			lines[i] = fade(l)
+			lines[i] = theme.Fade(l)
 			continue
 		}
 		left := ansi.Truncate(l, px, "")
 		left += strings.Repeat(" ", max(px-ansi.StringWidth(left), 0))
 		right := ansi.TruncateLeft(l, px+width, "")
-		lines[i] = fade(left) + box[i-py] + fade(right)
+		lines[i] = theme.Fade(left) + box[i-py] + theme.Fade(right)
 	}
 	esc := "close"
 	if found != "" || p.search.typing {
@@ -757,17 +687,17 @@ func (m *model) viewPeek(frame string) string {
 	}
 	before, after := "", ""
 	if said := m.barTold(m.width / 2); said != "" { // what a key in it just told, first
-		before = said + " " + ui.Dim.Render(sepThin)
+		before = said + " " + theme.Dim.Render(glyphs.SepThin)
 	}
 	if found != "" {
-		before += found + " " + ui.Dim.Render(sepThin)
+		before += found + " " + theme.Dim.Render(glyphs.SepThin)
 	}
 	if len(m.peeks) > 1 {
-		after = ui.Dim.Render(" · ") + ui.Accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
+		after = theme.Dim.Render(" · ") + theme.Accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
 	}
 	var hints []string
 	for _, k := range keys { // too wide: the last ones go
-		hint := ui.Dim.Render(k[0]) + " " + k[1]
+		hint := theme.Dim.Render(k[0]) + " " + k[1]
 		if len(hints) > 0 && ui.Width(before)+1+ui.Width(strings.Join(hints, " · "))+3+ui.Width(hint)+ui.Width(after) > m.width {
 			break
 		}

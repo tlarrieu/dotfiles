@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"fmt"
 	"math"
 	"strings"
@@ -126,8 +127,8 @@ func (p *Picker) viewCalendar(width int) string {
 	inner := max(min(PickerMin, width-8), 1)
 	center := func(s string) string { return strings.Repeat(" ", max((inner-Width(s))/2, 0)) + s }
 	margin := strings.Repeat(" ", max((inner-7*calendarCell)/2, 0))
-	lines := []string{"", center(p.Title), "", center(Bold.Render(c.Day.Format("January 2006"))),
-		margin + Dim.Render(" Mo  Tu  We  Th  Fr  Sa  Su ")}
+	lines := []string{"", center(p.Title), "", center(theme.Bold.Render(c.Day.Format("January 2006"))),
+		margin + theme.Dim.Render(" Mo  Tu  We  Th  Fr  Sa  Su ")}
 	c.top, c.left = len(lines), 1+Width(margin) // past the box's margin
 	day := c.first()
 	for range 6 { // whatever the month: it stays put
@@ -136,24 +137,24 @@ func (p *Picker) viewCalendar(width int) string {
 			cell := fmt.Sprintf(" %2d ", day.Day())
 			switch {
 			case DaysTo(c.Day, day) == 0:
-				cell = Band.Render(cell)
+				cell = theme.Band.Render(cell)
 			case !c.pickable(day):
-				cell = Dim.Render(cell)
+				cell = theme.Dim.Render(cell)
 			case DaysTo(c.now, day) == 0:
-				cell = Accent.Render(cell)
+				cell = theme.Accent.Render(cell)
 			case day.Month() != c.Day.Month():
-				cell = Muted.Render(cell)
+				cell = theme.Muted.Render(cell)
 			}
 			line += cell
 			day = DayOf(day, 1)
 		}
 		lines = append(lines, line)
 	}
-	told := c.Day.Format("Mon 2 Jan") + Dim.Render(" · "+inDays(DaysTo(c.now, c.Day)))
+	told := c.Day.Format("Mon 2 Jan") + theme.Dim.Render(" · "+inDays(DaysTo(c.now, c.Day)))
 	lines = append(lines, "", center(told), "", center(KeyHints([][2]string{{"h/l", "day"}, {"j/k", "week"}, {"H/L", "month"}, {"t", "this Friday"}}, inner)), "")
 	var out []string
 	for _, l := range lines {
-		out = append(out, Shade(Pad(" "+Cut(l, inner), inner+2), inner+2, Prompt))
+		out = append(out, Shade(Pad(" "+Cut(l, inner), inner+2), inner+2, theme.Prompt))
 	}
 	return strings.Join(out, "\n")
 }

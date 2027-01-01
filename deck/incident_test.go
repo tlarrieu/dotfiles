@@ -2,6 +2,8 @@ package main
 
 import (
 	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"testing"
@@ -33,18 +35,18 @@ func TestIncident(t *testing.T) {
 		}
 	}
 	m.width = 160
-	if !strings.Contains(bar(), gIncident+" GitHub "+sepThinRight+" "+gUpdated) || strings.Contains(bar(), "Actions") {
+	if !strings.Contains(bar(), gIncident+" GitHub "+glyphs.SepThinRight+" "+glyphs.Updated) || strings.Contains(bar(), "Actions") {
 		t.Errorf("one, its service alone, in the age's block: %q", bar())
 	}
 	colorsOn(t, termenv.TrueColor)
 	lit := func(tone string) bool {
-		return strings.Contains(m.viewBottom(), barStyle(ui.Legible(tone, ui.BarTones.Ink, ui.BarTones.Mid), ui.BarTones.Mid).Render(" "+gIncident+" ")+barStyle(ui.BarTones.Ink, ui.BarTones.Mid).Render("GitHub "+sepThinRight+" "+gUpdated+" "+updatedAgo(m.now.Sub(m.loadedAt))+" "))
+		return strings.Contains(m.viewBottom(), theme.Tones(theme.Legible(tone, theme.Bar.Ink, theme.Bar.Mid), theme.Bar.Mid).Render(" "+gIncident+" ")+theme.Tones(theme.Bar.Ink, theme.Bar.Mid).Render("GitHub "+glyphs.SepThinRight+" "+glyphs.Updated+" "+updatedAgo(m.now.Sub(m.loadedAt))+" "))
 	}
-	if !lit(ui.BarTones.Stale) {
+	if !lit(theme.Bar.Stale) {
 		t.Errorf("not its glyph alone colored: %q", m.viewBottom())
 	}
 	m.status.Incidents[0].Serious = true
-	if !lit(ui.BarTones.Fail) {
+	if !lit(theme.Bar.Fail) {
 		t.Errorf("serious: %q", m.viewBottom())
 	}
 	press(m, "g", "s")
@@ -74,11 +76,11 @@ func TestFailingTold(t *testing.T) {
 	bar := func() string { return ansi.Strip(m.viewBottom()) }
 	m.status.LinearStale = "gone wrong"
 	m.status.Failing = map[string]time.Time{"Linear": m.now.Add(-time.Minute)}
-	if strings.Contains(bar(), gFailure) {
+	if strings.Contains(bar(), glyphs.Failure) {
 		t.Errorf("a passing one: %q", bar())
 	}
 	m.status.Failing["Linear"] = m.now.Add(-25 * time.Minute)
-	if !strings.Contains(bar(), gFailure+" Linear 25m ") || !strings.Contains(bar(), gUpdated) {
+	if !strings.Contains(bar(), glyphs.Failure+" Linear 25m ") || !strings.Contains(bar(), glyphs.Updated) {
 		t.Errorf("lasting: %q", bar())
 	}
 	for m.width = 200; m.width >= 24; m.width-- {

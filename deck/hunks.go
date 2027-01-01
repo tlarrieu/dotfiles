@@ -2,6 +2,8 @@ package main
 
 import (
 	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"slices"
@@ -103,7 +105,7 @@ func hunkArrow(lines []string, start, at int) []string {
 		return lines
 	}
 	lines = slices.Clone(lines)
-	lines[i] = ui.Accent.Render(gHunk) + ansi.Cut(lines[i], 1, ui.Width(lines[i]))
+	lines[i] = theme.Accent.Render(glyphs.Hunk) + ansi.Cut(lines[i], 1, ui.Width(lines[i]))
 	return lines
 }
 

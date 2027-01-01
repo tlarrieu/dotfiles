@@ -2,12 +2,15 @@ package ui
 
 import (
 	"cmp"
+	"deck/glyphs"
+	"deck/theme"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -92,15 +95,15 @@ func (p *Picker) FixedChoices() *Picker {
 // PickDigits: keys of a small picker: the digit, bépo's unshifted number
 // row. At most 9, no 0 among the glyphs.
 var PickDigits = []PickDigitKey{
-	{"1", `"`, "󰬺"}, // md numeric 1
-	{"2", "«", "󰬻"}, // md numeric 2
-	{"3", "»", "󰬼"}, // md numeric 3
-	{"4", "(", "󰬽"}, // md numeric 4
-	{"5", ")", "󰬾"}, // md numeric 5
-	{"6", "@", "󰬿"}, // md numeric 6
-	{"7", "+", "󰭀"}, // md numeric 7
-	{"8", "-", "󰭁"}, // md numeric 8
-	{"9", "/", "󰭂"}, // md numeric 9
+	{"1", `"`, glyphs.Digits[0]},
+	{"2", "«", glyphs.Digits[1]},
+	{"3", "»", glyphs.Digits[2]},
+	{"4", "(", glyphs.Digits[3]},
+	{"5", ")", glyphs.Digits[4]},
+	{"6", "@", glyphs.Digits[5]},
+	{"7", "+", glyphs.Digits[6]},
+	{"8", "-", glyphs.Digits[7]},
+	{"9", "/", glyphs.Digits[8]},
 }
 
 type PickDigitKey struct{ Digit, Bepo, Glyph string }
@@ -115,18 +118,18 @@ func PickNumber(k int) string {
 	if k >= len(PickDigits) {
 		return "  "
 	}
-	return Dim.Render(PickDigits[k].Glyph + " ")
+	return theme.Dim.Render(PickDigits[k].Glyph + " ")
 }
 
 // PickMark: an item's hexagon; on: under the cursor
 func PickMark(multi, checked, on bool) string {
 	switch {
 	case multi && checked:
-		return Accent.Render(GlyphHexagonChecked + " ")
+		return theme.Accent.Render(glyphs.HexagonChecked + " ")
 	case !multi && on:
-		return Accent.Render(GlyphHexagonOn + " ")
+		return theme.Accent.Render(glyphs.HexagonOn + " ")
 	}
-	return Dim.Render(GlyphHexagon + " ")
+	return theme.Dim.Render(glyphs.Hexagon + " ")
 }
 
 // PickSeveral: tells a multi choice from a single one, which has none
@@ -137,7 +140,7 @@ func (p *Picker) several() string {
 	if !p.Multi {
 		return ""
 	}
-	return Dim.Render(" · ") + PickSeveral(BoxLit)
+	return theme.Dim.Render(" · ") + PickSeveral(theme.BoxLit)
 }
 
 const pickerMax = 100
@@ -147,7 +150,7 @@ const PickerMin = 50
 const PickerRows = 10
 
 func (p *Picker) size() {
-	n := max(Width(p.Title)+Width(p.several()), Width(PromptLead(GlyphTelescope)+p.count(len(p.Items))+" "), Width("  Nothing matches"))
+	n := max(Width(p.Title)+Width(p.several()), Width(PromptLead(glyphs.Telescope)+p.count(len(p.Items))+" "), Width("  Nothing matches"))
 	var groups []string
 	rare := 0
 	for _, it := range p.Items {
@@ -344,9 +347,9 @@ func (p *Picker) View(width int) string {
 	inner := max(min(max(p.natural, PickerMin), pickerMax, width-8), 1)
 	shown := p.Shown()
 	count := p.count(len(shown))
-	t := BarTones
-	bar := Fg(t.Ink).Background(lipgloss.Color(t.Dark))
-	lead := PromptLead(GlyphTelescope)
+	t := theme.Bar
+	bar := theme.Tones(t.Ink, t.Dark)
+	lead := PromptLead(glyphs.Telescope)
 	head := lead + TypedTerms(p.Filter.Value(), p.Filter.Position(), max(inner-Width(lead)-Width(count)-2, 1))
 	if count != "" {
 		head += strings.Repeat(" ", max(inner+1-Width(head)-Width(count), 0)) + count
@@ -367,7 +370,7 @@ func (p *Picker) View(width int) string {
 		p.hits = append(p.hits, k)
 	}
 	if len(shown) == 0 {
-		lines = append(lines, Dim.Render("  Nothing matches “"+Cut(p.Filter.Value(), max(inner-20, 1))+"”"))
+		lines = append(lines, theme.Dim.Render("  Nothing matches “"+Cut(p.Filter.Value(), max(inner-20, 1))+"”"))
 	}
 	from := min(max(p.from, p.Sel-(PickerRows-1), 0), p.Sel)
 	from = max(min(from, len(shown)-PickerRows), 0)
@@ -379,7 +382,7 @@ func (p *Picker) View(width int) string {
 			if k > from {
 				lines = append(lines, "")
 			}
-			lines = append(lines, Dim.Bold(true).Render(it.Group))
+			lines = append(lines, theme.Dim.Bold(true).Render(it.Group))
 		}
 		group = it.Group
 		head := PickMark(p.Multi, it.Checked, k == p.Sel)
@@ -387,7 +390,7 @@ func (p *Picker) View(width int) string {
 			head = PickNumber(k) + head
 		}
 		if it.Off {
-			head += Dim.Render(ansi.Strip(it.Glyph))
+			head += theme.Dim.Render(ansi.Strip(it.Glyph))
 		} else {
 			head += it.Glyph
 		}
@@ -396,31 +399,31 @@ func (p *Picker) View(width int) string {
 		note := ""
 		if it.Note != "" {
 			n := min(Width(it.Note), max(inner-Width(head)-Width(it.Label)-2, 10))
-			note = "  " + Dim.Render(Cut(it.Note, n))
+			note = "  " + theme.Dim.Render(Cut(it.Note, n))
 		}
 		dir := ""
 		if room := inner - Width(head) - Width(it.Label) - Width(note) - 1; it.Dir != "" && room > 1 {
-			dir = " " + Dim.Italic(true).Render(Cut(it.Dir, room))
+			dir = " " + theme.Dim.Italic(true).Render(Cut(it.Dir, room))
 		}
 		label := Cut(it.Label, max(inner-Width(head)-Width(note), 1))
 		switch {
 		case it.Off:
-			label = Dim.Render(label)
+			label = theme.Dim.Render(label)
 		case k == p.Sel:
-			label = Accent.Render(label)
+			label = theme.Accent.Render(label)
 		}
 		line := head + label + dir + note
 		if k == p.Sel || p.Multi && it.Checked {
-			line = Shade(line, inner, CursorRow)
+			line = Shade(line, inner, theme.CursorRow)
 		}
 		lines = append(lines, line)
 		hit(k)
 	}
 	if more := len(shown) - min(len(shown), from+PickerRows); more > 0 {
-		lines = append(lines, Dim.Render(fmt.Sprintf("  %d more below", more)))
+		lines = append(lines, theme.Dim.Render(fmt.Sprintf("  %d more below", more)))
 	}
 	if rare := p.rare(); rare > 0 && p.Filter.Value() == "" {
-		lines = append(lines, Dim.Render("  type to find "+Plural(rare, "other")))
+		lines = append(lines, theme.Dim.Render("  type to find "+Plural(rare, "other")))
 	}
 	for len(lines) < top+p.body { // its room kept, as it opened
 		lines = append(lines, "")
@@ -429,10 +432,10 @@ func (p *Picker) View(width int) string {
 		lines = append(lines, "")
 	}
 	for i, l := range lines[1:] {
-		lines[i+1] = Shade(Pad(" "+l, inner+2), inner+2, Prompt)
+		lines[i+1] = Shade(Pad(" "+l, inner+2), inner+2, theme.Prompt)
 	}
 	if p.small {
-		lines[0] = Shade(strings.Repeat(" ", inner+2), inner+2, Prompt)
+		lines[0] = Shade(strings.Repeat(" ", inner+2), inner+2, theme.Prompt)
 		return strings.Join(lines, "\n")
 	}
 	lines[0] = Shade(Pad(lines[0], inner+2), inner+2, bar)
@@ -449,7 +452,7 @@ const TermsHint = "!not  ^start  end$"
 // TypedTerms: TypedIn for a filter; empty, how to anchor or negate its words.
 func TypedTerms(value string, at, room int) string {
 	if value == "" && Width(TermsHint) < room {
-		return TypedIn("", 0, room) + " " + Dim.Render(TermsHint)
+		return TypedIn("", 0, room) + " " + theme.Dim.Render(TermsHint)
 	}
 	return TypedIn(value, at, room)
 }

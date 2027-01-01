@@ -2,7 +2,12 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/glyphs"
+	"deck/settings"
+	"deck/theme"
 	"deck/ui"
+	"deck/work"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,10 +16,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/settings"
-	"deck/work"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -70,7 +71,7 @@ func (m *model) pickProject() tea.Cmd {
 		wide = max(wide, ui.Width(p.name))
 	}
 	for _, p := range projects {
-		it := ui.PickItem{Label: ui.Pad(p.name, wide), Value: p.dir, Glyph: ui.Dim.Render(gLocal + " "), Note: gAgentSpawning + " new"}
+		it := ui.PickItem{Label: ui.Pad(p.name, wide), Value: p.dir, Glyph: theme.Dim.Render(glyphs.Local + " "), Note: gAgentSpawning + " new"}
 		if !dirExists(p.dir) {
 			it.Off, it.Note = true, "no such directory: "+p.dir
 		} else if m.agentIn(p.dir) != nil || m.coming[p.dir] != nil {

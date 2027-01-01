@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"testing"
@@ -152,17 +154,17 @@ func TestPeekMouseAround(t *testing.T) {
 // Under a peek, deck's colors fade into the theme's background; without a
 // theme they're dimmed, and its links and images are gone.
 func TestPeekFade(t *testing.T) {
-	bg, tones := ui.FadeBg, ui.FadeTones
-	defer func() { ui.FadeBg, ui.FadeTones = bg, tones }()
-	ui.FadeBg, ui.FadeTones = "#000000", map[int]string{-1: "#ffffff", 1: "#ff0000", 9: "#ff0000"}
-	got := fade("plain \x1b[38;2;100;200;50;48;2;200;100;0mband\x1b[0m \x1b[31;2mred\x1b[m")
+	bg, tones := theme.FadeBg, theme.FadeTones
+	defer func() { theme.FadeBg, theme.FadeTones = bg, tones }()
+	theme.FadeBg, theme.FadeTones = "#000000", map[int]string{-1: "#ffffff", 1: "#ff0000", 9: "#ff0000"}
+	got := theme.Fade("plain \x1b[38;2;100;200;50;48;2;200;100;0mband\x1b[0m \x1b[31;2mred\x1b[m")
 	wantIn(t, got, "\x1b[38;2;102;102;102mplain", "38;2;40;80;20;48;2;80;40;0mband", "\x1b[0;38;2;102;102;102m",
 		"\x1b[38;2;102;0;0;2mred")
 	if ansi.Strip(got) != "plain band red" {
 		t.Errorf("text: %q", ansi.Strip(got))
 	}
-	ui.FadeBg = ""
-	if got := fade("\x1b[48;2;200;100;0mInbox\x1b[0m"); strings.Contains(got, "48;2") || ansi.Strip(got) != "Inbox" {
+	theme.FadeBg = ""
+	if got := theme.Fade("\x1b[48;2;200;100;0mInbox\x1b[0m"); strings.Contains(got, "48;2") || ansi.Strip(got) != "Inbox" {
 		t.Errorf("no theme: %q", got)
 	}
 	if got := unlinked(ui.Hyperlink("PR", "https://github.com/acme/api/pull/1") + " x"); got != "PR x" {
@@ -200,7 +202,7 @@ func TestPeekSearch(t *testing.T) {
 		t.Errorf("deck's search in it: %q", p.search.query)
 	}
 	press(m, "é")
-	if m.View(); m.barModeOf() != ui.ModeInsert {
+	if m.View(); m.barModeOf() != theme.ModeInsert {
 		t.Error("not told as typing")
 	}
 	typed(m, "qround") // q, a letter
@@ -215,7 +217,7 @@ func TestPeekSearch(t *testing.T) {
 	typed(m, "round")
 	v := screen(m)
 	_, py, _, height := m.peekBox()
-	if box := lineOf(strings.Split(v, "\n"), gSearch+"  round"); box <= py || box >= py+height-1 {
+	if box := lineOf(strings.Split(v, "\n"), glyphs.Search+"  round"); box <= py || box >= py+height-1 {
 		t.Errorf("its box not in its frame (%d):\n%s", box, v)
 	}
 	press(m, "enter")

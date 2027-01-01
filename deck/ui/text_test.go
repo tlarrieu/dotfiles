@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"io"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 // each style closed so what follows isn't in it; a long line at once.
 func TestCut(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	s := Cyan.Render("someone-with-a-long-name") + Dim.Render(" · 2h ago")
+	s := theme.Cyan.Render("someone-with-a-long-name") + theme.Dim.Render(" · 2h ago")
 	for name, got := range map[string]string{"cut": Cut(s, 20), "cutLeft": CutLeft(s, 20)} {
 		if Width(got) != 20 || !strings.Contains(got, "…") || !strings.HasSuffix(got, "\x1b[0m") {
 			t.Errorf("%s: %q, width %d", name, got, Width(got))

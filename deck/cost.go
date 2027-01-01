@@ -1,12 +1,12 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/board"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"time"
-
-	"deck/agentd/wire"
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -68,9 +68,9 @@ func (m *model) gotCost(msg costMsg) {
 	if cost := money(msg.spent.Cost); cost != "" {
 		lines = append(costLines(msg.spent, m.modelName), lines...)
 	} else {
-		lines = append([]string{ui.Dim.Render("It cost nothing yet")}, lines...)
+		lines = append([]string{theme.Dim.Render("It cost nothing yet")}, lines...)
 	}
-	m.confirm = &confirm{about: syncKey(msg.row), title: headed("cost of the agent on ", rowRef(msg.row), ui.Bold.Render("  "+money(msg.spent.Cost))),
+	m.confirm = &confirm{about: syncKey(msg.row), title: headed("cost of the agent on ", rowRef(msg.row), theme.Bold.Render("  "+money(msg.spent.Cost))),
 		lines: lines}
 }
 
@@ -95,13 +95,13 @@ func costLines(s *wire.Spent, name func(id string) string) []string {
 	for _, row := range rows {
 		line := ui.Pad(row[0], wide[0]) + "  " + ui.PadLeft(row[1], wide[1])
 		for i := 2; i < len(row); i++ {
-			line += ui.Dim.Render("   " + ui.PadLeft(row[i], wide[i]))
+			line += theme.Dim.Render("   " + ui.PadLeft(row[i], wide[i]))
 		}
 		lines = append(lines, line)
 	}
-	last := ui.Dim.Render(lasted(time.Duration(s.Requests)*time.Millisecond) + " of requests in " + lasted(time.Duration(s.Wall)*time.Millisecond))
+	last := theme.Dim.Render(lasted(time.Duration(s.Requests)*time.Millisecond) + " of requests in " + lasted(time.Duration(s.Wall)*time.Millisecond))
 	if s.Added+s.Removed > 0 {
-		last += "   " + ui.Green.Render("+"+itoa(s.Added)) + " " + ui.Red.Render("−"+itoa(s.Removed))
+		last += "   " + theme.Green.Render("+"+itoa(s.Added)) + " " + theme.Red.Render("−"+itoa(s.Removed))
 	}
 	return append(lines, "", last)
 }

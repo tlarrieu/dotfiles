@@ -2,13 +2,14 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/clean"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"fmt"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/clean"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -105,21 +106,21 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if i := strings.LastIndex(name, "::"); i >= 0 {
 		name, module = name[i+2:], name[:i+2]
 	}
-	class := ui.Bold.Render(ui.Cut(name, inner))
+	class := theme.Bold.Render(ui.Cut(name, inner))
 	if module != "" && ui.Width(name) < inner {
-		class = ui.Dim.Render(ui.CutLeft(module, inner-ui.Width(name))) + class
+		class = theme.Dim.Render(ui.CutLeft(module, inner-ui.Width(name))) + class
 	}
 	title := []string{class, cardRule}
 	var said []string
 	if msg := is.Said(); msg != "" {
-		lines := ui.Wrap(msg, inner, ui.Plain())
+		lines := ui.Wrap(msg, inner, theme.Plain())
 		if len(lines) > 6 {
-			lines = append(lines[:6], ui.Dim.Render("…"))
+			lines = append(lines[:6], theme.Dim.Render("…"))
 		}
 		said = append(said, lines...)
 	}
 
-	sep := ui.Dim.Render(" · ")
+	sep := theme.Dim.Render(" · ")
 	var head []string
 	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(cmp.Or(is.Substatus, "ongoing"))} {
 		if f, ok := faces[name]; ok {
@@ -131,13 +132,13 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	}
 	switch {
 	case is.Assignee == "":
-		head = append(head, ui.Dim.Render(gUnassigned+" "))
+		head = append(head, theme.Dim.Render(glyphs.Unassigned+" "))
 	case is.Assignee == "me":
-		head = append(head, ui.Accent.Render(gAssignee+" me"))
+		head = append(head, theme.Accent.Render(glyphs.Assignee+" me"))
 	case strings.HasPrefix(is.Assignee, "#"):
-		head = append(head, ui.Dim.Render(gReviewTeam+" ")+ui.Plain().Render(strings.TrimPrefix(is.Assignee, "#")))
+		head = append(head, theme.Dim.Render(gReviewTeam+" ")+theme.Plain().Render(strings.TrimPrefix(is.Assignee, "#")))
 	default:
-		head = append(head, ui.Dim.Render(gAssignee+" ")+ui.Plain().Render(is.Assignee))
+		head = append(head, theme.Dim.Render(glyphs.Assignee+" ")+theme.Plain().Render(is.Assignee))
 	}
 	out = append(out, ui.Cut(strings.Join(head, sep), inner))
 
@@ -160,7 +161,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		}
 	}
 	if is.Unhandled {
-		add(ui.Span{Text: "unhandled", Style: ui.Yellow, Url: ""})
+		add(ui.Span{Text: "unhandled", Style: theme.Yellow, Url: ""})
 	}
 	if len(where) > 0 {
 		fact(where...)
@@ -191,13 +192,13 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		if f.Line > 0 {
 			at = fmt.Sprintf("%s:%d", f.File, f.Line)
 		}
-		style := ui.Dim
+		style := theme.Dim
 		if first {
-			style = ui.Plain()
+			style = theme.Plain()
 		}
 		frames = append(frames, ui.Wrap(at, inner, style)...)
 		if f.Function != "" {
-			frames = append(frames, ui.Dim.Render(ui.Cut("  in "+f.Function, inner)))
+			frames = append(frames, theme.Dim.Render(ui.Cut("  in "+f.Function, inner)))
 		}
 		if first {
 			frames = append(frames, codeLines(f, inner)...)
@@ -209,17 +210,17 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		}
-		after = underCard(ui.Wrap(ev.err, width-4, ui.Red), width)
+		after = underCard(ui.Wrap(ev.err, width-4, theme.Red), width)
 	case ev == nil || ev.at.IsZero() && !ev.static:
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		}
-		after = underCard([]string{spin + ui.Blue.Render("fetching its latest event from Sentry")}, width)
+		after = underCard([]string{spin + theme.Blue.Render("fetching its latest event from Sentry")}, width)
 	case len(ev.Exceptions) == 0 || len(ev.Exceptions[0].Frames) == 0:
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		} else {
-			frames = append(frames, ui.Dim.Render("No frame in your code"))
+			frames = append(frames, theme.Dim.Render("No frame in your code"))
 		}
 	default:
 		all := ev.Exceptions[0].Frames
@@ -227,12 +228,12 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 			shown(f, i == 0)
 		}
 		if more := len(all) - issueFrames; more > 0 {
-			frames = append(frames, ui.Dim.Render(fmt.Sprintf("… %d more in your code", more)))
+			frames = append(frames, theme.Dim.Render(fmt.Sprintf("… %d more in your code", more)))
 		}
 		// Its causes, two at most
 		for _, e := range ev.Exceptions[1:min(len(ev.Exceptions), 3)] {
 			frames = append(frames, cardRule)
-			frames = append(frames, ui.Wrap("Caused by "+board.LastName(e.Type)+": "+e.Value, inner, ui.Dim)...)
+			frames = append(frames, ui.Wrap("Caused by "+board.LastName(e.Type)+": "+e.Value, inner, theme.Dim)...)
 			if len(e.Frames) > 0 {
 				shown(e.Frames[0], false)
 			}
@@ -262,9 +263,9 @@ func codeLines(f frame, width int) []string {
 		num := fmt.Sprintf("%*d ", numW, c.Line)
 		room := max(width-ui.Width(num)-2, 1)
 		if c.Line == f.Line {
-			out = append(out, ui.Accent.Render("▌")+" "+ui.Plain().Render(num)+ui.Bold.Render(ui.Cut(code, room)))
+			out = append(out, theme.Accent.Render("▌")+" "+theme.Plain().Render(num)+theme.Bold.Render(ui.Cut(code, room)))
 		} else {
-			out = append(out, "  "+ui.Dim.Render(num)+ui.Plain().Render(ui.Cut(code, room)))
+			out = append(out, "  "+theme.Dim.Render(num)+theme.Plain().Render(ui.Cut(code, room)))
 		}
 	}
 	return append(out, "")

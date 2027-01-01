@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/glyphs"
 	"deck/ui"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ func TestCommentTicket(t *testing.T) {
 		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
 	view := screen(m)
-	said, box := strings.Index(view, "Two customers"), strings.Index(view, gComment+"  a comment, in markdown")
+	said, box := strings.Index(view, "Two customers"), strings.Index(view, glyphs.Comment+"  a comment, in markdown")
 	if said < 0 || box < said {
 		t.Fatalf("its box not under what it answers:\n%s", view)
 	}
@@ -142,7 +143,7 @@ func TestPickerCuts(t *testing.T) {
 	long := "app/javascript/" + strings.Repeat("modules/", 20) + "useThing.spec.tsx:72, bob: why?"
 	m.picker = newPicker(nil, "x: reply to", []ui.PickItem{{Label: long, Value: "0", Note: "1h ago"}, {Label: "short", Value: "1"}}, false, nil)
 	view := ansi.Strip(m.viewPicker(120))
-	if !strings.Contains(view, "\n "+ui.GlyphHexagonOn+" app/javascript/") || !strings.Contains(view, "…  1h ago") || !strings.Contains(view, ui.GlyphHexagon+" short") {
+	if !strings.Contains(view, "\n "+glyphs.HexagonOn+" app/javascript/") || !strings.Contains(view, "…  1h ago") || !strings.Contains(view, glyphs.Hexagon+" short") {
 		t.Errorf("not cut on its line:\n%s", view)
 	}
 }

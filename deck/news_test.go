@@ -1,15 +1,16 @@
 package main
 
 import (
+	"deck/glyphs"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestNewsIn(t *testing.T) {
@@ -112,7 +113,7 @@ func TestNewsTab(t *testing.T) {
 		}
 	}
 	press(m, "2")
-	wantIn(t, screen(m), " Activity", gCapRight+pillCount(m.newsOf(r).count())+gCapRight)
+	wantIn(t, screen(m), " Activity", glyphs.CapRight+pillCount(m.newsOf(r).count())+glyphs.CapRight)
 	press(m, "k", "j")
 	if m.shownTab() != tabNews {
 		t.Errorf("back on it: %d", m.shownTab())
@@ -312,7 +313,7 @@ func TestTicketNews(t *testing.T) {
 		t.Fatalf("c: not on its thread, %+v", m.paneStops)
 	}
 	press(m, "esc", "«")
-	wantIn(t, screen(m), " Activity", gCapRight+pillCount(m.newsOf(r).count())+gCapRight, "Odd")
+	wantIn(t, screen(m), " Activity", glyphs.CapRight+pillCount(m.newsOf(r).count())+glyphs.CapRight, "Odd")
 	press(m, "«", " ")
 	if m.unseen(r) || m.newsOf(r).count() != 1 || m.seen["space:INV-31"] != m.seen[r.Key] {
 		t.Errorf("space: %d left, %+v", m.newsOf(r).count(), m.seen)
@@ -347,7 +348,7 @@ func TestNewsPending(t *testing.T) {
 		t.Fatalf("on %d, %+v", m.shownTab(), n)
 	}
 	v := screen(m)
-	wantIn(t, v, gDraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
+	wantIn(t, v, glyphs.DraftComment+" Activity", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
 	if strings.Contains(v, "Still open") {
 		t.Errorf("waiting too:\n%s", v)
 	}
@@ -375,10 +376,10 @@ func TestNewsOnRow(t *testing.T) {
 	none := *d
 	none.Threads, none.Reviews, none.History = nil, nil, nil
 	for want, set := range map[string]func(){
-		gThread + " 1":       func() { d.Threads = bob },
-		gComment + " 2":      func() { d.Comments = []comment{{Body: "x"}}; d.Reviews = []review{{State: "COMMENTED", Body: "x"}} },
-		gDraftComment + " 1": func() { d.Threads = mine },
-		gUnseen + " ":        func() { d.Reviews = []review{{State: "APPROVED", At: m.now}} },
+		glyphs.Thread + " 1":       func() { d.Threads = bob },
+		glyphs.Comment + " 2":      func() { d.Comments = []comment{{Body: "x"}}; d.Reviews = []review{{State: "COMMENTED", Body: "x"}} },
+		glyphs.DraftComment + " 1": func() { d.Threads = mine },
+		gUnseen + " ":              func() { d.Reviews = []review{{State: "APPROVED", At: m.now}} },
 	} {
 		*d = none
 		if got := marks(r); strings.Contains(got, want) || m.newsOf(r).any() {
@@ -390,11 +391,11 @@ func TestNewsOnRow(t *testing.T) {
 	}
 
 	tk := rowOf(t, m, "linear:INV-31")
-	if got := marks(tk); !strings.Contains(got, gComment+" 1") {
+	if got := marks(tk); !strings.Contains(got, glyphs.Comment+" 1") {
 		t.Errorf("a ticket's thread waiting: %q", got)
 	}
 	drain(m, m.acknowledgeTalk(tk))
-	if got := marks(tk); strings.Contains(got, gComment) {
+	if got := marks(tk); strings.Contains(got, glyphs.Comment) {
 		t.Errorf("acknowledged: %q", got)
 	}
 }

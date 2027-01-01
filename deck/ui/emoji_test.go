@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"strings"
 	"testing"
 )
@@ -18,7 +19,7 @@ func TestEmojiShown(t *testing.T) {
 		"done :man_technologist:": "done 👨‍💻",
 	} {
 		var got strings.Builder
-		for _, sp := range mdInline(in, Plain()) {
+		for _, sp := range mdInline(in, theme.Plain()) {
 			got.WriteString(sp.Text)
 		}
 		if got.String() != want {

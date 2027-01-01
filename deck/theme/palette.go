@@ -1,4 +1,10 @@
-package ui
+// Package theme: what colors are decided by: the styles of a theme's file,
+// blended from its colors, those that follow the mode, the glow and the fade.
+//
+// The styles are the package's variables, one theme at a time:
+// Load(file).Apply(), then UseMode, on the program's goroutine, as they're
+// read there.
+package theme
 
 import (
 	"cmp"
@@ -14,11 +20,11 @@ import (
 // Styles from a theme's file (coloriage's: #rrggbb by name), blended from its
 // colors. Without a theme: magenta, and reversed video for the band; the
 // rest dimmed or plain.
-var Band, BandCap, Prompt, CursorRow, CardLine, Match, copying, CodeBack lipgloss.Style
+var Band, BandCap, Prompt, CursorRow, CardLine, Match, Copying, CodeBack lipgloss.Style
 
-// found, foundHere: the search's matches, the one I'm on (coloriage's
+// found, FoundHere: the search's matches, the one I'm on (coloriage's
 // sel.dim, accent.dim)
-var found, foundHere lipgloss.Style
+var Found, FoundHere lipgloss.Style
 
 var Pill, PillCap lipgloss.Style
 
@@ -43,9 +49,9 @@ var Soft lipgloss.Style
 // Past: an agent's earlier turns, dimmer than soft
 var Past lipgloss.Style
 
-// codeInline: inline code's background, darker than CodeBack, as markview
+// CodeInline: inline code's background, darker than CodeBack, as markview
 // draws it in neovim; older themes: CodeBack
-var codeInline lipgloss.Style
+var CodeInline lipgloss.Style
 var GlowFrom, GlowTo string
 var GlowTones map[string]string
 
@@ -55,7 +61,7 @@ var GlowTones map[string]string
 var FadeBg string
 var FadeTones map[int]string
 
-var BarTones = defaultBar
+var Bar = defaultBar
 
 // Palette: a message too, for the program to apply
 type Palette struct {
@@ -67,7 +73,7 @@ type Palette struct {
 	fadeBg                                                                                   string
 	fadeTones                                                                                map[int]string
 	bar                                                                                      barColors
-	modes                                                                                    map[BarMode]ModeTones
+	modes                                                                                    map[Mode]ModeTones
 	found, foundHere, boxLit                                                                 lipgloss.Style
 }
 
@@ -87,20 +93,20 @@ type bandOn struct{ Text, Dim, Cap lipgloss.Style }
 var BandLit bandOn
 
 func bandOnOf(ink, back string) bandOn {
-	on := bandOn{Text: bg(ink).Foreground(lipgloss.Color(back)), Cap: Fg(ink)}
+	on := bandOn{Text: Bg(ink).Foreground(lipgloss.Color(back)), Cap: Fg(ink)}
 	if back == "" {
 		on.Text = Fg(ink).Reverse(true)
 	}
 	on.Dim = on.Text
 	if c := Blend(back, ink, 0.6); c != "" {
-		on.Dim = bg(ink).Foreground(lipgloss.Color(c))
+		on.Dim = Bg(ink).Foreground(lipgloss.Color(c))
 	}
 	return on
 }
 
 func bandDimOf(band lipgloss.Style, ink, back string) lipgloss.Style {
 	if c := Blend(ink, back, 0.45); c != "" {
-		return bg(back).Foreground(lipgloss.Color(c))
+		return Bg(back).Foreground(lipgloss.Color(c))
 	}
 	return band.Faint(true)
 }
@@ -112,16 +118,16 @@ func sideOf(c, ink, back string) lipgloss.Style {
 	if tone == "" {
 		return Dim
 	}
-	return bg(tone).Foreground(lipgloss.Color(Legible(c, ink, tone)))
+	return Bg(tone).Foreground(lipgloss.Color(Legible(c, ink, tone)))
 }
 
 // modeColors: each mode's color, normal's the accent's; by the theme's name,
 // else the terminal's color
-var modeColors = map[BarMode][2]string{ModeInsert: {"green", "2"}, ModeCommand: {"magenta", "5"}, ModeLines: {"cyan", "6"}, ModeVisual: {"blue", "4"}}
+var modeColors = map[Mode][2]string{ModeInsert: {"green", "2"}, ModeCommand: {"magenta", "5"}, ModeLines: {"cyan", "6"}, ModeVisual: {"blue", "4"}}
 
-var ModeStyles map[BarMode]ModeTones
+var ModeStyles map[Mode]ModeTones
 
-func UseMode(mode BarMode) {
+func UseMode(mode Mode) {
 	t, ok := ModeStyles[mode]
 	if !ok {
 		t = ModeStyles[ModeNormal]
@@ -133,29 +139,29 @@ func UseMode(mode BarMode) {
 // theme). No theme: the terminal's own colors
 type barColors struct {
 	Ink, Dark, Mid, Strip, StripInk, Fail, Stale string
-	Modes                                        map[BarMode][2]string // (dark, mid) by mode, but normal's
-	ModeInk                                      string                // a mode's mid block's ink
+	Modes                                        map[Mode][2]string // (dark, mid) by mode, but normal's
+	ModeInk                                      string             // a mode's mid block's ink
 }
 
-// BarMode: what keys do now, as nvim's modes tell it
-type BarMode int
+// Mode: what keys do now, as nvim's modes tell it
+type Mode int
 
 const (
-	ModeNormal  BarMode = iota
-	ModeInsert          // typing: the filter, a picker's, a prompt
-	ModeVisual          // a range of lines (v)
-	ModeCommand         // a chord begun
-	ModeLines           // a cursor: comment mode, line mode
+	ModeNormal  Mode = iota
+	ModeInsert       // typing: the filter, a picker's, a prompt
+	ModeVisual       // a range of lines (v)
+	ModeCommand      // a chord begun
+	ModeLines        // a cursor: comment mode, line mode
 )
 
 var defaultBar = barColors{Ink: "7", Dark: "0", Mid: "8", Fail: "1", Stale: "3",
-	Modes: map[BarMode][2]string{ModeInsert: {"2", "2"}, ModeVisual: {"4", "4"}, ModeCommand: {"5", "5"}, ModeLines: {"6", "6"}}, ModeInk: "0"}
+	Modes: map[Mode][2]string{ModeInsert: {"2", "2"}, ModeVisual: {"4", "4"}, ModeCommand: {"5", "5"}, ModeLines: {"6", "6"}}, ModeInk: "0"}
 
-// LoadTheme: file's; "", missing or not one: the palette without a theme
-func LoadTheme(file string) Palette {
+// Load: file's; "", missing or not one: the palette without a theme
+func Load(file string) Palette {
 	p := Palette{Magenta, lipgloss.NewStyle().Reverse(true).Inherit(Magenta), Magenta, Bold, lipgloss.NewStyle(), Dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
 		Magenta.Faint(true), lipgloss.NewStyle(), Dim, Dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle(), Magenta}
-	p.modes = map[BarMode]ModeTones{ModeNormal: {p.Band, p.Band.Faint(true), p.bandCap, p.cursorRow, p.frameLit, bandOnOf("5", "0"), Dim}}
+	p.modes = map[Mode]ModeTones{ModeNormal: {p.Band, p.Band.Faint(true), p.bandCap, p.cursorRow, p.frameLit, bandOnOf("5", "0"), Dim}}
 	for mode, c := range modeColors { // no theme: the terminal's color, reversed, as the accent's
 		ink := Fg(c[1])
 		back := lipgloss.NewStyle().Reverse(true).Inherit(ink)
@@ -186,15 +192,15 @@ func LoadTheme(file string) Palette {
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
 	p.match = lipgloss.NewStyle().Background(soft)
 	if c := Blend(theme.Accent, theme.Bg, 0.1); c != "" {
-		p.found = bg(c)
-		p.copying = bg(Blend(theme.Accent, theme.Bg, 0.25))
+		p.found = Bg(c)
+		p.copying = Bg(Blend(theme.Accent, theme.Bg, 0.25))
 		if theme.Fg != "" {
 			p.found = p.found.Foreground(lipgloss.Color(theme.Fg))
 		}
-		p.foundHere = bg(Blend(theme.Accent, theme.Bg, 0.2)).Foreground(lipgloss.Color(theme.Accent))
+		p.foundHere = Bg(Blend(theme.Accent, theme.Bg, 0.2)).Foreground(lipgloss.Color(theme.Accent))
 	}
 	if c := Blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
-		p.cursorRow = bg(c)
+		p.cursorRow = Bg(c)
 	}
 	if c := Blend(theme.Accent, theme.Bg, 0.6); c != "" {
 		p.frameLit = Fg(c)
@@ -206,10 +212,10 @@ func LoadTheme(file string) Palette {
 		if soft == "" {
 			continue
 		}
-		t := ModeTones{Band: bg(soft).Foreground(lipgloss.Color(c)),
-			bandDim: bandDimOf(bg(soft).Foreground(lipgloss.Color(c)), c, soft), BandCap: Fg(soft), FrameLit: Fg(Blend(c, theme.Bg, 0.6)), on: bandOnOf(c, theme.Bg), side: sideOf(c, theme.Fg, theme.Bg)}
+		t := ModeTones{Band: Bg(soft).Foreground(lipgloss.Color(c)),
+			bandDim: bandDimOf(Bg(soft).Foreground(lipgloss.Color(c)), c, soft), BandCap: Fg(soft), FrameLit: Fg(Blend(c, theme.Bg, 0.6)), on: bandOnOf(c, theme.Bg), side: sideOf(c, theme.Fg, theme.Bg)}
 		if row := Blend(soft, theme.Bg, 0.3); row != "" {
-			t.CursorRow = bg(row)
+			t.CursorRow = Bg(row)
 		}
 		p.modes[mode] = t
 	}
@@ -219,21 +225,21 @@ func LoadTheme(file string) Palette {
 		}
 	}
 	if c := Blend(theme.Fg, theme.Bg, 0.07); c != "" {
-		p.pill = bg(c).Inherit(Dim)
+		p.pill = Bg(c).Inherit(Dim)
 		p.pillCap = Fg(c)
-		p.behind = bg(Blend(theme.Fg, theme.Bg, 0.25))
+		p.behind = Bg(Blend(theme.Fg, theme.Bg, 0.25))
 	}
 	// The prompt's: older themes lack it, so a twentieth of the foreground
 	// into the background
 	prompt := cmp.Or(theme.Prompt, Blend(theme.Fg, theme.Bg, 0.05))
 	if prompt != "" {
-		p.prompt = bg(prompt)
+		p.prompt = Bg(prompt)
 		p.codeBack = p.prompt
 	}
 	if dim := Blend(theme.Fg, theme.Bg, 0.6); dim != "" {
 		p.bar = barColors{Ink: theme.Bg, Dark: theme.Fg, Mid: dim, Strip: prompt, StripInk: dim,
-			Fail: cmp.Or(theme.Red, "1"), Stale: cmp.Or(theme.Yellow, "3"), ModeInk: theme.Fg, Modes: map[BarMode][2]string{}}
-		for mode, c := range map[BarMode]string{ModeInsert: theme.Green, ModeVisual: theme.Blue, ModeCommand: theme.Magenta, ModeLines: theme.Cyan} {
+			Fail: cmp.Or(theme.Red, "1"), Stale: cmp.Or(theme.Yellow, "3"), ModeInk: theme.Fg, Modes: map[Mode][2]string{}}
+		for mode, c := range map[Mode]string{ModeInsert: theme.Green, ModeVisual: theme.Blue, ModeCommand: theme.Magenta, ModeLines: theme.Cyan} {
 			if soft := Blend(c, theme.Bg, 0.2); soft != "" {
 				p.bar.Modes[mode] = [2]string{c, soft}
 			}
@@ -241,7 +247,7 @@ func LoadTheme(file string) Palette {
 	}
 	p.codeInline = p.codeBack
 	if Blend(theme.Code, theme.Code, 1) != "" {
-		p.codeInline = bg(theme.Code)
+		p.codeInline = Bg(theme.Code)
 	}
 	if Blend(theme.Bg, theme.Bg, 1) != "" {
 		p.glowFrom = theme.Bg
@@ -301,14 +307,14 @@ func Legible(tone, ink, bg string) string {
 
 // Apply: on the program's goroutine only (Update), as View reads them
 func (p Palette) Apply() {
-	Accent, Band, BandCap, Prompt, CursorRow, CardLine, Match, copying, CodeBack, codeInline = p.accent, p.Band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.copying, p.codeBack, p.codeInline
+	Accent, Band, BandCap, Prompt, CursorRow, CardLine, Match, Copying, CodeBack, CodeInline = p.accent, p.Band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.copying, p.codeBack, p.codeInline
 	BandDim, BandLit, BandSide = p.modes[ModeNormal].bandDim, p.modes[ModeNormal].on, p.modes[ModeNormal].side
 	FrameLit, Muted, Soft, Past, ModeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
 	Pill, PillCap, Behind = p.pill, p.pillCap, p.behind
-	found, foundHere, BoxLit = p.found, p.foundHere, p.boxLit
+	Found, FoundHere, BoxLit = p.found, p.foundHere, p.boxLit
 	GlowFrom, GlowTo, GlowTones = p.glowFrom, p.glowTo, p.glowTones
 	FadeBg, FadeTones = p.fadeBg, p.fadeTones
-	BarTones = p.bar
+	Bar = p.bar
 }
 
-func init() { LoadTheme("").Apply() }
+func init() { Load("").Apply() }

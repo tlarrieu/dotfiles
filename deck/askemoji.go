@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/theme"
 	"deck/ui"
 	"strings"
 	"unicode"
@@ -93,11 +94,11 @@ func (a *ask) emojiLines(found []ui.Emoji, width int) []string {
 	for i, e := range found {
 		name := ":" + e.Name + ":"
 		if i == a.emojiSel {
-			name = ui.Accent.Render(name)
+			name = theme.Accent.Render(name)
 		}
 		line := ui.Pad(e.Insert(), 2) + "  " + name
 		if i == a.emojiSel {
-			line = ui.Shade(line, width, ui.CursorRow)
+			line = ui.Shade(line, width, theme.CursorRow)
 		}
 		out = append(out, line)
 	}

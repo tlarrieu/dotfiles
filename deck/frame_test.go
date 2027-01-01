@@ -3,8 +3,8 @@ package main
 import (
 	"deck/agentd/wire"
 	"deck/board"
+	"deck/theme"
 	"deck/transcript"
-	"deck/ui"
 	"testing"
 	"time"
 
@@ -15,9 +15,9 @@ import (
 // noTones: as without the theme's colors for the rows
 func noTones(t *testing.T) {
 	t.Helper()
-	tones := ui.GlowTones
-	ui.GlowTones = nil
-	t.Cleanup(func() { ui.GlowTones = tones })
+	tones := theme.GlowTones
+	theme.GlowTones = nil
+	t.Cleanup(func() { theme.GlowTones = tones })
 }
 
 // glowing: a live agent at work, its Thinking label glowing in color
@@ -25,9 +25,9 @@ func glowingModel(t *testing.T) *model {
 	t.Helper()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	noTones(t) // rows don't pulse: the label alone
-	from, to := ui.GlowFrom, ui.GlowTo
-	ui.GlowFrom, ui.GlowTo = "#101010", "#4060ff"
-	t.Cleanup(func() { ui.GlowFrom, ui.GlowTo = from, to; lipgloss.SetColorProfile(termenv.Ascii) })
+	from, to := theme.GlowFrom, theme.GlowTo
+	theme.GlowFrom, theme.GlowTo = "#101010", "#4060ff"
+	t.Cleanup(func() { theme.GlowFrom, theme.GlowTo = from, to; lipgloss.SetColorProfile(termenv.Ascii) })
 	m, _, l := liveModel(t)
 	for range 40 {
 		m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "So it goes"})
@@ -50,10 +50,10 @@ func TestFrameReused(t *testing.T) {
 		"help":        func(m *model) { press(m, "g", "?") },
 		"a picker":    func(m *model) { press(m, "p") },
 		"a note":      func(m *model) { m.say("something") },
-		"a ticket's":  func(m *model) { m.visible[0].Blink = true; ui.GlowTones = map[string]string{"": "#ffffff"} },
+		"a ticket's":  func(m *model) { m.visible[0].Blink = true; theme.GlowTones = map[string]string{"": "#ffffff"} },
 		"a picker over it": func(m *model) {
 			m.visible[0].Blink = true
-			ui.GlowTones = map[string]string{"": "#ffffff"}
+			theme.GlowTones = map[string]string{"": "#ffffff"}
 			press(m, "p")
 		},
 	} {
@@ -63,7 +63,7 @@ func TestFrameReused(t *testing.T) {
 			m.Update(noteMsg{"x", false})
 			m.View()
 			reused := 0
-			at := time.Now().Truncate(glowPeriod) // at the glow's peak, two frames may look the same
+			at := time.Now().Truncate(theme.GlowPeriod) // at the glow's peak, two frames may look the same
 			for i := range 20 {
 				at = at.Add(83 * time.Millisecond)
 				for _, msg := range []any{glowMsg(at), pollMsg{}, unread} {
@@ -130,9 +130,9 @@ func TestFrameDrawn(t *testing.T) {
 func TestRowsRelit(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
-	tones, from, to := ui.GlowTones, ui.GlowFrom, ui.GlowTo
-	ui.GlowTones, ui.GlowFrom, ui.GlowTo = map[string]string{"": "#ffffff"}, "#101010", "#4060ff"
-	t.Cleanup(func() { ui.GlowTones, ui.GlowFrom, ui.GlowTo = tones, from, to })
+	tones, from, to := theme.GlowTones, theme.GlowFrom, theme.GlowTo
+	theme.GlowTones, theme.GlowFrom, theme.GlowTo = map[string]string{"": "#ffffff"}, "#101010", "#4060ff"
+	t.Cleanup(func() { theme.GlowTones, theme.GlowFrom, theme.GlowTo = tones, from, to })
 	m, _ := demoModel(t)
 	for _, height := range []int{36, 9} { // scrolled, a header stuck on top
 		resize(m, 170, height)

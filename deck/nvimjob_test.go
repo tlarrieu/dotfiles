@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"deck/glyphs"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
@@ -160,7 +161,7 @@ func TestNvimSuspendedRows(t *testing.T) {
 	marked := func() (out []string) {
 		for i, r := range m.visible {
 			line := strings.Split(ansi.Strip(m.row(r, m.measure(), 120, i == m.cursor)), "\n")[0]
-			if strings.Contains(line, gNvim) {
+			if strings.Contains(line, glyphs.Nvim) {
 				out = append(out, r.Key)
 			}
 		}

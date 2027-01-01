@@ -2,6 +2,10 @@ package main
 
 import (
 	"cmp"
+	"deck/agentd/wire"
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
@@ -10,9 +14,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"deck/agentd/wire"
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -291,7 +292,7 @@ func (m *model) sendProblems(r *board.Row, v *verify) tea.Cmd {
 		return m.notesTo(r, nil, text)
 	})
 	m.ask.setText(v.prompt())
-	m.ask.lead = ui.Bold.Render(ui.Plural(len(v.report.Problems()), "problem")) + ui.Dim.Render(" to its agent, on ")
+	m.ask.lead = theme.Bold.Render(ui.Plural(len(v.report.Problems()), "problem")) + theme.Dim.Render(" to its agent, on ")
 	m.ask.glyphPrompt(gVerify)
 	return cmd
 }
@@ -367,13 +368,13 @@ func (m *model) verifyMark(r *board.Row, pulse func(lipgloss.Style) lipgloss.Sty
 	}
 	switch sure, unsure := v.found(); v.state {
 	case verifying:
-		return pulse(ui.Accent).Render(fmt.Sprintf("%s %d/%d ", gVerify, v.answered(), len(codecheck.Questions)))
+		return pulse(theme.Accent).Render(fmt.Sprintf("%s %d/%d ", gVerify, v.answered(), len(codecheck.Questions)))
 	case verifyHeld:
-		return ui.Yellow.Render(gVerify + " " + itoa(sure) + " ")
+		return theme.Yellow.Render(gVerify + " " + itoa(sure) + " ")
 	case verifyTold:
-		return ui.Dim.Render(gVerify + " " + itoa(unsure) + " ")
+		return theme.Dim.Render(gVerify + " " + itoa(unsure) + " ")
 	}
-	return ui.Red.Render(gVerify + " ")
+	return theme.Red.Render(gVerify + " ")
 }
 
 func (v *verify) answered() int {
@@ -394,7 +395,7 @@ func (m *model) verifyRuns(r *board.Row) bool {
 func (m *model) verifyCard(v *verify, width int) []string {
 	inner := max(width-4, 1)
 	var lines []string
-	title, glyph, keys := "Verifying before the push", ui.Accent, "p: push now · x: stop, no push"
+	title, glyph, keys := "Verifying before the push", theme.Accent, "p: push now · x: stop, no push"
 	took := "check · " + lasted(m.now.Sub(v.began))
 	if v.report != nil && v.report.Over() {
 		took = "check · " + lasted(v.report.Ended.Sub(v.report.Started))
@@ -407,31 +408,31 @@ func (m *model) verifyCard(v *verify, width int) []string {
 			if v.report != nil && i < len(v.report.Parts) {
 				p = v.report.Parts[i]
 			}
-			mark, said := ui.Accent.Render("●"), "" // it runs, or is about to
+			mark, said := theme.Accent.Render("●"), "" // it runs, or is about to
 			switch p.State {
 			case codecheck.Done:
-				mark, said = ui.Green.Render(gSuccess), "nothing found"
+				mark, said = theme.Green.Render(glyphs.Success), "nothing found"
 				if n := len(p.Problems); n > 0 {
-					mark, said = ui.Yellow.Render(gSuccess), itoa(n)+" found"
+					mark, said = theme.Yellow.Render(glyphs.Success), itoa(n)+" found"
 				}
 			case codecheck.Failed:
-				mark, said = ui.Red.Render(gFailure), p.Why
+				mark, said = theme.Red.Render(glyphs.Failure), p.Why
 			}
-			lines = append(lines, ui.Cut(mark+" "+ui.Pad(q.About, 26)+" "+ui.Dim.Render(said), inner))
+			lines = append(lines, ui.Cut(mark+" "+ui.Pad(q.About, 26)+" "+theme.Dim.Render(said), inner))
 		}
 	case verifyHeld:
-		title, glyph, keys = "Not pushed: "+ui.Plural(sure, "problem")+" found", ui.Yellow, "i: to its agent · p: push as it is · h: how · x: let go"
+		title, glyph, keys = "Not pushed: "+ui.Plural(sure, "problem")+" found", theme.Yellow, "i: to its agent · p: push as it is · h: how · x: let go"
 		if v.sent {
 			keys = "sent to its agent · p: verify again, push · x: let go"
 		}
 	case verifyTold:
-		title, glyph, keys = "Pushed, with "+ui.Plural(unsure, "doubt"), ui.Dim, "i: to its agent · h: how · x: clear"
+		title, glyph, keys = "Pushed, with "+ui.Plural(unsure, "doubt"), theme.Dim, "i: to its agent · h: how · x: clear"
 	case verifyFailed:
-		title, glyph, keys = "Not verified, not pushed", ui.Red, "p: push unverified · x: let go"
+		title, glyph, keys = "Not verified, not pushed", theme.Red, "p: push unverified · x: let go"
 		lines = append(lines, ui.Wrap(v.why, inner, lipgloss.NewStyle())...)
 	case verifyChanged:
-		title, glyph, keys = "Not pushed: the code changed meanwhile", ui.Red, "p: verify again · x: let go"
-		lines = append(lines, ui.Wrap("What was found is about the code before that.", inner, ui.Dim)...)
+		title, glyph, keys = "Not pushed: the code changed meanwhile", theme.Red, "p: verify again · x: let go"
+		lines = append(lines, ui.Wrap("What was found is about the code before that.", inner, theme.Dim)...)
 	}
 	if v.state != verifying && v.report != nil {
 		for i, p := range v.report.Problems() {
@@ -442,20 +443,20 @@ func (m *model) verifyCard(v *verify, width int) []string {
 		}
 	}
 	card := cardBox(lines, width)
-	top := ui.CardLine.Render("╭─ ") + glyph.Render(gVerify+" ") + ui.Bold.Render(ui.Cut(title, max(width-8, 1))) + " "
+	top := theme.CardLine.Render("╭─ ") + glyph.Render(gVerify+" ") + theme.Bold.Render(ui.Cut(title, max(width-8, 1))) + " "
 	if keys = fitting(keys, width-ui.Width(top)-6); keys != "" && ui.Width(top)+ui.Width(keys)+6 <= width {
-		top += ui.Dim.Render("· "+keys) + " "
+		top += theme.Dim.Render("· "+keys) + " "
 	}
-	card[0] = top + ui.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-1, 0))+"╮")
-	card[len(card)-1] = cardFoot(ui.Dim.Render(fitting(took, width-5)), width)
+	card[0] = top + theme.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-1, 0))+"╮")
+	card[len(card)-1] = cardFoot(theme.Dim.Render(fitting(took, width-5)), width)
 	return card
 }
 
 // problemLines: open: with the steps that lead to it
 func problemLines(p codecheck.Problem, width int, open bool) []string {
-	mark, title, path, text := ui.Yellow.Render("● "), ui.Bold, ui.Blue, lipgloss.NewStyle()
+	mark, title, path, text := theme.Yellow.Render("● "), theme.Bold, theme.Blue, lipgloss.NewStyle()
 	if !p.Sure {
-		mark, title, path, text = ui.Dim.Render("○ "), ui.Soft, ui.Dim, ui.Soft
+		mark, title, path, text = theme.Dim.Render("○ "), theme.Soft, theme.Dim, theme.Soft
 	}
 	var out []string
 	hang := func(first, text string, style lipgloss.Style) {
@@ -474,13 +475,13 @@ func problemLines(p codecheck.Problem, width int, open bool) []string {
 	if n := len(p.Steps); n > 0 && !open {
 		more += " · " + ui.Plural(n, "step")
 	}
-	out = append(out, "  "+ui.Cut(path.Render(ui.CutLeft(at, max(width-2-ui.Width(more), min(width-2, 24))))+ui.Dim.Render(more), max(width-2, 1)))
+	out = append(out, "  "+ui.Cut(path.Render(ui.CutLeft(at, max(width-2-ui.Width(more), min(width-2, 24))))+theme.Dim.Render(more), max(width-2, 1)))
 	if open {
 		for _, s := range p.Steps {
-			hang(ui.Dim.Render("· "), s, ui.Soft)
+			hang(theme.Dim.Render("· "), s, theme.Soft)
 		}
 	}
-	hang(ui.Dim.Render("→ "), p.Expected, text)
+	hang(theme.Dim.Render("→ "), p.Expected, text)
 	return out
 }
 

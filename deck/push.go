@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/clean"
+	"deck/theme"
 	"deck/ui"
+	"deck/work"
 	"encoding/json"
 	"fmt"
 	"time"
-
-	"deck/board"
-	"deck/clean"
-	"deck/work"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -57,9 +57,9 @@ func commitLines(commits []work.Commit, most int) []string {
 	var out []string
 	for i, c := range commits {
 		if i == most-1 && len(commits) > most {
-			return append(out, ui.Dim.Render(fmt.Sprintf("and %d more", len(commits)-i)))
+			return append(out, theme.Dim.Render(fmt.Sprintf("and %d more", len(commits)-i)))
 		}
-		out = append(out, ui.Dim.Render(c.ID)+" "+c.Subject)
+		out = append(out, theme.Dim.Render(c.ID)+" "+c.Subject)
 	}
 	return out
 }
@@ -83,10 +83,10 @@ func (m *model) gotToPush(msg toPushMsg) {
 	}
 	if n := len(p.Replaced); n > 0 {
 		yes = "Force push"
-		lines = append(append(lines, "", ui.Yellow.Render("Replaced on "+p.To+": "+ui.Plural(n, "commit"))), commitLines(p.Replaced, pushShown/2)...)
+		lines = append(append(lines, "", theme.Yellow.Render("Replaced on "+p.To+": "+ui.Plural(n, "commit"))), commitLines(p.Replaced, pushShown/2)...)
 	}
 	if p.Changed > 0 {
-		lines = append(lines, "", ui.Dim.Render(ui.Plural(p.Changed, "file")+" not committed: not pushed."))
+		lines = append(lines, "", theme.Dim.Render(ui.Plural(p.Changed, "file")+" not committed: not pushed."))
 	}
 	m.confirm = &confirm{about: syncKey(r), title: headed("push "+ui.Plural(len(p.Commits), "commit")+" to ", p.To), lines: lines, most: 100, yes: yes,
 		onYes: func() tea.Cmd { return m.pushNow(r, msg.dir, p) }}

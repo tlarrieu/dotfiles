@@ -1,6 +1,9 @@
 package main
 
 import (
+	"deck/board"
+	"deck/notes"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"errors"
@@ -10,9 +13,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/notes"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -113,7 +113,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		}
 		return m.setNote(key, old, text)
 	})
-	m.ask.lead = ui.Dim.Render("note on ")
+	m.ask.lead = theme.Dim.Render("note on ")
 	m.ask.glyphPrompt(gAnnotation)
 	m.ask.empty = true
 	m.ask.dropped = func() (string, func()) { // ctrl+c clears the note; ctrl+z gives it back.

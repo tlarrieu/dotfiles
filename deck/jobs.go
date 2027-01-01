@@ -1,6 +1,13 @@
 package main
 
 import (
+	"deck/agents"
+	"deck/board"
+	"deck/files"
+	"deck/glyphs"
+	"deck/source"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
@@ -10,12 +17,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"deck/agents"
-	"deck/board"
-	"deck/files"
-	"deck/source"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -61,11 +62,11 @@ func (m *model) jobs(session string) (running, over []job) {
 			if st.Tool == "" {
 				j.lines = append(j.lines, st.Text)
 			} else {
-				j.lines = append(j.lines, ui.Soft.Render(strings.TrimSpace(st.Tool+" "+st.Text)))
+				j.lines = append(j.lines, theme.Soft.Render(strings.TrimSpace(st.Tool+" "+st.Text)))
 			}
 		}
 		if j.more = s.Stepped - len(steps); len(steps) == 0 {
-			j.lines = []string{ui.Dim.Render("Nothing done yet")}
+			j.lines = []string{theme.Dim.Render("Nothing done yet")}
 		}
 		add(j)
 	}
@@ -88,7 +89,7 @@ func (m *model) jobs(session string) (running, over []job) {
 		}
 		if len(j.lines) == 0 { // nothing told: its output went elsewhere, what it runs shows instead
 			for _, l := range strings.Split(strings.TrimSpace(t.Command), "\n") {
-				j.lines = append(j.lines, ui.Dim.Render(strings.ReplaceAll(l, "\t", "    ")))
+				j.lines = append(j.lines, theme.Dim.Render(strings.ReplaceAll(l, "\t", "    ")))
 			}
 			j.lines = j.lines[:min(len(j.lines), jobLines)]
 		}
@@ -125,7 +126,7 @@ func eventLines(t transcript.Task) (lines []string, more int) {
 			if i == 0 {
 				at = e.At.Local().Format("15:04")
 			}
-			text[i] = ui.Dim.Render(at) + "  " + l
+			text[i] = theme.Dim.Render(at) + "  " + l
 		}
 		lines = append(text, lines...)
 		shown++
@@ -224,9 +225,9 @@ func stateCounts(count map[transcript.SubState]int) []string {
 // card: a running job; what it's for on its top border, kind and time on the
 // right, not when too narrow.
 func (j job) card(width int) []string {
-	glyph := ui.Cyan.Render("●")
+	glyph := theme.Cyan.Render("●")
 	if j.kind == "subagent" {
-		glyph = ui.Blue.Render(gAgentRunning)
+		glyph = theme.Blue.Render(gAgentRunning)
 	}
 	right := j.kind + " · " + j.time
 	if j.context != "" {
@@ -239,26 +240,26 @@ func (j job) card(width int) []string {
 	}
 	card := cardBox(lines, width)
 	room := width - ui.Width(right) - 11 // the border's own cells: "╭─ g ", " ─ ", " ─╮"
-	end := " " + ui.Dim.Render(right) + ui.CardLine.Render(" ─╮")
+	end := " " + theme.Dim.Render(right) + theme.CardLine.Render(" ─╮")
 	if room < 8 {
-		room, end = width-7, ui.CardLine.Render("╮")
+		room, end = width-7, theme.CardLine.Render("╮")
 	}
-	top := ui.CardLine.Render("╭─ ") + glyph + " " + ui.Bold.Render(ui.Cut(j.about, max(room, 1))) + " "
-	card[0] = top + ui.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-ui.Width(end), 0))) + end
+	top := theme.CardLine.Render("╭─ ") + glyph + " " + theme.Bold.Render(ui.Cut(j.about, max(room, 1))) + " "
+	card[0] = top + theme.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-ui.Width(end), 0))) + end
 	if j.more > 0 {
-		card[len(card)-1] = cardFoot(ui.Dim.Render("… "+itoa(j.more)+" more"), width)
+		card[len(card)-1] = cardFoot(theme.Dim.Render("… "+itoa(j.more)+" more"), width)
 	}
 	return card
 }
 
 // line: a job over, dim: how it ended, and for how long it took.
 func (j job) line(how, long, width int) string {
-	glyph, style := gSuccess, ui.Green
+	glyph, style := glyphs.Success, theme.Green
 	switch j.state {
 	case transcript.SubFailed:
-		glyph, style = gFailure, ui.Red
+		glyph, style = glyphs.Failure, theme.Red
 	case transcript.SubStopped:
-		glyph, style = gFailure, ui.Dim
+		glyph, style = glyphs.Failure, theme.Dim
 	}
 	right := "  " + ui.Pad(j.kind, ui.Width("subagent"))
 	if how > 0 {
@@ -269,7 +270,7 @@ func (j job) line(how, long, width int) string {
 	if room < 8 {
 		right, room = "", max(width-2, 1)
 	}
-	return style.Render(glyph) + " " + ui.Dim.Render(ui.Pad(ui.Cut(j.about, room), room)+right)
+	return style.Render(glyph) + " " + theme.Dim.Render(ui.Pad(ui.Cut(j.about, room), room)+right)
 }
 
 // taskOver: its start when its end isn't known
@@ -295,7 +296,7 @@ func (m *model) stopJobs(r *board.Row) tea.Cmd {
 	}
 	ids, lines := []string{session}, []string{}
 	for _, j := range running {
-		ids, lines = append(ids, j.id), append(lines, "· "+j.about+ui.Dim.Render("  "+j.kind))
+		ids, lines = append(ids, j.id), append(lines, "· "+j.about+theme.Dim.Render("  "+j.kind))
 	}
 	if n := len(lines); n > confirmBodyLines {
 		lines = append(lines[:confirmBodyLines-1], fmt.Sprintf("and %d more", n-confirmBodyLines+1))

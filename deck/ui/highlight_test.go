@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"deck/theme"
 	"strings"
 	"testing"
 
@@ -10,12 +11,12 @@ import (
 // Every match is highlighted, in any case, through the line's styles; the
 // text stays as it was.
 func TestHighlight(t *testing.T) {
-	line := Bold.Render("Round") + " totals, " + Dim.Render("round again")
+	line := theme.Bold.Render("Round") + " totals, " + theme.Dim.Render("round again")
 	got := Highlight(line, []string{"round"}, "")
 	if ansi.Strip(got) != ansi.Strip(line) {
 		t.Fatalf("its text changed: %q", ansi.Strip(got))
 	}
-	on := SGR(Match)
+	on := SGR(theme.Match)
 	if on == "" {
 		on = "\x1b[7m"
 	}

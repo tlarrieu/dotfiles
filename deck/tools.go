@@ -2,6 +2,8 @@ package main
 
 import (
 	"cmp"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
 	"encoding/json"
@@ -22,7 +24,7 @@ const toolsHint = " · h to show"
 
 // hintTools: toolsHint, dimmer than the line it ends (faint in soft: a
 // plain faint, softened takes off)
-func hintTools() string { return ui.Soft.Faint(true).Render(toolsHint) }
+func hintTools() string { return theme.Soft.Faint(true).Render(toolsHint) }
 
 func (m *model) toggleTools() {
 	m.toolsOpen = !m.toolsOpen
@@ -45,14 +47,14 @@ func toolTied(entries []transcript.Entry, i int) bool {
 
 func toolLead(tied bool) string {
 	if tied {
-		return ui.Green.Render(ui.GlyphBulletTie + " ")
+		return theme.Green.Render(glyphs.BulletTie + " ")
 	}
-	return ui.Green.Render(ui.GlyphBullet + " ")
+	return theme.Green.Render(glyphs.Bullet + " ")
 }
 
 func toolRest(tied bool) string {
 	if tied {
-		return ui.Green.Render(ui.ToolBar)
+		return theme.Green.Render(ui.ToolBar)
 	}
 	return "   "
 }
@@ -61,15 +63,15 @@ func toolRest(tied bool) string {
 // their results in a row, one line down them all
 func resultLead(entries []transcript.Entry, i int) (first, rest string) {
 	if toolTied(entries, i) {
-		return ui.Green.Render(ui.GlyphLinkTee + " "), ui.Green.Render(ui.ToolBar)
+		return theme.Green.Render(glyphs.LinkTee + " "), theme.Green.Render(ui.ToolBar)
 	}
-	return ui.Green.Render(ui.GlyphLinkLast + " "), "   "
+	return theme.Green.Render(glyphs.LinkLast + " "), "   "
 }
 
 // resultGap: the line between a result and what follows
 func resultGap(entries []transcript.Entry, i int) string {
 	if toolTied(entries, i) {
-		return ui.Green.Render(ui.ToolBar)
+		return theme.Green.Render(ui.ToolBar)
 	}
 	return ""
 }
@@ -77,9 +79,9 @@ func resultGap(entries []transcript.Entry, i int) string {
 func openTool(e transcript.Entry, tied bool, width int) []string {
 	r, what := toolCall(e)
 	lines := untabbed(what)
-	out := []string{toolLead(tied) + ui.Bold.Render(e.Name) + " " + ui.CutCopied(lines[0], max(width-3-ui.Width(e.Name), 1), ui.Dim)}
+	out := []string{toolLead(tied) + theme.Bold.Render(e.Name) + " " + ui.CutCopied(lines[0], max(width-3-ui.Width(e.Name), 1), theme.Dim)}
 	for _, l := range lines[1:] {
-		for _, part := range ui.WrapCopied(l, max(width-3, 1), ui.Dim) {
+		for _, part := range ui.WrapCopied(l, max(width-3, 1), theme.Dim) {
 			out = append(out, toolRest(tied)+part)
 		}
 	}

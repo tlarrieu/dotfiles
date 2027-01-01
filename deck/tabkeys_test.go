@@ -1,6 +1,10 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"os"
 	"path/filepath"
@@ -8,9 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -129,7 +130,7 @@ func TestTabPillKeys(t *testing.T) {
 
 // A pill's count: a numeric glyph up to 9 (0 too), 9+ past it
 func TestPillCount(t *testing.T) {
-	for n, want := range map[int]string{0: " " + gZero + " ", 1: " " + ui.PickDigits[0].Glyph + " ", 9: " " + ui.PickDigits[8].Glyph + " ", 10: " " + gNinePlus + " ", 142: " " + gNinePlus + " "} {
+	for n, want := range map[int]string{0: " " + glyphs.Zero + " ", 1: " " + ui.PickDigits[0].Glyph + " ", 9: " " + ui.PickDigits[8].Glyph + " ", 10: " " + glyphs.NinePlus + " ", 142: " " + glyphs.NinePlus + " "} {
 		if got := pillCount(n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
@@ -175,7 +176,7 @@ func TestTabEdges(t *testing.T) {
 		}
 		return ansi.Strip(text), m.tabSpots[1].x
 	}
-	side := func(n int) string { return gCapRight + pillCount(n) + gCapRight }
+	side := func(n int) string { return glyphs.CapRight + pillCount(n) + glyphs.CapRight }
 	counted, at := bar(tabDiff, 100)
 	if !strings.Contains(counted, side(1)) || strings.Contains(counted, "Unseen") {
 		t.Errorf("shown, its other side's count alone: %q", counted)
@@ -186,7 +187,7 @@ func TestTabEdges(t *testing.T) {
 	if whole, _ := bar(tabDiff, ui.Width(counted)); whole != counted {
 		t.Errorf("just enough room: %q", whole)
 	}
-	if tight, _ := bar(tabDiff, ui.Width(counted)-1); strings.Contains(tight, side(1)) || !strings.Contains(tight, gCapRight+gCapRight) || !strings.Contains(tight, tabKeys[tabDiff].Glyph) {
+	if tight, _ := bar(tabDiff, ui.Width(counted)-1); strings.Contains(tight, side(1)) || !strings.Contains(tight, glyphs.CapRight+glyphs.CapRight) || !strings.Contains(tight, tabKeys[tabDiff].Glyph) {
 		t.Errorf("no room, its count not the first to go: %q", tight)
 	}
 	whole := m.wholeOf(r)
@@ -195,7 +196,7 @@ func TestTabEdges(t *testing.T) {
 		t.Errorf("on Unseen: %q, %q", m.codeName(r), got)
 	}
 	m.diffs[workKey(m.codeDir(r))].fresh = nil
-	if none, _ := bar(tabMain, 100); strings.Contains(none, gCapRight+gCapRight) || strings.Contains(none, side(1)) {
+	if none, _ := bar(tabMain, 100); strings.Contains(none, glyphs.CapRight+glyphs.CapRight) || strings.Contains(none, side(1)) {
 		t.Errorf("no other side: %q", none)
 	}
 }
@@ -362,7 +363,7 @@ func TestSideCount(t *testing.T) {
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubDone, Last: m.now}}}
 	is("over, listed still", r, agent, pillCount(0), true)
 	m.cursor = slices.Index(m.visible, r)
-	if v := ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tabAgent, "Agent", true, keys)} }, []int{tabAgent}, tabAgent, 100)[0]); !strings.HasSuffix(v, gCapRight+pillCount(0)+gCapRight) {
+	if v := ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tabAgent, "Agent", true, keys)} }, []int{tabAgent}, tabAgent, 100)[0]); !strings.HasSuffix(v, glyphs.CapRight+pillCount(0)+glyphs.CapRight) {
 		t.Errorf("jobs over: no 0: %q", v)
 	}
 }
@@ -374,30 +375,38 @@ func TestSideLit(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	none := loadPalette()
-	t.Cleanup(func() { lipgloss.SetColorProfile(was); none.Apply(); ui.UseMode(ui.ModeNormal) })
+	t.Cleanup(func() { lipgloss.SetColorProfile(was); none.Apply(); theme.UseMode(theme.ModeNormal) })
 	if err := os.MkdirAll(themeDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	theme := `{"accent":"#d9541c","band":"#ebbfa7","bg":"#f4ede4","fg":"#2b2826","green":"#5f7a2a","blue":"#3a5f94","magenta":"#b05462","cyan":"#2f7d6d","red":"#c23a2e","yellow":"#b07a12"}`
-	if err := os.WriteFile(filepath.Join(themeDir(), "theme.json"), []byte(theme), 0o644); err != nil {
+	file := `{"accent":"#d9541c","band":"#ebbfa7","bg":"#f4ede4","fg":"#2b2826","green":"#5f7a2a","blue":"#3a5f94","magenta":"#b05462","cyan":"#2f7d6d","red":"#c23a2e","yellow":"#b07a12"}`
+	if err := os.WriteFile(filepath.Join(themeDir(), "theme.json"), []byte(file), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	loadPalette().Apply()
-	for mode, c := range map[ui.BarMode]string{ui.ModeNormal: "#d9541c", ui.ModeInsert: "#5f7a2a", ui.ModeVisual: "#3a5f94", ui.ModeCommand: "#b05462", ui.ModeLines: "#2f7d6d"} {
-		ui.UseMode(mode)
+	for mode, c := range map[theme.Mode]string{theme.ModeNormal: "#d9541c", theme.ModeInsert: "#5f7a2a", theme.ModeVisual: "#3a5f94", theme.ModeCommand: "#b05462", theme.ModeLines: "#2f7d6d"} {
+		theme.UseMode(mode)
 		draw := func(on, lit bool) string { return edged(tabPill(tabAgent, "Agent", on, true), pillCount(1), on, lit) }
 		lit, off, other := draw(true, true), draw(true, false), draw(false, false)
-		if !strings.Contains(lit, ui.BandLit.Text.Render(pillCount(1))) || ui.BandLit.Text.GetBackground() != lipgloss.Color(c) {
+		if !strings.Contains(lit, theme.BandLit.Text.Render(pillCount(1))) || theme.BandLit.Text.GetBackground() != lipgloss.Color(c) {
 			t.Errorf("mode %d, shown: %q", mode, lit)
 		}
-		if soft := lipgloss.Color(ui.Blend(c, "#f4ede4", 0.5)); ui.BandSide.GetBackground() != soft || !strings.Contains(off, ui.BandSide.Render(pillCount(1))) {
+		if soft := lipgloss.Color(theme.Blend(c, "#f4ede4", 0.5)); theme.BandSide.GetBackground() != soft || !strings.Contains(off, theme.BandSide.Render(pillCount(1))) {
 			t.Errorf("mode %d, not shown: %q", mode, off)
 		}
-		if !strings.Contains(other, ui.Behind.Render(pillCount(1))) {
+		if !strings.Contains(other, theme.Behind.Render(pillCount(1))) {
 			t.Errorf("mode %d, another tab's: %q", mode, other)
 		}
 		if ansi.Strip(lit) != ansi.Strip(off) || ansi.Strip(off) != ansi.Strip(other) {
 			t.Errorf("mode %d: moved: %q, %q, %q", mode, lit, off, other)
+		}
+	}
+}
+
+func TestTabKeyGlyphs(t *testing.T) {
+	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabActivity: 0xF0CA2, tabDiff: 0xF0CA4, tabNew: 0xF0CA4, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on
+		if r := []rune(tabKeys[tab].Glyph); len(r) != 1 || r[0] != want {
+			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].Glyph, want)
 		}
 	}
 }

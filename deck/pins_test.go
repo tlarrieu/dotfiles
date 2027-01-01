@@ -1,12 +1,12 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"deck/board"
 )
 
 func TestPinSpaces(t *testing.T) {
@@ -56,7 +56,7 @@ func TestPinSpaces(t *testing.T) {
 		t.Fatalf("called %q, want %q", s.called, want)
 	}
 	press(m, "g", "b") // the projects view
-	if !strings.Contains(m.View(), gPinned) {
+	if !strings.Contains(m.View(), glyphs.Pinned) {
 		t.Fatal("no pinned glyph shown")
 	}
 	if _, cmd := m.Update(settingsMsg{}); cmd != nil {

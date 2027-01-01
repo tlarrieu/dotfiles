@@ -1,6 +1,10 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
+	"deck/transcript"
 	"deck/ui"
 	"errors"
 	"os"
@@ -12,9 +16,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/textarea"
-
-	"deck/board"
-	"deck/transcript"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -233,18 +234,18 @@ func TestWorkingGlows(t *testing.T) {
 	typed(m, "after that")
 	press(m, "enter")
 	colorsOn(t, termenv.TrueColor)
-	from, to := ui.GlowFrom, ui.GlowTo
-	defer func() { ui.GlowFrom, ui.GlowTo = from, to }()
-	ui.GlowFrom, ui.GlowTo = "#000000", "#6496c8"
+	from, to := theme.GlowFrom, theme.GlowTo
+	defer func() { theme.GlowFrom, theme.GlowTo = from, to }()
+	theme.GlowFrom, theme.GlowTo = "#000000", "#6496c8"
 	start := time.UnixMilli(0)
 	for _, c := range []struct {
 		at   time.Duration
 		want string
-	}{{0, ui.Blend(ui.GlowTo, ui.GlowFrom, glowLow)}, {glowPeriod * 7 / 10, ui.GlowTo}, {glowPeriod, ui.Blend(ui.GlowTo, ui.GlowFrom, glowLow)}} {
+	}{{0, theme.Blend(theme.GlowTo, theme.GlowFrom, theme.GlowLow)}, {theme.GlowPeriod * 7 / 10, theme.GlowTo}, {theme.GlowPeriod, theme.Blend(theme.GlowTo, theme.GlowFrom, theme.GlowLow)}} {
 		m.glowAt = start.Add(c.at)
 		content := strings.Join(agentLines(m, r, 80), "\n")
 		glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.want))
-		at, sent := strings.LastIndex(content, ui.CardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPromptQueued+" after that")
+		at, sent := strings.LastIndex(content, theme.CardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPromptQueued+" after that")
 		if strings.Contains(content, glow.Render("╭"+strings.Repeat("─", 78)+"╮")) {
 			t.Errorf("at %v: its border glowing too", c.at)
 		}
@@ -254,10 +255,10 @@ func TestWorkingGlows(t *testing.T) {
 	}
 	// Eased: rising to its peak by little, falling quicker (steeper), back
 	// to its dimmest
-	step := glowPeriod / 40
-	last, rise, fall := glowAt(start), 0.0, 0.0
+	step := theme.GlowPeriod / 40
+	last, rise, fall := theme.GlowAt(start), 0.0, 0.0
 	for k := 1; k <= 40; k++ {
-		now := glowAt(start.Add(step * time.Duration(k)))
+		now := theme.GlowAt(start.Add(step * time.Duration(k)))
 		if k <= 28 {
 			if now < last {
 				t.Errorf("step %d: %.2f after %.2f, rising", k, now, last)
@@ -279,9 +280,9 @@ func TestWorkingGlows(t *testing.T) {
 		t.Error("no frame due, glowing, or two")
 	}
 	noTones(t)
-	ui.GlowTo = ""
-	edge := ui.CardLine.Render("╰─ ")
-	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+ui.Blue.Faint(true).Render(thinking)) || m.glowing() {
+	theme.GlowTo = ""
+	edge := theme.CardLine.Render("╰─ ")
+	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+theme.Blue.Faint(true).Render(thinking)) || m.glowing() {
 		t.Error("no theme: not dimmed, still")
 	}
 	r.Agent = "attention"
@@ -694,21 +695,21 @@ func TestShippedGlows(t *testing.T) {
 	r.Blink, r.Ticket.PRs, r.Agent = true, map[string]string{"o/api#1": "MERGED"}, ""
 	m.cols = colsKept{} // its glyph's room: measured again
 	colorsOn(t, termenv.TrueColor)
-	from, to, tones := ui.GlowFrom, ui.GlowTo, ui.GlowTones
-	defer func() { ui.GlowFrom, ui.GlowTo, ui.GlowTones = from, to, tones }()
+	from, to, tones := theme.GlowFrom, theme.GlowTo, theme.GlowTones
+	defer func() { theme.GlowFrom, theme.GlowTo, theme.GlowTones = from, to, tones }()
 	const fg, mag = "#ffffff", "#c864b4"
-	ui.GlowFrom, ui.GlowTo, ui.GlowTones = "#000000", "", map[string]string{"": fg, "5": mag}
+	theme.GlowFrom, theme.GlowTo, theme.GlowTones = "#000000", "", map[string]string{"": fg, "5": mag}
 	start := time.UnixMilli(0)
-	for _, at := range []time.Duration{0, glowPeriod * 7 / 10} {
+	for _, at := range []time.Duration{0, theme.GlowPeriod * 7 / 10} {
 		m.glowAt = start.Add(at)
-		lit := glowAt(m.glowAt)
+		lit := theme.GlowAt(m.glowAt)
 		for _, sec := range []int64{0, 1} { // lit, either second
 			m.now = time.Unix(sec, 0)
 			v := m.View()
 			for _, c := range []struct{ part, color string }{
-				{gMerged + " ", ui.Blend(mag, ui.GlowFrom, lit)},
-				{r.Title[:8], ui.Blend(fg, ui.GlowFrom, lit)},
-				{"(" + r.Author + ")", ui.Blend(ui.Blend(fg, ui.GlowFrom, glowFaint), ui.GlowFrom, lit)},
+				{glyphs.Merged + " ", theme.Blend(mag, theme.GlowFrom, lit)},
+				{r.Title[:8], theme.Blend(fg, theme.GlowFrom, lit)},
+				{"(" + r.Author + ")", theme.Blend(theme.Blend(fg, theme.GlowFrom, theme.GlowFaint), theme.GlowFrom, lit)},
 			} {
 				glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.color))
 				if !strings.Contains(v, strings.TrimSuffix(glow.Render(c.part), "\x1b[0m")) {
@@ -722,9 +723,9 @@ func TestShippedGlows(t *testing.T) {
 		t.Error("no frame due")
 	}
 	m.glowArmed = false
-	ui.GlowTones = nil
+	theme.GlowTones = nil
 	m.now = time.Unix(1, 0)
-	if v := m.View(); !strings.Contains(v, ui.Magenta.Faint(true).Render(gMerged+" ")) || m.glowing() {
+	if v := m.View(); !strings.Contains(v, theme.Magenta.Faint(true).Render(glyphs.Merged+" ")) || m.glowing() {
 		t.Error("no theme's colors: not blinking, or glowing still")
 	}
 }
@@ -732,8 +733,8 @@ func TestShippedGlows(t *testing.T) {
 // Its lines are as wide as the plain card's, none cut short: cardBox once
 // padded them in place, and the card at work padded them again.
 func TestWorkingPromptCardFits(t *testing.T) {
-	ui.GlowFrom, ui.GlowTo = "#000000", "#6496c8"
-	t.Cleanup(func() { ui.GlowFrom, ui.GlowTo = "", "" })
+	theme.GlowFrom, theme.GlowTo = "#000000", "#6496c8"
+	t.Cleanup(func() { theme.GlowFrom, theme.GlowTo = "", "" })
 	m, _ := demoModel(t)
 	m.pending["s"] = []pendingPrompt{{id: 1, text: "let's write the release notes (keep the migration out of them) and then open the pull request"}}
 	for _, width := range []int{40, 60, 81} {

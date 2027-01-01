@@ -1,12 +1,13 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"sort"
 	"strings"
 	"unicode"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -23,7 +24,7 @@ type person struct {
 	kind   string // "": a person; team; bot (GitHub's github.bots, Linear's agents).
 }
 
-var kindGlyphs = map[string]string{"": gAssignee, "team": gReviewTeam, "bot": gAppUser}
+var kindGlyphs = map[string]string{"": glyphs.Assignee, "team": gReviewTeam, "bot": gAppUser}
 
 // tierNotes: the tiers' notes: in the thread, teammate (my teams on GitHub,
 // the ticket's team on Linear), anyone.
@@ -307,9 +308,9 @@ func (a *ask) mentionLines(found []person, width int) []string {
 	for i, p := range found {
 		handle := ui.Pad("@"+p.handle, longest)
 		if i == a.mentionSel {
-			handle = ui.Accent.Render(handle)
+			handle = theme.Accent.Render(handle)
 		}
-		handle = ui.Dim.Render(kindGlyphs[p.kind]+" ") + handle
+		handle = theme.Dim.Render(kindGlyphs[p.kind]+" ") + handle
 		about := p.name
 		note := tierNotes[p.tier]
 		if p.kind == "team" && p.tier == 1 {
@@ -318,9 +319,9 @@ func (a *ask) mentionLines(found []person, width int) []string {
 		if note != "" {
 			about = strings.TrimPrefix(about+" · "+note, " · ")
 		}
-		line := handle + "  " + ui.Dim.Render(ui.Cut(about, max(width-longest-4, 1)))
+		line := handle + "  " + theme.Dim.Render(ui.Cut(about, max(width-longest-4, 1)))
 		if i == a.mentionSel {
-			line = ui.Shade(line, width, ui.CursorRow)
+			line = ui.Shade(line, width, theme.CursorRow)
 		}
 		out = append(out, line)
 	}

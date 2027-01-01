@@ -1,6 +1,10 @@
 package main
 
 import (
+	"deck/agents"
+	"deck/board"
+	"deck/source"
+	"deck/theme"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
@@ -9,10 +13,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"deck/agents"
-	"deck/board"
-	"deck/source"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -154,9 +154,9 @@ func (a *ask) bashKey(msg tea.KeyMsg) bool {
 // (gAgents).
 func (a *ask) setBash(on bool) {
 	a.bash = on
-	glyph, style := gAgents+"  ", ui.Plain() // the glyph spans two cells, plus a space
+	glyph, style := gAgents+"  ", theme.Plain() // the glyph spans two cells, plus a space
 	if on {
-		glyph, style = gShell+"  ", ui.Accent // as wide, so the text doesn't move
+		glyph, style = gShell+"  ", theme.Accent // as wide, so the text doesn't move
 	}
 	a.input.SetPromptFunc(3, func(line int) string {
 		if line == 0 {
@@ -288,18 +288,18 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 		return nil
 	}
 	inner := max(width-4, 1)
-	faint := ui.Dim.Faint(true)
+	faint := theme.Dim.Faint(true)
 	if r.Agent == "" {
-		return cardBox([]string{faint.Render(gAgents+"  ") + ui.Dim.Render("its agent's gone: nothing to send it")}, width)
+		return cardBox([]string{faint.Render(gAgents+"  ") + theme.Dim.Render("its agent's gone: nothing to send it")}, width)
 	}
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, ui.CardLine, ui.Muted)
+		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, theme.CardLine, theme.Muted)
 	}
-	glyph, edge := gAgents+"  ", ui.CardLine
+	glyph, edge := gAgents+"  ", theme.CardLine
 	if cmd, bash := strings.CutPrefix(text, "!"); bash {
-		glyph, edge, text = gShell+"  ", ui.Accent.Faint(true), strings.TrimLeft(cmd, " ")
+		glyph, edge, text = gShell+"  ", theme.Accent.Faint(true), strings.TrimLeft(cmd, " ")
 	}
 	var lines []string
 	for i, l := range strings.Split(text, "\n") {
@@ -311,18 +311,18 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 			lines = append(lines, faint.Render(lead)+strings.TrimRight(part, " "))
 		}
 	}
-	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge, ui.Muted)
+	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge, theme.Muted)
 }
 
 func (m *model) promptCard(a *ask, width int) []string {
 	a.input.SetWidth(max(width-4, 1))
 	a.fit()
 	a.styleCursor()
-	edge := ui.Muted
+	edge := theme.Muted
 	if a.bash {
-		edge = ui.BoxLit
+		edge = theme.BoxLit
 	}
-	return m.contextEdge(cardBoxIn(a.inputLines(), width, edge), a.session, width, edge, ui.CardLine) // the border lit: the gauge a gap in it
+	return m.contextEdge(cardBoxIn(a.inputLines(), width, edge), a.session, width, edge, theme.CardLine) // the border lit: the gauge a gap in it
 }
 
 // promptPop: the skills listed, over the transcript above.
@@ -365,7 +365,7 @@ func (m *model) sending(session string) int {
 func (m *model) promptTail(session string, working bool, width int) []string {
 	var out []string
 	inner := max(width-4, 1)
-	faint := ui.Dim.Faint(true)
+	faint := theme.Dim.Faint(true)
 	on := -1
 	if working {
 		on = m.sending(session)
@@ -393,7 +393,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 
 func cardLabel(label string, width int) string {
 	label = " " + label + " "
-	return ui.CardLine.Render("╭─") + ui.Dim.Render(label) + ui.CardLine.Render(strings.Repeat("─", max(width-3-ui.Width(label), 0))+"╮")
+	return theme.CardLine.Render("╭─") + theme.Dim.Render(label) + theme.CardLine.Render(strings.Repeat("─", max(width-3-ui.Width(label), 0))+"╮")
 }
 
 func (m *model) drafted(r *board.Row) bool {

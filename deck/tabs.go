@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/glyphs"
 	"deck/ui"
 	"slices"
 )
@@ -192,11 +193,11 @@ func talkWaits(d *detail, review bool) bool {
 // tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
 // tab. Its glyph: the digit in a circle (md has no $ circle).
 var tabKeys = map[int]ui.PickDigitKey{
-	tabMain:     {Digit: ui.PickDigits[0].Digit, Bepo: ui.PickDigits[0].Bepo, Glyph: "󰲠"},
-	tabActivity: {Digit: ui.PickDigits[1].Digit, Bepo: ui.PickDigits[1].Bepo, Glyph: "󰲢"},
-	tabDiff:     {Digit: ui.PickDigits[2].Digit, Bepo: ui.PickDigits[2].Bepo, Glyph: "󰲤"},
-	tabNew:      {Digit: ui.PickDigits[2].Digit, Bepo: ui.PickDigits[2].Bepo, Glyph: "󰲤"},
-	tabNews:     {Digit: ui.PickDigits[1].Digit, Bepo: ui.PickDigits[1].Bepo, Glyph: "󰲢"},
+	tabMain:     {Digit: ui.PickDigits[0].Digit, Bepo: ui.PickDigits[0].Bepo, Glyph: glyphs.Count(1)},
+	tabActivity: {Digit: ui.PickDigits[1].Digit, Bepo: ui.PickDigits[1].Bepo, Glyph: glyphs.Count(2)},
+	tabDiff:     {Digit: ui.PickDigits[2].Digit, Bepo: ui.PickDigits[2].Bepo, Glyph: glyphs.Count(3)},
+	tabNew:      {Digit: ui.PickDigits[2].Digit, Bepo: ui.PickDigits[2].Bepo, Glyph: glyphs.Count(3)},
+	tabNews:     {Digit: ui.PickDigits[1].Digit, Bepo: ui.PickDigits[1].Bepo, Glyph: glyphs.Count(2)},
 	tabAgent:    {Digit: "$", Bepo: "$", Glyph: gDollar},
 	tabJobs:     {Digit: "$", Bepo: "$", Glyph: gDollar},
 }

@@ -1,15 +1,15 @@
 package main
 
 import (
+	"deck/archive"
+	"deck/board"
+	"deck/glyphs"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/archive"
-	"deck/board"
 )
 
 // snoozing: the demo's board, a Tuesday at 15:00, the picker open on key
@@ -42,7 +42,7 @@ func TestSnooze(t *testing.T) {
 		wantIn(t, ansi.Strip(m.viewList(140)), "1 archived") // with those archived
 		until := m.archived[key].Until
 		press(m, "g", "e")
-		wantIn(t, ansi.Strip(m.viewList(140)), gSnooze+" "+want[1])
+		wantIn(t, ansi.Strip(m.viewList(140)), glyphs.Snooze+" "+want[1])
 		press(m, "g", "e")
 		saved := -1
 		m.saveArchive = func(all map[string]archive.Entry) error { saved = len(all); return nil }
@@ -133,7 +133,7 @@ func TestSnoozeAgain(t *testing.T) {
 			t.Errorf("%s: till %v", key, e.Until)
 		}
 	}
-	if n := strings.Count(ansi.Strip(m.viewList(140)), gSnooze); n != 1 {
+	if n := strings.Count(ansi.Strip(m.viewList(140)), glyphs.Snooze); n != 1 {
 		t.Errorf("a tree's time told %d times", n)
 	}
 	press(m, "e")
@@ -163,7 +163,7 @@ func TestSnoozeRefused(t *testing.T) {
 
 // Archived or snoozed: on its project's board still, a mark telling so
 func TestPutAwayOnBoard(t *testing.T) {
-	for mark, keys := range map[string][]string{gArchive: {"e"}, gSnooze + " 1h": {"b", "1"}} {
+	for mark, keys := range map[string][]string{glyphs.Archive: {"e"}, glyphs.Snooze + " 1h": {"b", "1"}} {
 		m, _ := demoModel(t)
 		resize(m, 160, 50)
 		line := func() string {

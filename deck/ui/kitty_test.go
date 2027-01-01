@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"deck/theme"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
@@ -66,17 +67,17 @@ func TestPlaceholders(t *testing.T) {
 // nothing asked
 func TestPicInMarkdown(t *testing.T) {
 	const md = "Before\n\n![shot.png](https://uploads.example.com/a?signature=x)\n\nAfter"
-	if lines := Markdown(md, 40, Plain()); strings.Contains(strings.Join(lines, ""), "\U0010EEEE") {
+	if lines := Markdown(md, 40, theme.Plain()); strings.Contains(strings.Join(lines, ""), "\U0010EEEE") {
 		t.Fatalf("not in kitty: %q", lines)
 	}
 	picsOn(t)
-	lines := plainText(Markdown(md, 40, Plain()))
+	lines := plainText(Markdown(md, 40, theme.Plain()))
 	if !strings.Contains(lines, "shot.png") || Pics.wanted["https://uploads.example.com/a"] == "" {
 		t.Fatalf("not asked for: %q, %v", lines, Pics.wanted)
 	}
 	clear(Pics.wanted)
 	GotPic(PicMsg{key: "https://uploads.example.com/a", file: "/tmp/x.png", w: 100, h: 40})
-	got := Markdown(md, 40, Plain())
+	got := Markdown(md, 40, theme.Plain())
 	link := func(l string) string { return PicMark("https://uploads.example.com/a?signature=x", 10) + l }
 	if len(got) != 6 || got[2] != link(placeholders(1, 10, 2)[0]) || got[3] != link(placeholders(1, 10, 2)[1]) ||
 		strings.Contains(ansi.Strip(strings.Join(got, "")), "shot.png") {
@@ -101,26 +102,26 @@ func TestPicInMarkdown(t *testing.T) {
 	}
 	// Linear's node in a description, in its tags: shown
 	node := `<linear-image quality="preview">{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
-	if got := Markdown(node, 40, Plain()); len(got) != 2 || got[0] != PicMark("https://uploads.example.com/a?signature=y", 10)+placeholders(1, 10, 2)[0] {
+	if got := Markdown(node, 40, theme.Plain()); len(got) != 2 || got[0] != PicMark("https://uploads.example.com/a?signature=y", 10)+placeholders(1, 10, 2)[0] {
 		t.Errorf("Linear's node:\n%q", got)
 	}
 	// Failing (a signature expired): a link, not asked for again; signed
 	// anew (the ticket fetched again), asked for again
 	const expired = "![shot.png](https://uploads.example.com/b?signature=old)"
-	Markdown(expired, 40, Plain())
+	Markdown(expired, 40, theme.Plain())
 	FetchPics()
 	GotPic(PicMsg{key: "https://uploads.example.com/b", url: "https://uploads.example.com/b?signature=old", err: true})
 	ForgetRenders()
-	if Markdown(expired, 40, Plain()); len(Pics.wanted) != 0 {
+	if Markdown(expired, 40, theme.Plain()); len(Pics.wanted) != 0 {
 		t.Errorf("asked for again, as signed: %v", Pics.wanted)
 	}
-	Markdown("![shot.png](https://uploads.example.com/b?signature=new)", 40, Plain())
+	Markdown("![shot.png](https://uploads.example.com/b?signature=new)", 40, theme.Plain())
 	if Pics.wanted["https://uploads.example.com/b"] != "https://uploads.example.com/b?signature=new" {
 		t.Errorf("signed anew, not asked for: %v", Pics.wanted)
 	}
 	clear(Pics.wanted)
 	// Inline in a sentence: a link still
-	if l := Markdown("see ![shot](https://uploads.example.com/a) here", 40, Plain()); len(l) != 1 {
+	if l := Markdown("see ![shot](https://uploads.example.com/a) here", 40, theme.Plain()); len(l) != 1 {
 		t.Errorf("inline: %q", l)
 	}
 }
@@ -175,7 +176,7 @@ func TestImageTag(t *testing.T) {
 	}
 	picsOn(t)
 	GotPic(PicMsg{key: "https://github.com/user-attachments/assets/b", file: "/tmp/b.png", w: 100, h: 40})
-	got := Markdown(`<img width="400" src="https://github.com/user-attachments/assets/b" />`, 40, Plain())
+	got := Markdown(`<img width="400" src="https://github.com/user-attachments/assets/b" />`, 40, theme.Plain())
 	if len(got) != 2 || !strings.HasSuffix(got[0], placeholders(1, 10, 2)[0]) {
 		t.Errorf("alone: %q", got)
 	}

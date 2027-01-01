@@ -3,6 +3,8 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"math"
 	"path/filepath"
@@ -17,32 +19,21 @@ import (
 // fg, bg: "": none.
 type barBlock struct{ text, fg, bg string }
 
-func barStyle(fg, bg string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if fg != "" {
-		s = s.Foreground(lipgloss.Color(fg))
-	}
-	if bg != "" {
-		s = s.Background(lipgloss.Color(bg))
-	}
-	return s
-}
-
-func (m *model) barModeOf() ui.BarMode {
+func (m *model) barModeOf() theme.Mode {
 	switch {
 	case m.chord != "":
-		return ui.ModeCommand
+		return theme.ModeCommand
 	case m.filtering || m.typingSearch() || m.picker != nil || m.ask != nil:
-		return ui.ModeInsert
+		return theme.ModeInsert
 	case m.lineOn() && m.lines.anchor >= 0: // a range: visual, as vim's v
-		return ui.ModeVisual
+		return theme.ModeVisual
 	case m.talkOn(), m.lineOn(): // a cursor on a comment, on a line
-		return ui.ModeLines
+		return theme.ModeLines
 	}
-	return ui.ModeNormal
+	return theme.ModeNormal
 }
 
-var modeGlyphs = map[ui.BarMode]string{ui.ModeNormal: gModeNormal, ui.ModeInsert: gModeInsert, ui.ModeVisual: gModeVisual, ui.ModeCommand: gModeCommand, ui.ModeLines: gModeLines}
+var modeGlyphs = map[theme.Mode]string{theme.ModeNormal: glyphs.ModeNormal, theme.ModeInsert: glyphs.ModeInsert, theme.ModeVisual: glyphs.ModeVisual, theme.ModeCommand: glyphs.ModeCommand, theme.ModeLines: glyphs.ModeLines}
 
 func barRow(r *board.Row, shorts map[string]string) string {
 	switch {
@@ -63,10 +54,10 @@ func barRow(r *board.Row, shorts map[string]string) string {
 	}
 	var parts []string
 	if repo != "" {
-		parts = append(parts, gRepo+" "+cmp.Or(shorts[repo], repo))
+		parts = append(parts, glyphs.Repo+" "+cmp.Or(shorts[repo], repo))
 	}
 	if slot := worktreeSlot(dir); slot != "" {
-		parts = append(parts, gWorktree+" "+slot)
+		parts = append(parts, glyphs.Worktree+" "+slot)
 	}
 	if branch != "" { // named for a ticket: up to it
 		if t := board.BranchTicket(branch); t != branch {
@@ -74,9 +65,9 @@ func barRow(r *board.Row, shorts map[string]string) string {
 		} else if b := []rune(branch); len(b) > 12 {
 			branch = string(b[:12]) + "…"
 		}
-		parts = append(parts, gBranch+" "+branch)
+		parts = append(parts, glyphs.Branch+" "+branch)
 	}
-	return strings.Join(parts, " "+sepThin+" ")
+	return strings.Join(parts, " "+glyphs.SepThin+" ")
 }
 
 // worktreeSlot: the slot of an agent worktree dir; "": any other checkout.
@@ -95,8 +86,8 @@ func worktreeSlot(dir string) string {
 
 func (m *model) barKind() string {
 	if m.focused() && m.focusAt >= 0 && m.focusAt < len(m.focusSpans) {
-		k := fileKindOf(m.focusSpans[m.focusAt].path)
-		return k.glyph + " " + k.filetype
+		k := glyphs.OfFile(m.focusSpans[m.focusAt].path)
+		return k.Glyph + " " + k.Filetype
 	}
 	r := m.selected()
 	switch {
@@ -109,13 +100,13 @@ func (m *model) barKind() string {
 	case r.Head != nil:
 		return gProject + " linear"
 	case r.Child && !r.Backup && !prRow(r):
-		return gWorktree + " checkout"
+		return glyphs.Worktree + " checkout"
 	case r.Stage == board.StAgent:
 		return gAgents + " agent"
 	case r.Number > 0:
-		return gGitHub + " github"
+		return glyphs.GitHub + " github"
 	}
-	return gLocal + " branch"
+	return glyphs.Local + " branch"
 }
 
 const staleAfter = 5 * time.Minute
@@ -155,14 +146,14 @@ func (m *model) barStatus() (text string, failed bool) {
 			return f, true
 		}
 	}
-	return gUpdated + " " + age, false
+	return glyphs.Updated + " " + age, false
 }
 
 // the filter and search, kept here unless being typed
 func (m *model) barStrip(room int, after bool) string {
-	kept, slant := "", " "+ui.Dim.Render(sepThin)
+	kept, slant := "", " "+theme.Dim.Render(glyphs.SepThin)
 	if m.filter.Value() != "" && !m.filtering {
-		kept = keptPill(gFilter, m.filter.Value())
+		kept = keptPill(glyphs.Filter, m.filter.Value())
 	}
 	if pill := m.searchPill(); pill != "" && !m.search.typing {
 		if kept != "" {
@@ -190,15 +181,15 @@ func (m *model) barStrip(room int, after bool) string {
 
 // the filter's or search's box while typed; nil: neither.
 func (m *model) typedBox() []string {
-	glyph, in, count := gFilter, m.filter, ""
+	glyph, in, count := glyphs.Filter, m.filter, ""
 	switch {
 	case m.search.typing:
-		glyph, in, count = m.search.glyph(), m.search.input, m.search.count(ui.Red, m.searchPartial())
+		glyph, in, count = m.search.glyph(), m.search.input, m.search.count(theme.Red, m.searchPartial())
 	case !m.filtering:
 		return nil
 	}
 	inner := max(min(typedWide, m.width-8), 1)
-	bar := ui.Fg(ui.BarTones.Ink).Background(lipgloss.Color(ui.BarTones.Dark))
+	bar := theme.Tones(theme.Bar.Ink, theme.Bar.Dark)
 	lead := ui.PromptLead(glyph)
 	typed := ui.TypedTerms
 	if m.search.typing {
@@ -235,15 +226,15 @@ func (m *model) overTyped(frame string) (over string, typing bool) {
 func (m *model) barTold(room int) string {
 	switch {
 	case m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "":
-		style := ui.Cyan
+		style := theme.Cyan
 		if m.noteFailed {
-			style = ui.Red
+			style = theme.Red
 		}
 		return " " + style.Render(ui.Cut(m.note, max(room-2, 1)))
 	case m.answer != nil:
 		return " " + ui.KeyHints(m.answerKeys(), max(room-2, 1))
 	case m.poolDoing != "" && m.pool == nil: // a worktrees' action, the view closed
-		return " " + ui.Accent.Render(ui.Cut(m.poolDoing+"…", max(room-2, 1)))
+		return " " + theme.Accent.Render(ui.Cut(m.poolDoing+"…", max(room-2, 1)))
 	}
 	return ""
 }
@@ -253,7 +244,7 @@ func (m *model) barTold(room int) string {
 const stripLeast = 12
 
 func (m *model) viewBottom() string {
-	t := ui.BarTones
+	t := theme.Bar
 	mode := m.barModeOf()
 	ink, dark, midInk, mid := t.Ink, t.Dark, t.Ink, t.Mid
 	if c, ok := t.Modes[mode]; ok {
@@ -261,7 +252,7 @@ func (m *model) viewBottom() string {
 	}
 	glyph := modeGlyphs[mode]
 	if m.lineOn() { // who c writes to
-		to := gGitHub
+		to := glyphs.GitHub
 		if m.lines.agent {
 			to = gAgents
 		}
@@ -296,24 +287,24 @@ func (m *model) viewBottom() string {
 	if serious {
 		incident = t.Fail
 	}
-	incident = ui.Legible(incident, midInk, mid)
+	incident = theme.Legible(incident, midInk, mid)
 	draw := func(left, right []barBlock) (l, r string) {
 		for i, b := range left {
 			next := t.Strip
 			if i+1 < len(left) {
 				next = left[i+1].bg
 			}
-			l += barStyle(b.fg, b.bg).Render(" "+b.text+" ") + barStyle(b.bg, next).Render(sepRight)
+			l += theme.Tones(b.fg, b.bg).Render(" "+b.text+" ") + theme.Tones(b.bg, next).Render(glyphs.SepRight)
 		}
 		prev := t.Strip
 		for _, b := range right {
 			text := " " + b.text + " "
-			r += barStyle(b.bg, prev).Render(sepLeft)
+			r += theme.Tones(b.bg, prev).Render(glyphs.SepLeft)
 			if rest, ok := strings.CutPrefix(text, " "+gIncident+" "); ok { // its glyph alone colored: seen, not shouting
-				r += barStyle(incident, b.bg).Render(" " + gIncident + " ")
+				r += theme.Tones(incident, b.bg).Render(" " + gIncident + " ")
 				text = rest
 			}
-			r += barStyle(b.fg, b.bg).Render(text)
+			r += theme.Tones(b.fg, b.bg).Render(text)
 			prev = b.bg
 		}
 		return l, r
@@ -324,7 +315,7 @@ func (m *model) viewBottom() string {
 			return right
 		}
 		if len(right) > 0 && right[0].bg == b.bg {
-			return append([]barBlock{{b.text + " " + sepThinRight + " " + right[0].text, b.fg, b.bg}}, right[1:]...)
+			return append([]barBlock{{b.text + " " + glyphs.SepThinRight + " " + right[0].text, b.fg, b.bg}}, right[1:]...)
 		}
 		return append([]barBlock{b}, right...)
 	}
@@ -355,20 +346,20 @@ func (m *model) viewBottom() string {
 	}
 	if j := m.jobsMark(); j != "" && ui.Width(told)+ui.Width(j)+1+stripLeast <= room {
 		if told != "" {
-			told += " " + ui.Dim.Render(sepThin)
+			told += " " + theme.Dim.Render(glyphs.SepThin)
 		}
 		told += " " + j
 	}
 	if failed {
 		if told != "" {
-			told += " " + ui.Dim.Render(sepThin)
+			told += " " + theme.Dim.Render(glyphs.SepThin)
 		}
-		told += " " + barStyle(t.Fail, "").Render(ui.Cut(status, max(room-ui.Width(told)-2, 1)))
+		told += " " + theme.Tones(t.Fail, "").Render(ui.Cut(status, max(room-ui.Width(told)-2, 1)))
 	}
 	told += ui.Cut(m.barStrip(room-ui.Width(told), told != ""), room-ui.Width(told))
 	if on := m.runsOn(); on != "" && ui.Width(told)+ui.Width(on)+3 <= room {
 		told = ui.Pad(told, room-ui.Width(on)-1) + on
 	}
-	strip := ui.Shade(ui.Pad(told, room), room, barStyle(t.StripInk, t.Strip))
+	strip := ui.Shade(ui.Pad(told, room), room, theme.Tones(t.StripInk, t.Strip))
 	return lipgloss.NewStyle().MaxWidth(m.width).Render(l + strip + r)
 }

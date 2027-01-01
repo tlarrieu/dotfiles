@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/glyphs"
 	"strings"
 	"testing"
 )
@@ -16,7 +17,7 @@ func TestViewed(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiff)
 	view := screen(m)
-	if !strings.Contains(view, gViewed+" │ spec/invoice_spec.rb") || strings.Contains(view, "describe Invoice") ||
+	if !strings.Contains(view, glyphs.Viewed+" │ spec/invoice_spec.rb") || strings.Contains(view, "describe Invoice") ||
 		!strings.Contains(view, "changed since viewed · binary · +0 −0") {
 		t.Errorf("not as GitHub has them:\n%s", view)
 	}
@@ -26,7 +27,7 @@ func TestViewed(t *testing.T) {
 	if last() != "github_mark_viewed PR_9 app/models/invoice.rb on" {
 		t.Errorf("GitHub not told: %q", s.viewed)
 	}
-	if view = screen(m); !strings.Contains(view, gViewed+" │ app/models/invoice.rb") || strings.Contains(view, "[amount, 0].max") ||
+	if view = screen(m); !strings.Contains(view, glyphs.Viewed+" │ app/models/invoice.rb") || strings.Contains(view, "[amount, 0].max") ||
 		!strings.Contains(view, "╭───┬") || !strings.Contains(view, "╰───┴") {
 		t.Errorf("not a line, viewed, its glyph in a cell of its own:\n%s", view)
 	}
@@ -51,7 +52,7 @@ func TestViewed(t *testing.T) {
 	m.detailEdge(false)
 	_ = m.View()
 	press(m, "w")
-	if view = screen(m); !strings.Contains(view, gViewed+" │ app/models/invoice.rb") {
+	if view = screen(m); !strings.Contains(view, glyphs.Viewed+" │ app/models/invoice.rb") {
 		t.Errorf("not mine still, GitHub failing:\n%s", view)
 	}
 	n := len(s.viewed)

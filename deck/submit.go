@@ -1,11 +1,12 @@
 package main
 
 import (
+	"deck/board"
+	"deck/glyphs"
+	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strings"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -19,9 +20,9 @@ var verdicts = []struct {
 	label, event, done string
 	glyph              string
 }{
-	{"Approve", "APPROVE", "approved", ui.Dim.Render(gApproved + " ")},
-	{"Request changes", "REQUEST_CHANGES", "changes requested", ui.Dim.Render(gChanges + " ")},
-	{"Comment", "COMMENT", "commented", ui.Dim.Render(gComment + " ")},
+	{"Approve", "APPROVE", "approved", theme.Dim.Render(glyphs.Approved + " ")},
+	{"Request changes", "REQUEST_CHANGES", "changes requested", theme.Dim.Render(glyphs.Changes + " ")},
+	{"Comment", "COMMENT", "commented", theme.Dim.Render(glyphs.Comment + " ")},
 }
 
 const discard = "discard"
@@ -52,8 +53,8 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 	}
 	count := ""
 	if drafts > 0 {
-		items = append(items, ui.PickItem{Label: "Discard", Value: discard, Glyph: ui.Dim.Render(gDiscard + " ")})
-		count = ui.Dim.Render(" · " + ui.Plural(drafts, "draft"))
+		items = append(items, ui.PickItem{Label: "Discard", Value: discard, Glyph: theme.Dim.Render(glyphs.Discard + " ")})
+		count = theme.Dim.Render(" · " + ui.Plural(drafts, "draft"))
 	}
 	m.picker = newPicker(r, headed("verdict on ", rowRef(r), count), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		it := chosen[0]
@@ -97,9 +98,9 @@ func (m *model) writeSummary(r, pr *board.Row, verdict ui.PickItem, drafts int, 
 	cmd := m.openText(rowRef(r)+count, placeholder, func(text string) tea.Cmd {
 		return m.postReview(r, pr, verdict.Value, strings.TrimSpace(text), commit)
 	})
-	m.ask.lead = ui.Dim.Render(lower(verdict.Label) + " on ")
+	m.ask.lead = theme.Dim.Render(lower(verdict.Label) + " on ")
 	m.ask.empty = !needed
-	m.ask.glyphPrompt(gComment)
+	m.ask.glyphPrompt(glyphs.Comment)
 	m.backTo(reviewKey(pr))
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people

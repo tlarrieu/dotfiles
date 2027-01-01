@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/glyphs"
 	"strings"
 	"testing"
 
@@ -42,7 +43,7 @@ func TestSubmitReview(t *testing.T) {
 		t.Fatalf("no summary asked: %+v", m.ask)
 	}
 	typed(m, "LGTM")
-	if v := screen(m); !strings.Contains(v, gComment+"  LGTM") {
+	if v := screen(m); !strings.Contains(v, glyphs.Comment+"  LGTM") {
 		t.Errorf("not the comment glyph before it:\n%s", v)
 	}
 	press(m, "enter")
