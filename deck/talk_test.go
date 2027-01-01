@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"regexp"
@@ -76,8 +77,8 @@ func TestActivityStops(t *testing.T) {
 func TestActivityStopsReviewHead(t *testing.T) {
 	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
 	d := &detail{
-		Reviews: []review{{ID: "r1", Author: "ana-ortiz", State: "COMMENTED", At: now.Add(-time.Hour), URL: "https://example.test/r1"}},
-		Threads: []thread{{ID: "t1", Path: "app/sync.rb", Line: 18, Author: "ana-ortiz", Body: "Filter by provider", At: now.Add(-time.Hour), Resolved: true, Outdated: true, Review: "r1", Comment: "c1"}},
+		Details: pullrequest.Details{Reviews: []pullrequest.Review{{ID: "r1", Author: "ana-ortiz", State: "COMMENTED", At: now.Add(-time.Hour), URL: "https://example.test/r1"}},
+			Threads: []pullrequest.Thread{{ID: "t1", Path: "app/sync.rb", Line: 18, Author: "ana-ortiz", Body: "Filter by provider", At: now.Add(-time.Hour), Resolved: true, Outdated: true, Review: "r1", Comment: "c1"}}},
 	}
 	lines, stops := activityStops(d, 100, now, time.Time{}, "")
 	if len(stops) != 2 {
@@ -98,18 +99,18 @@ func TestDiffStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
 	diff := parseDiff(sampleDiff)
-	shown := func(th thread) bool { // on its lines: else the Activity tab's alone
+	shown := func(th pullrequest.Thread) bool { // on its lines: else the Activity tab's alone
 		for _, f := range diff.files {
 			for _, h := range f.hunks {
-				if f.path == th.Path && threadAt(th, h.lines) >= 0 {
+				if f.path == th.Path && threadAt(thread{Thread: th}, h.lines) >= 0 {
 					return true
 				}
 			}
 		}
 		return false
 	}
-	threads := append(slices.Clone(d.Threads), thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 12, Side: "RIGHT", Author: "nora",
-		Body: "Here, why?", At: m.now, Comments: []comment{{ID: "K10", Author: "omar", Body: "Because", At: m.now}}})
+	threads := append(slices.Clone(d.Threads), pullrequest.Thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 12, Side: "RIGHT", Author: "nora",
+		Body: "Here, why?", At: m.now, Comments: []pullrequest.Comment{{ID: "K10", Author: "omar", Body: "Because", At: m.now}}})
 	lines, stops := diffTabStops(diff, threads, 100, m.now, time.Time{}, codeView{})
 	keys := map[string]stop{}
 	for _, s := range stops {
@@ -535,7 +536,7 @@ func TestTalkXTicket(t *testing.T) {
 
 // Reactions under their comment, in GitHub's order, mine told apart
 func TestReactionLine(t *testing.T) {
-	rs := []reaction{{Content: "EYES", Count: 1}, {Content: "THUMBS_UP", Count: 2, Mine: true}, {Content: "HEART"}}
+	rs := []pullrequest.Reaction{{Content: "EYES", Count: 1}, {Content: "THUMBS_UP", Count: 2, Mine: true}, {Content: "HEART"}}
 	if got := ansi.Strip(reactionLine(rs, 80)); got != "👍 2  👀 1" {
 		t.Errorf("%q", got)
 	}
@@ -547,7 +548,7 @@ func TestReactionLine(t *testing.T) {
 	if ansi.Strip(reactionLine(added, 80)) != "👍 2  ❤️ 1  👀 1" || ansi.Strip(reactionLine(taken, 80)) != "👍 1  👀 1" {
 		t.Errorf("added %q, taken back %q", ansi.Strip(reactionLine(added, 80)), ansi.Strip(reactionLine(taken, 80)))
 	}
-	if gone := reacted([]reaction{{Content: "EYES", Count: 1, Mine: true}}, "EYES", false); len(gone) != 0 {
+	if gone := reacted([]pullrequest.Reaction{{Content: "EYES", Count: 1, Mine: true}}, "EYES", false); len(gone) != 0 {
 		t.Errorf("the last taken back: %v", gone)
 	}
 	if len(rs) != 3 || rs[1].Count != 2 {
@@ -650,7 +651,7 @@ func TestTalkDropDraft(t *testing.T) {
 	s.replies["github_edit_draft"] = "!No longer a draft (my review submitted since): left as it is"
 	on()
 	press(m, "x", "y")
-	if !strings.Contains(s.last(s.failed), "not done") || !slices.ContainsFunc(m.details["pr:acme/api#4127"].Threads, func(t thread) bool { return t.Comment == "PRRC_9" }) {
+	if !strings.Contains(s.last(s.failed), "not done") || !slices.ContainsFunc(m.details["pr:acme/api#4127"].Threads, func(t pullrequest.Thread) bool { return t.Comment == "PRRC_9" }) {
 		t.Fatalf("GitHub failing: not back, or not told: %q", s.last(s.failed))
 	}
 	delete(s.replies, "github_edit_draft")
@@ -660,8 +661,8 @@ func TestTalkDropDraft(t *testing.T) {
 		t.Errorf("y: not deleted %q", s.called[n:])
 	}
 	// A draft reply in another's thread: it alone, the thread left
-	th := thread{ID: "t8", Comment: "PRRC_1", Author: "bob", Body: "Hm", Replies: 1, Comments: []comment{{ID: "PRRC_2", Author: "me", Mine: true, Draft: true}}}
-	if got := dropDraft([]thread{th}, "PRRC_2"); len(got) != 1 || len(got[0].Comments) != 0 || got[0].Replies != 0 || len(th.Comments) != 1 {
+	th := pullrequest.Thread{ID: "t8", Comment: "PRRC_1", Author: "bob", Body: "Hm", Replies: 1, Comments: []pullrequest.Comment{{ID: "PRRC_2", Author: "me", Mine: true, Draft: true}}}
+	if got := dropDraft([]pullrequest.Thread{th}, "PRRC_2"); len(got) != 1 || len(got[0].Comments) != 0 || got[0].Replies != 0 || len(th.Comments) != 1 {
 		t.Errorf("a draft reply dropped: %+v (was %+v)", got, th)
 	}
 }
@@ -671,8 +672,8 @@ func TestTalkDropDraft(t *testing.T) {
 func TestTalkDeleteMine(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	d := m.details["pr:acme/api#4127"]
-	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
-	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
+	d.Comments = append(d.Comments, pullrequest.Comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
+	d.Reviews = append(d.Reviews, pullrequest.Review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
 	m.gen++
 	talkOnKey(t, m, "k2")
 	press(m, "x")
@@ -742,7 +743,7 @@ func draftModel(t *testing.T, body string) (*model, *stubs) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	d := m.details["pr:acme/api#4127"]
-	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: body, Mine: true, Draft: true,
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: body, Mine: true, Draft: true,
 		Comment: "PRRC_9", Review: "mine", At: m.now})
 	m.gen++
 	showTab(m, tabActivity)

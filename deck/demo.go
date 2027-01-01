@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/pullrequest"
 	"os/exec"
 	"strings"
 	"time"
@@ -16,13 +17,13 @@ import (
 
 // --demo: fake rows, with the detail tabs filled, to try the UI anywhere
 
-func checks(states ...string) []check {
+func checks(states ...string) []pullrequest.Check {
 	names := []string{"lint", "rspec (1/4)", "rspec (2/4)", "rspec (3/4)", "rspec (4/4)", "brakeman", "build image"}
-	var out []check
+	var out []pullrequest.Check
 	for i, s := range states {
-		c := check{Name: names[i%len(names)], State: s, Took: time.Duration(40+i*37) * time.Second}
+		c := pullrequest.Check{Name: names[i%len(names)], State: s, Took: time.Duration(40+i*37) * time.Second}
 		if s == "FAILURE" {
-			c.Log = []logLine{{Text: "spec/models/invoice_spec.rb:88", Strong: true},
+			c.Log = []pullrequest.LogLine{{Text: "spec/models/invoice_spec.rb:88", Strong: true},
 				{Text: "  expected: 10.24"}, {Text: "  got: 10.25"}, {Text: "412 examples, 1 failure"}}
 		}
 		out = append(out, c)
@@ -132,37 +133,37 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	}
 	details := map[string]*detail{
 		"pr:acme/api#4127": {
-			Checks:            checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
-			ApprovalsRequired: 2, Approvals: 1,
-			Description: "Totals rounded half up, by `Money`: off by a cent on some invoices (INV-12).\n\n" +
-				"## Changes\n\n- Round in the currency, to its exponent\n- Backfill the totals already issued",
-			Reviewers: []reviewer{
-				{Name: "Invoicing", Team: true, CodeOwner: true, State: "REQUESTED", Members: []reviewer{{Name: "dave", State: "REQUESTED"}}},
-				{Name: "Platform", Team: true, State: "APPROVED", Members: []reviewer{{Name: "erin", State: "APPROVED", Stale: true}}},
-				{Name: "bob", State: "CHANGES_REQUESTED", Again: true},
-				{Name: "review-bot", Bot: true, State: "COMMENTED"},
-			},
-			Threads: []thread{
-				{ID: "t1", Comment: "k1", URL: "https://github.com/acme/api/pull/4127#discussion_r1", Path: "app/models/money.rb", Start: 30, Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
-					Replies: 1, Resolved: false, Review: "r1", At: ago(5 * time.Hour),
-					Hunk: []string{"   # Half up, to the minor unit", "   def round(amount)", "-    amount.round(2)",
-						"+    exponent = currency.exponent", "+    amount.round(exponent)"}, HunkOld: 28, HunkNew: 28,
-					Comments: []comment{{ID: "k2", URL: "https://github.com/acme/api/pull/4127#discussion_r2", Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour), Mine: true,
-						Reactions: []reaction{{Content: "THUMBS_UP", Count: 1}}}}},
-				{ID: "t2", Comment: "k3", Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
-					Review: "r2", At: ago(26 * time.Hour)},
-			},
-			Reviews: []review{
-				{ID: "r1", URL: "https://github.com/acme/api/pull/4127#pullrequestreview-1", Author: "bob", State: "CHANGES_REQUESTED", Body: "Rounding belongs to the currency: one change before it goes.", At: ago(5 * time.Hour)},
-				{ID: "r2", Author: "carol", State: "COMMENTED", At: ago(26 * time.Hour)},
-				{ID: "r3", Author: "erin", State: "APPROVED", At: ago(2 * time.Hour)},
-			},
-			Comments: []comment{
-				{ID: "c1", URL: "https://github.com/acme/api/pull/4127#issuecomment-1", Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour),
-					Reactions: []reaction{{Content: "THUMBS_UP", Count: 2, Mine: true}, {Content: "EYES", Count: 1}}},
-			}},
+			Details: pullrequest.Details{Checks: checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
+				ApprovalsRequired: 2, Approvals: 1,
+				Description: "Totals rounded half up, by `Money`: off by a cent on some invoices (INV-12).\n\n" +
+					"## Changes\n\n- Round in the currency, to its exponent\n- Backfill the totals already issued",
+				Reviewers: []pullrequest.Reviewer{
+					{Name: "Invoicing", Team: true, CodeOwner: true, State: "REQUESTED", Members: []pullrequest.Reviewer{{Name: "dave", State: "REQUESTED"}}},
+					{Name: "Platform", Team: true, State: "APPROVED", Members: []pullrequest.Reviewer{{Name: "erin", State: "APPROVED", Stale: true}}},
+					{Name: "bob", State: "CHANGES_REQUESTED", Again: true},
+					{Name: "review-bot", Bot: true, State: "COMMENTED"},
+				},
+				Threads: []pullrequest.Thread{
+					{ID: "t1", Comment: "k1", URL: "https://github.com/acme/api/pull/4127#discussion_r1", Path: "app/models/money.rb", Start: 30, Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
+						Replies: 1, Resolved: false, Review: "r1", At: ago(5 * time.Hour),
+						Hunk: []string{"   # Half up, to the minor unit", "   def round(amount)", "-    amount.round(2)",
+							"+    exponent = currency.exponent", "+    amount.round(exponent)"}, HunkOld: 28, HunkNew: 28,
+						Comments: []pullrequest.Comment{{ID: "k2", URL: "https://github.com/acme/api/pull/4127#discussion_r2", Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour), Mine: true,
+							Reactions: []pullrequest.Reaction{{Content: "THUMBS_UP", Count: 1}}}}},
+					{ID: "t2", Comment: "k3", Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
+						Review: "r2", At: ago(26 * time.Hour)},
+				},
+				Reviews: []pullrequest.Review{
+					{ID: "r1", URL: "https://github.com/acme/api/pull/4127#pullrequestreview-1", Author: "bob", State: "CHANGES_REQUESTED", Body: "Rounding belongs to the currency: one change before it goes.", At: ago(5 * time.Hour)},
+					{ID: "r2", Author: "carol", State: "COMMENTED", At: ago(26 * time.Hour)},
+					{ID: "r3", Author: "erin", State: "APPROVED", At: ago(2 * time.Hour)},
+				},
+				Comments: []pullrequest.Comment{
+					{ID: "c1", URL: "https://github.com/acme/api/pull/4127#issuecomment-1", Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour),
+						Reactions: []pullrequest.Reaction{{Content: "THUMBS_UP", Count: 2, Mine: true}, {Content: "EYES", Count: 1}}},
+				}}},
 		"pr:acme/api#4120": {
-			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS")},
+			Details: pullrequest.Details{Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS")}},
 	}
 	rows[2].Parent = rows[1]
 	for _, r := range rows {
@@ -292,9 +293,9 @@ func demoDetail(r *board.Row, i int) *detail {
 	default:
 		d.Checks = checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "SKIPPED")
 	}
-	d.Checks = append(d.Checks, check{Name: "Required approvals", State: "FAILURE", Ignored: true})
+	d.Checks = append(d.Checks, pullrequest.Check{Name: "Required approvals", State: "FAILURE", Ignored: true})
 
-	said := []thread{
+	said := []pullrequest.Thread{
 		{Path: "app/models/account.rb", Line: 14, Author: "carol", Body: "Could this be a **scope**? We filter on it in `AccountsController` too."},
 		{Path: "config/routes.rb", Line: 52, Author: "bob", Body: "Nit: keep these sorted.\n\n```suggestion\n  resources :invoices\n  resources :payments\n```"},
 		{Path: "spec/requests/webhooks_spec.rb", Line: 8, Author: "dave", Body: "> drop the table in the same deploy\n\nThe old workers still write to it until they're replaced: drop it in a second one?"},

@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"strings"
@@ -354,10 +355,10 @@ func TestPeekComment(t *testing.T) {
 		pickKey(t, m, "linear:INV-31")
 		d := m.details["pr:acme/api#4127"]
 		d.Threads[1].URL = pr + "#discussion_r3"
-		d.Threads[1].Comments = []comment{{ID: "k4", URL: pr + "#discussion_r4", Author: "bob", Body: "In batches of 500 now", At: m.now}}
-		d.Hidden = []review{{ID: "h1", URL: pr + "#issuecomment-9", Author: "dave", Body: "First line\n\nThe hidden rest", Hidden: "outdated", At: m.now.Add(-90 * time.Hour)}}
+		d.Threads[1].Comments = []pullrequest.Comment{{ID: "k4", URL: pr + "#discussion_r4", Author: "bob", Body: "In batches of 500 now", At: m.now}}
+		d.Hidden = []pullrequest.Review{{ID: "h1", URL: pr + "#issuecomment-9", Author: "dave", Body: "First line\n\nThe hidden rest", Hidden: "outdated", At: m.now.Add(-90 * time.Hour)}}
 		for i := range 20 {
-			d.Comments = append(d.Comments, comment{ID: "z" + itoa(i), Author: "dave", Body: "Filler " + itoa(i), At: m.now.Add(-time.Minute)})
+			d.Comments = append(d.Comments, pullrequest.Comment{ID: "z" + itoa(i), Author: "dave", Body: "Filler " + itoa(i), At: m.now.Add(-time.Minute)})
 		}
 		tk := m.tickets["INV-31"]
 		tk.Comments = append(tk.Comments, ticketComment{ID: "0a1b2c3d-1111", Body: "Clamp it at zero", CreatedAt: m.now.Add(-time.Hour)})

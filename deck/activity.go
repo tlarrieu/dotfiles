@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"fmt"
@@ -23,20 +24,24 @@ type card struct {
 	mine  bool
 	ok    bool // an approval: its border green
 	stops []stop
-	dash  bool       // mine, awaiting GitHub's answer: dashed
-	bare  bool       // no box around it
-	mark  string     // tied: its glyph, over two cells, in line with the comments'
-	runs  [][]pushed // its commits, a force-push's left out: joined to the next one's, by the same author
-	tied  bool       // bare, a dot after its mark, its line joining the next one tied, right under
+	dash  bool                   // mine, awaiting GitHub's answer: dashed
+	bare  bool                   // no box around it
+	mark  string                 // tied: its glyph, over two cells, in line with the comments'
+	runs  [][]pullrequest.Pushed // its commits, a force-push's left out: joined to the next one's, by the same author
+	tied  bool                   // bare, a dot after its mark, its line joining the next one tied, right under
 }
 
 // activityStops: the tab's stops, one per comment. seen: my last look at
 // the row, what came after it is new. open: the id of the resolved thread or
 // hidden comment shown in full.
 func activityStops(d *detail, width int, now, seen time.Time, open string) ([]string, []stop) {
+	return activityOf(d, unfolded(d.Threads, open), width, now, seen, open)
+}
+
+// activityOf: d's, its threads as threads has them
+func activityOf(d *detail, threads []thread, width int, now, seen time.Time, open string) ([]string, []stop) {
 	inner := max(width-4, 1)
 	group := 0
-	threads := unfolded(d.Threads, open)
 	withThread := func(lines []string, stops []stop, t thread) ([]string, []stop) {
 		at, s := threadLinesStops(t, inner, now, seen)
 		return append(lines, at...), append(stops, grouped(shifted(s, len(lines)), &group)...)
@@ -183,14 +188,14 @@ func eventCard(mark, said string, at time.Time, under []string, inner int, now t
 const pushGap = 10 * time.Minute
 
 // pushCards: no stops: nothing to answer.
-func pushCards(history []pushed, inner int, now time.Time) []card {
+func pushCards(history []pullrequest.Pushed, inner int, now time.Time) []card {
 	var cards []card
-	var run []pushed
+	var run []pullrequest.Pushed
 	flush := func() {
 		if len(run) == 0 {
 			return
 		}
-		cards = append(cards, runsCard([][]pushed{run}, inner, now))
+		cards = append(cards, runsCard([][]pullrequest.Pushed{run}, inner, now))
 		run = nil
 	}
 	for i := 0; i < len(history); i++ {
@@ -225,7 +230,7 @@ func joinPushes(cards []card, inner int, now time.Time) []card {
 }
 
 // runsCard: a single push's time in its head, several ones' on each commit
-func runsCard(runs [][]pushed, inner int, now time.Time) card {
+func runsCard(runs [][]pullrequest.Pushed, inner int, now time.Time) card {
 	commits := slices.Concat(runs...)
 	said := "pushed a commit"
 	if len(commits) > 1 {
@@ -238,7 +243,7 @@ func runsCard(runs [][]pushed, inner int, now time.Time) card {
 }
 
 // pushCard: spread: when on each commit, its title cut before that
-func pushCard(author, said string, at time.Time, commits []pushed, spread bool, inner int, now time.Time) card {
+func pushCard(author, said string, at time.Time, commits []pullrequest.Pushed, spread bool, inner int, now time.Time) card {
 	room := inner - ui.Width(glyphs.LinkTee+glyphs.BulletEnd+" ")
 	var under []string
 	for _, p := range commits {
@@ -265,7 +270,7 @@ func pushCard(author, said string, at time.Time, commits []pushed, spread bool, 
 // itself if it's one; -1: none. GitHub lists them before it, the last its new
 // head, and drops those a later one replaced. Whoever their authors: a rebase
 // keeps them, but commits anew, all at once.
-func forcedBy(history []pushed, from int) int {
+func forcedBy(history []pullrequest.Pushed, from int) int {
 	for i := from; i < len(history); i++ {
 		switch h := history[i]; {
 		case h.Kind == "force" && (i == from || history[i-1].Oid == h.Oid):
@@ -302,7 +307,7 @@ func begins(body string) string {
 // hiddenHead: a hidden or quiet review or comment's head, dimmed, with why
 // it's hidden; folded, with how it begins, but for what's hidden not to be
 // read. An approval still tells whose at a glance: its glyph and name lit
-func hiddenHead(h review, open bool, now time.Time, width int) string {
+func hiddenHead(h pullrequest.Review, open bool, now time.Time, width int) string {
 	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
 	if h.Hidden != "" {
 		head += " · hidden (" + h.Hidden + ")"
@@ -320,7 +325,7 @@ func hiddenHead(h review, open bool, now time.Time, width int) string {
 	return ui.Cut(theme.Dim.Render(head), width)
 }
 
-func hiddenLines(h review, open bool, now time.Time, width int) []string {
+func hiddenLines(h pullrequest.Review, open bool, now time.Time, width int) []string {
 	lines := []string{hiddenHead(h, open, now, width)}
 	if body := cleanBody(h.Body); open && body != "" {
 		lines = append(append(lines, ui.CardRule), ui.Markdown(body, width, theme.Plain())...)
@@ -376,7 +381,7 @@ func ackedHead(head string, acked bool, width int) string {
 // code and comments in full, a stop on each.
 func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
-	if t.Resolved && !t.Unfolded {
+	if t.Resolved && !t.unfolded {
 		state := "resolved"
 		if t.Outdated {
 			state += " · outdated"

@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"strings"
@@ -160,7 +161,7 @@ func TestLineModeDrop(t *testing.T) {
 	if d == nil {
 		t.Fatal("no details")
 	}
-	d.Threads = append(d.Threads, thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9"})
+	d.Threads = append(d.Threads, pullrequest.Thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9"})
 	m.tabCache.key = tabKey{}
 	drawn(m, "c", "x")
 	if m.confirm != nil || !strings.Contains(m.note, "x on a comment") {
@@ -198,7 +199,7 @@ func TestLineModeDrop(t *testing.T) {
 func TestLineModeEdit(t *testing.T) {
 	m, s := linesModel(t, 150)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = append(d.Threads, thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9", At: m.now})
+	d.Threads = append(d.Threads, pullrequest.Thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9", At: m.now})
 	m.tabCache.key = tabKey{}
 	drawn(m, "c")
 	lineOnStop(t, m, "C9")
@@ -314,7 +315,7 @@ func TestLineModeFileMark(t *testing.T) {
 func TestLineModeThread(t *testing.T) {
 	m, s := linesModel(t, 150)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = append(d.Threads, thread{ID: "t5", Path: "a.rb", Line: 2, Side: "RIGHT", Author: "bob", Body: "Why deux?", At: m.now, Comment: "C5"})
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "t5", Path: "a.rb", Line: 2, Side: "RIGHT", Author: "bob", Body: "Why deux?", At: m.now, Comment: "C5"})
 	m.gen++
 	drawn(m, "c")
 	lineOnStop(t, m, "C5")
@@ -391,7 +392,7 @@ func TestLineModeSending(t *testing.T) {
 func TestLineModeEditSending(t *testing.T) {
 	m, s := linesModel(t, 150)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9", At: m.now})
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "t9", Path: "a.rb", Line: 3, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9", At: m.now})
 	m.gen++
 	drawn(m, "c")
 	lineOnStop(t, m, "C9")

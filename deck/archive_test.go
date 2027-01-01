@@ -4,6 +4,7 @@ import (
 	"deck/archive"
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"errors"
 	"slices"
 	"strings"
@@ -437,7 +438,9 @@ func TestBackMark(t *testing.T) {
 		} else {
 			d := &detail{fetched: fetched{at: m.now}}
 			m.details[detailKey(r)] = d
-			say = func() { d.Comments = []comment{{ID: "c1", Author: "bob", Body: "So?", At: m.now.Add(time.Second)}} }
+			say = func() {
+				d.Comments = []pullrequest.Comment{{ID: "c1", Author: "bob", Body: "So?", At: m.now.Add(time.Second)}}
+			}
 		}
 		m.archived = map[string]archive.Entry{archiveKey(r): {At: m.now, Until: m.now, With: archiveKey(r)}}
 		mark := func(what, want string) {

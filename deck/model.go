@@ -7,6 +7,7 @@ import (
 	"deck/clean"
 	"deck/files"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/settings"
 	"deck/source"
 	"deck/theme"
@@ -358,7 +359,7 @@ type model struct {
 	exec        func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd                     // a program given the terminal
 	job         func(j *nvimJob, done func(stopped bool, err error) tea.Msg) tea.Cmd // a neovim, that ctrl+z suspends
 	notify      func(failed bool, text string)                                       // a notification; nil: the bottom line
-	jobLogs     map[string][]logLine
+	jobLogs     map[string][]pullrequest.LogLine
 	readingLogs map[string]bool
 	issues      map[string]*issueEvent
 	tickets     map[string]*ticketDetail
@@ -419,7 +420,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, left: map[string]*answering{}, answered: map[string]string{},
-		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
+		jobLogs: map[string][]pullrequest.LogLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, since: map[string]time.Time{}, projects: map[string]*projectDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
 		act: spawn, sh: helper, refresh: refreshTrackers, reload: func() tea.Msg { return nil }, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,

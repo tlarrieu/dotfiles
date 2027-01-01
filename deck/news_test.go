@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/ui"
 	"errors"
 	"slices"
@@ -17,19 +18,19 @@ func TestNewsIn(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	at := func(h int) time.Time { return now.Add(time.Duration(h) * time.Hour) }
 	d := &detail{
-		Threads: []thread{
+		Details: pullrequest.Details{Threads: []pullrequest.Thread{
 			{ID: "waits", Author: "bob", At: at(-9)},
-			{ID: "answered", Author: "bob", Comments: []comment{{Mine: true}}},
-			{ID: "again", Mine: true, Comments: []comment{{Author: "bob"}}},
+			{ID: "answered", Author: "bob", Comments: []pullrequest.Comment{{Mine: true}}},
+			{ID: "again", Mine: true, Comments: []pullrequest.Comment{{Author: "bob"}}},
 			{ID: "mine", Mine: true}, {ID: "resolved", Resolved: true}, {ID: "acked", Acked: true}, {ID: "draft", Draft: true}},
-		Comments: []comment{
-			{ID: "before", Body: "x", At: at(-8)}, {ID: "me", Body: "x", Mine: true, At: at(-7)},
-			{ID: "after", Body: "x", At: at(-6)}, {ID: "acked", Body: "x", Acked: true, At: at(-1)}, {ID: "blank", Body: "<!-- bot -->\n", At: at(-1)}},
-		Reviews: []review{
-			{ID: "said", State: "COMMENTED", Body: "x", At: at(-5)}, {ID: "approved", State: "APPROVED", At: at(-1)},
-			{ID: "old", State: "APPROVED", At: at(-5)}, {ID: "empty", State: "COMMENTED", At: at(-1)}, {ID: "own", State: "APPROVED", Mine: true, At: at(-1)}},
-		History: []pushed{{Kind: "commit", Oid: "old", Author: "bob", At: at(-5)}, {Kind: "commit", Oid: "new", Author: "bob", At: at(-1)},
-			{Kind: "commit", Oid: "own", Author: "me", At: at(-1)}},
+			Comments: []pullrequest.Comment{
+				{ID: "before", Body: "x", At: at(-8)}, {ID: "me", Body: "x", Mine: true, At: at(-7)},
+				{ID: "after", Body: "x", At: at(-6)}, {ID: "acked", Body: "x", Acked: true, At: at(-1)}, {ID: "blank", Body: "<!-- bot -->\n", At: at(-1)}},
+			Reviews: []pullrequest.Review{
+				{ID: "said", State: "COMMENTED", Body: "x", At: at(-5)}, {ID: "approved", State: "APPROVED", At: at(-1)},
+				{ID: "old", State: "APPROVED", At: at(-5)}, {ID: "empty", State: "COMMENTED", At: at(-1)}, {ID: "own", State: "APPROVED", Mine: true, At: at(-1)}},
+			History: []pullrequest.Pushed{{Kind: "commit", Oid: "old", Author: "bob", At: at(-5)}, {Kind: "commit", Oid: "new", Author: "bob", At: at(-1)},
+				{Kind: "commit", Oid: "own", Author: "me", At: at(-1)}}},
 	}
 	ids := func(n news) string {
 		var out []string
@@ -83,9 +84,9 @@ func newsModel(t *testing.T) (*model, *board.Row) {
 	r := m.selected()
 	press(m, "k")
 	m.details[detailKey(r)] = &detail{
-		Threads: []thread{{ID: "t1", Comment: "k1", Path: "rate.rb", Line: 3, Author: "bob", Body: "Why round here?", At: m.now.Add(-3 * time.Hour)}},
-		Reviews: []review{{ID: "r1", Author: "carol", State: "APPROVED", At: m.now.Add(-time.Minute)}},
-		History: []pushed{{Kind: "commit", Oid: "abc1234", Headline: "Round once", Author: "bob", At: m.now.Add(-2 * time.Minute)}},
+		Details: pullrequest.Details{Threads: []pullrequest.Thread{{ID: "t1", Comment: "k1", Path: "rate.rb", Line: 3, Author: "bob", Body: "Why round here?", At: m.now.Add(-3 * time.Hour)}},
+			Reviews: []pullrequest.Review{{ID: "r1", Author: "carol", State: "APPROVED", At: m.now.Add(-time.Minute)}},
+			History: []pullrequest.Pushed{{Kind: "commit", Oid: "abc1234", Headline: "Round once", Author: "bob", At: m.now.Add(-2 * time.Minute)}}},
 		fetched: fetched{static: true}}
 	r.Said = m.now.Add(-time.Minute).Unix()
 	m.seen[r.Key] = seenMark{m.now.Add(-time.Hour), "1"}
@@ -159,7 +160,7 @@ func TestNewsSeen(t *testing.T) {
 		t.Errorf("its News tab, seen:\n%s", v)
 	}
 	d := m.details[detailKey(r)] // a push meanwhile, the cursor on it: new again
-	d.History = append(d.History, pushed{Kind: "commit", Oid: "def5678", Headline: "Again", Author: "bob", At: m.now.Add(time.Second)})
+	d.History = append(d.History, pullrequest.Pushed{Kind: "commit", Oid: "def5678", Headline: "Again", Author: "bob", At: m.now.Add(time.Second)})
 	if n := m.newsOf(r); !m.unseen(r) || len(n.fresh.History) != 1 {
 		t.Errorf("a push since: %+v", n.fresh)
 	}
@@ -339,9 +340,9 @@ func TestNewsPending(t *testing.T) {
 	m, r := newsModel(t)
 	d := m.details[detailKey(r)]
 	d.Reviews, d.History, r.Said = nil, nil, 0
-	d.Threads = []thread{
+	d.Threads = []pullrequest.Thread{
 		{ID: "t1", Comment: "k1", Path: "rate.rb", Line: 3, Author: "bob", Body: "Why round here?", Resolved: true,
-			Comments: []comment{{ID: "k2", Author: "me", Body: "For the cents", Mine: true, Draft: true}}},
+			Comments: []pullrequest.Comment{{ID: "k2", Author: "me", Body: "For the cents", Mine: true, Draft: true}}},
 		{ID: "t2", Comment: "k3", Path: "rate.rb", Line: 9, Author: "me", Body: "Name it", Mine: true, Draft: true}}
 	pickKey(t, m, r.Key)
 	if n := m.newsOf(r); m.shownTab() != tabNews || n.new || n.count() != 0 {
@@ -372,14 +373,17 @@ func TestNewsOnRow(t *testing.T) {
 	d := m.details[detailKey(r)]
 	marks := func(r *board.Row) string { return m.marks(r, false, plainly, 0) }
 	r.Threads, r.Comments, r.Drafts, r.Said = 0, 0, 0, 0
-	bob, mine := d.Threads, []thread{{ID: "t2", Mine: true, Draft: true}}
+	bob, mine := d.Threads, []pullrequest.Thread{{ID: "t2", Mine: true, Draft: true}}
 	none := *d
 	none.Threads, none.Reviews, none.History = nil, nil, nil
 	for want, set := range map[string]func(){
-		glyphs.Thread + " 1":       func() { d.Threads = bob },
-		glyphs.Comment + " 2":      func() { d.Comments = []comment{{Body: "x"}}; d.Reviews = []review{{State: "COMMENTED", Body: "x"}} },
+		glyphs.Thread + " 1": func() { d.Threads = bob },
+		glyphs.Comment + " 2": func() {
+			d.Comments = []pullrequest.Comment{{Body: "x"}}
+			d.Reviews = []pullrequest.Review{{State: "COMMENTED", Body: "x"}}
+		},
 		glyphs.DraftComment + " 1": func() { d.Threads = mine },
-		gUnseen + " ":              func() { d.Reviews = []review{{State: "APPROVED", At: m.now}} },
+		gUnseen + " ":              func() { d.Reviews = []pullrequest.Review{{State: "APPROVED", At: m.now}} },
 	} {
 		*d = none
 		if got := marks(r); strings.Contains(got, want) || m.newsOf(r).any() {

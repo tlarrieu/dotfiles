@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"slices"
@@ -17,7 +18,7 @@ import (
 
 // news: as details, drawn as the Activity tab's. new: some of what waits too
 type news struct {
-	pending        []thread // with drafts of mine
+	pending        []pullrequest.Thread // with drafts of mine
 	waiting, fresh detail
 	ticket         ticketNews
 	new            bool
@@ -71,8 +72,7 @@ func newsIn(d *detail, since time.Time, pushes bool, me string) news {
 		}
 		waits := !t.Resolved && !t.Draft && !t.Acked && !last
 		n.new = n.new || waits && isNew(at)
-		if t.Draft || slices.ContainsFunc(t.Comments, func(c comment) bool { return c.Draft }) {
-			t.Unfolded = true // resolved meanwhile: my draft in it still to see
+		if t.Draft || slices.ContainsFunc(t.Comments, func(c pullrequest.Comment) bool { return c.Draft }) {
 			n.pending = append(n.pending, t)
 		} else if waits {
 			n.waiting.Threads = append(n.waiting.Threads, t)
@@ -286,6 +286,14 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 		told(fresh, n.ticket.fresh, n.ticket.changes)
 		return out, stops
 	}
+	if len(n.pending) > 0 {
+		threads := unfolded(n.pending, "")
+		for i := range threads {
+			threads[i].unfolded = true // resolved meanwhile: my draft in it still to see
+		}
+		lines, at := activityOf(&detail{}, threads, width, m.now, since, "")
+		part(theme.Bold.Render("Your pending review")+theme.Dim.Render(" · v: submit"), lines, at)
+	}
 	told := func(title string, d *detail) {
 		if len(d.Threads)+len(d.Reviews)+len(d.Comments)+len(d.History) > 0 {
 			lines, at := activityStops(d, width, m.now, since, "")
@@ -295,7 +303,6 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 	if detailRow(r).Group == board.Review { // between others too
 		waiting = theme.Bold.Render("Still open")
 	}
-	told(theme.Bold.Render("Your pending review")+theme.Dim.Render(" · v: submit"), &detail{Threads: n.pending})
 	told(waiting, &n.waiting)
 	told(fresh, &n.fresh)
 	return out, stops

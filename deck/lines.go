@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"slices"
@@ -417,7 +418,7 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 			side = first.side + ":" + last.side
 		}
 	}
-	t := thread{Path: path, Line: last.num, Side: last.side, Body: text, At: m.now, Draft: true, Mine: true,
+	t := pullrequest.Thread{Path: path, Line: last.num, Side: last.side, Body: text, At: m.now, Draft: true, Mine: true,
 		Author: m.myAuthor(r)}
 	t.Start = rangeStart(first, last)
 	if m.lines != nil {

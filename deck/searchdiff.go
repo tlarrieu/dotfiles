@@ -88,7 +88,7 @@ func (m *model) diffFolds(q string) []ui.Fold {
 }
 
 func (m *model) threadMatches(t thread, q string) int {
-	t.Unfolded = true
+	t.unfolded = true
 	lines, _ := threadInlineStops(t, ui.Wide, m.now, time.Time{})
 	return ui.MatchesIn(lines, q)
 }
@@ -109,7 +109,7 @@ func (m *model) talkMatches(f diffFile, threads []thread, q string) int {
 	placed := map[int]bool{}
 	for _, h := range f.hunks {
 		for i, t := range threads {
-			if !placed[i] && !t.MarkOnly && !onFile(t) && threadAt(t, h.lines) >= 0 {
+			if !placed[i] && !t.markOnly && !onFile(t) && threadAt(t, h.lines) >= 0 {
 				placed[i] = true
 				n += m.threadMatches(t, q)
 			}
@@ -117,8 +117,8 @@ func (m *model) talkMatches(f diffFile, threads []thread, q string) int {
 	}
 	for _, t := range threads {
 		switch {
-		case t.MarkOnly:
-		case t.Note > 0 && t.Outdated:
+		case t.markOnly:
+		case t.note > 0 && t.Outdated:
 			lines, _ := threadWithCodeStops(t, ui.Wide, m.now, time.Time{})
 			n += ui.MatchesIn(lines, q)
 		case onFile(t):

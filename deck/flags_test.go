@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/notes"
+	"deck/pullrequest"
 )
 
 func TestFlagEnabled(t *testing.T) {
@@ -48,9 +49,9 @@ func TestFlagEnabled(t *testing.T) {
 
 // Comments to acknowledge too: asked which; merged, its details tell them
 func TestFlagOrComments(t *testing.T) {
-	const pull = "https://github.com/acme/api/pull/12"
+	const page = "https://github.com/acme/api/pull/12"
 	flagged := func(m *model, key string) {
-		m.setNote(key, "", notes.Deployed(notes.AddFlags("", []notes.Flag{{Name: "a__new"}}, "12", pull), pull, time.Time{}))
+		m.setNote(key, "", notes.Deployed(notes.AddFlags("", []notes.Flag{{Name: "a__new"}}, "12", page), page, time.Time{}))
 		m.selected().ToEnable = []string{"a__new"}
 	}
 	ticked := func(m *model, key string) bool { return strings.Contains(m.notes[key], "[x] `a__new`") }
@@ -60,10 +61,10 @@ func TestFlagOrComments(t *testing.T) {
 		d   detail
 		ask bool
 	}{
-		"a comment":          {detail{Comments: []comment{{Author: "ada", Body: "Why?"}}}, true},
-		"a thread":           {detail{Threads: []thread{{Author: "ada", Body: "Why?"}}}, true},
-		"answered":           {detail{Comments: []comment{{Author: "ada"}, {Mine: true}}}, false},
-		"handled":            {detail{Comments: []comment{{Author: "ada", Acked: true}}, Threads: []thread{{Acked: true}, {Resolved: true}}}, false},
+		"a comment":          {detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{Author: "ada", Body: "Why?"}}}}, true},
+		"a thread":           {detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Author: "ada", Body: "Why?"}}}}, true},
+		"answered":           {detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{Author: "ada"}, {Mine: true}}}}, false},
+		"handled":            {detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{Author: "ada", Acked: true}}, Threads: []pullrequest.Thread{{Acked: true}, {Resolved: true}}}}, false},
 		"details not in yet": {detail{}, false},
 	} {
 		m, s := demoModel(t)

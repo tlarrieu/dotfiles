@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/ui"
 	"slices"
 	"strings"
@@ -109,8 +110,8 @@ func TestCommentPR(t *testing.T) {
 // a bot's comment is quoted, its author not mentioned.
 func TestThreadAnswer(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
-	th := thread{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
-		Comments: []comment{{At: at.Add(time.Minute)}, {Author: "me", Body: "my draft reply", At: at.Add(time.Hour), Draft: true}}}
+	th := pullrequest.Thread{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
+		Comments: []pullrequest.Comment{{At: at.Add(time.Minute)}, {Author: "me", Body: "my draft reply", At: at.Add(time.Hour), Draft: true}}}
 	got := threadAnswer(th)
 	if got.thread != "t2" || !got.at.Equal(at.Add(time.Minute)) {
 		t.Errorf("%+v", got)

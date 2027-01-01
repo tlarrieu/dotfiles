@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"fmt"
@@ -202,9 +203,9 @@ func TestDiffTabCards(t *testing.T) {
 // on lines not shown: on the Activity tab alone
 func TestDiffTabThreads(t *testing.T) {
 	now := time.Now()
-	threads := []thread{
+	threads := []pullrequest.Thread{
 		{Path: "app/models/invoice.rb", Line: 12, Start: 11, Side: "RIGHT", Author: "bob", Body: "Clamp it in the model?", At: now,
-			Replies: 1, Comments: []comment{{Author: "me", Body: "Done", At: now}}},
+			Replies: 1, Comments: []pullrequest.Comment{{Author: "me", Body: "Done", At: now}}},
 		{Path: "app/models/invoice.rb", Line: 13, Side: "RIGHT", Author: "carol", Body: "ok", Resolved: true, Replies: 2},
 		{Path: "app/models/invoice.rb", Line: 11, Side: "LEFT", Author: "dave", Body: "Why not keep sum?", At: now},
 		{Path: "app/models/invoice.rb", Line: 40, Side: "RIGHT", Author: "erin", Body: "Old remark", At: now, Outdated: true,
@@ -238,7 +239,7 @@ func TestDiffTabThreads(t *testing.T) {
 	}
 	// A line two threads are on takes the most pressing one's color: open, a
 	// draft, resolved.
-	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
+	open1, draft, done := thread{}, thread{Thread: pullrequest.Thread{Draft: true}}, thread{Thread: pullrequest.Thread{Resolved: true}}
 	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
 		threadBar(open1).GetForeground() != theme.Cyan.GetForeground() || threadBar(done).GetForeground() != theme.Dim.GetForeground() || threadBar(draft).GetForeground() != theme.Cyan.GetForeground() {
 		t.Error("not open first, then drafts, then resolved")

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"deck/ui"
 	"slices"
 	"strconv"
@@ -188,11 +189,11 @@ func (m *model) requestNow(r *board.Row, items []ui.PickItem, added, removed []s
 		if team {
 			name = it.Label
 		}
-		at := slices.IndexFunc(d.Reviewers, func(v reviewer) bool { return v.Team == team && v.Name == name })
+		at := slices.IndexFunc(d.Reviewers, func(v pullrequest.Reviewer) bool { return v.Team == team && v.Name == name })
 		asked := at >= 0 && (team || d.Reviewers[at].State == "REQUESTED")
 		switch {
 		case slices.Contains(added, it.Value) && at < 0:
-			d.Reviewers = append(d.Reviewers, reviewer{Name: name, Team: team, Bot: it.Group == "Bots", State: "REQUESTED"})
+			d.Reviewers = append(d.Reviewers, pullrequest.Reviewer{Name: name, Team: team, Bot: it.Group == "Bots", State: "REQUESTED"})
 		case slices.Contains(added, it.Value):
 			d.Reviewers[at].Again = !asked
 		case slices.Contains(removed, it.Value) && asked:

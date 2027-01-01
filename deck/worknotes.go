@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"fmt"
@@ -311,8 +312,8 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 		if b != nil && !n.outdated && b.path == n.path && b.first == n.first && b.last == n.last {
 			continue
 		}
-		t := thread{Path: n.path, Line: n.last.num, Side: n.last.side, Body: n.text, Mine: true, Author: "me",
-			Note: n.id, NoteSent: n.sent, Outdated: n.outdated}
+		t := thread{note: n.id, noteSent: n.sent,
+			Thread: pullrequest.Thread{Path: n.path, Line: n.last.num, Side: n.last.side, Body: n.text, Mine: true, Author: "me", Outdated: n.outdated}}
 		t.Start = rangeStart(n.first, n.last)
 		if n.outdated && len(n.code) > 0 {
 			for _, l := range n.code {

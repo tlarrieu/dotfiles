@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func TestRefreshFailed(t *testing.T) {
 		}
 	}
 	d := m.details["pr:acme/api#4127"]
-	landed(m.details, "pr:acme/api#4127", &detail{Checks: d.Checks}, "", m.now)
+	landed(m.details, "pr:acme/api#4127", &detail{Details: pullrequest.Details{Checks: d.Checks}}, "", m.now)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.gen++
 	if shown(m, "Could not fetch it") {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"math"
@@ -21,7 +22,7 @@ var reactionFaces = []struct{ content, emoji, name string }{
 	{"ROCKET", "🚀", "Rocket"}, {"EYES", "👀", "Eyes"},
 }
 
-func reactionLine(rs []reaction, width int) string {
+func reactionLine(rs []pullrequest.Reaction, width int) string {
 	var parts []string
 	for _, f := range reactionFaces {
 		for _, r := range rs {
@@ -41,7 +42,7 @@ func reactionLine(rs []reaction, width int) string {
 	return ui.Cut(strings.Join(parts, "  "), width)
 }
 
-func headReactions(head string, rs []reaction) string {
+func headReactions(head string, rs []pullrequest.Reaction) string {
 	if l := reactionLine(rs, math.MaxInt); l != "" {
 		return head + theme.Dim.Render(" · ") + l
 	}
@@ -49,7 +50,7 @@ func headReactions(head string, rs []reaction) string {
 }
 
 // reactionsOf: id's reactions in d, where they're kept; nil: nothing there.
-func reactionsOf(d *detail, id string) *[]reaction {
+func reactionsOf(d *detail, id string) *[]pullrequest.Reaction {
 	if id == "" {
 		return nil
 	}
@@ -77,7 +78,7 @@ func reactionsOf(d *detail, id string) *[]reaction {
 	return nil
 }
 
-func reacted(rs []reaction, content string, add bool) []reaction {
+func reacted(rs []pullrequest.Reaction, content string, add bool) []pullrequest.Reaction {
 	out := slices.Clone(rs)
 	for i := range out {
 		if out[i].Content != content || out[i].Mine == add {
@@ -95,7 +96,7 @@ func reacted(rs []reaction, content string, add bool) []reaction {
 		return out
 	}
 	if add {
-		out = append(out, reaction{Content: content, Count: 1, Mine: true})
+		out = append(out, pullrequest.Reaction{Content: content, Count: 1, Mine: true})
 	}
 	return out
 }

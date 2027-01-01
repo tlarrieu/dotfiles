@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/glyphs"
+	"deck/pullrequest"
 	"strings"
 	"testing"
 
@@ -59,8 +60,8 @@ func TestSubmitReviewDetailsDrafts(t *testing.T) {
 	m, _ := demoModel(t)
 	withDrafts(t, m, "pr:acme/api#4120", 1)
 	d := m.details["pr:acme/api#4120"]
-	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Draft: true},
-		thread{ID: "t8", Path: "b.rb", Line: 5, Comments: []comment{{Body: "Sure", Draft: true}}})
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "t9", Path: "a.rb", Line: 3, Draft: true},
+		pullrequest.Thread{ID: "t8", Path: "b.rb", Line: 5, Comments: []pullrequest.Comment{{Body: "Sure", Draft: true}}})
 	press(m, "v")
 	if m.picker == nil || !strings.Contains(ansi.Strip(m.picker.Title), "2 drafts") {
 		t.Errorf("details' drafts: %+v", m.picker)

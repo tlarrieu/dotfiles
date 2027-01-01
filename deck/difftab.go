@@ -442,10 +442,10 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		// under it.
 		diffMarksOf.codes = append(diffMarksOf.codes, codeRow{at: len(out) + 1, hunk: -1, path: f.path, file: true})
 		for _, t := range byPath[f.path] {
-			if t.MarkOnly {
+			if t.markOnly {
 				continue
 			}
-			if t.Note > 0 && t.Outdated { // a note whose code's gone: shown as it was
+			if t.note > 0 && t.Outdated { // a note whose code's gone: shown as it was
 				inline, at := threadWithCodeStops(t, inner, now, seen)
 				card = append(card, ui.CardRule)
 				stops = append(stops, grouped(shifted(at, len(card)), &group)...)
@@ -483,7 +483,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				}
 				if at := threadAt(t, lines); at >= 0 {
 					placed[i] = true
-					if !t.MarkOnly {
+					if !t.markOnly {
 						after[at] = append(after[at], t)
 					}
 					for _, k := range markThread(t, lines, at) {
@@ -610,9 +610,9 @@ func markThread(t thread, lines []ui.DiffLine, at int) []int {
 // diff: magenta, the agent; cyan, GitHub. Dimmed once sent, or resolved
 func threadBar(t thread) lipgloss.Style {
 	switch {
-	case t.Resolved && !t.Draft || t.NoteSent:
+	case t.Resolved && !t.Draft || t.noteSent:
 		return theme.Dim
-	case t.Note > 0 || t.ToAgent:
+	case t.note > 0 || t.toAgent:
 		return theme.Magenta
 	}
 	return theme.Cyan
@@ -620,9 +620,9 @@ func threadBar(t thread) lipgloss.Style {
 
 func threadRank(t thread) int {
 	switch {
-	case t.Draft, t.Note > 0 && !t.NoteSent:
+	case t.Draft, t.note > 0 && !t.noteSent:
 		return 2
-	case t.NoteSent, t.Resolved:
+	case t.noteSent, t.Resolved:
 		return 1
 	}
 	return 3
@@ -664,7 +664,9 @@ func allDimmed(lines []string) []string {
 
 // sending: my draft written here, not yet taken by GitHub (no id yet), or
 // edited here. Shown at once.
-func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
+func sending(t thread) bool {
+	return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending
+}
 
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), theme.Accent.Render(glyphs.GitHub+" open")
@@ -685,7 +687,7 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		return lead + theme.Dim.Render(side) + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + theme.Dim.Render(side)
 	}
 	top, bottom := lead+theme.Dim.Render("╭"+strings.Repeat(across, card-2)+"╮"), lead+theme.Dim.Render("╰"+strings.Repeat(across, card-2)+"╯")
-	if t.Resolved && !t.Unfolded {
+	if t.Resolved && !t.unfolded {
 		said := ""
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
@@ -699,9 +701,9 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	for i, s := range talk {
 		from := len(out)
 		lines := s.lines
-		if i == 0 && t.Note > 0 {
+		if i == 0 && t.note > 0 {
 			head := theme.Accent.Render(gAgents + " not sent")
-			if t.NoteSent {
+			if t.noteSent {
 				lines, head = allDimmed(lines), theme.Dim.Render(gAgents+" sent")
 			}
 			out = append(out, row(head), rule)

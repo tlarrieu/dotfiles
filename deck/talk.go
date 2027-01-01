@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/pullrequest"
 	"deck/ui"
 	"slices"
 	"strconv"
@@ -71,8 +72,8 @@ func boxed(stops []stop, n int) []stop {
 
 // threadStop: the stop on t's comment i (0: its first, then its replies)
 func threadStop(t thread, i, from, to, left, right int) stop {
-	if t.Note > 0 { // deck's own: nothing of GitHub's
-		return stop{from: from, to: to, left: left, right: right, key: "note\x00" + itoa(t.Note), note: t.Note}
+	if t.note > 0 { // deck's own: nothing of GitHub's
+		return stop{from: from, to: to, left: left, right: right, key: "note\x00" + itoa(t.note), note: t.note}
 	}
 	s := stop{from: from, to: to, left: left, right: right, key: t.Comment, url: t.URL}
 	if i > 0 && i <= len(t.Comments) {
@@ -86,9 +87,9 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	case t.ID == "":
 		s.why = "Nothing to reply in there"
 	default:
-		s.reply = threadAnswer(t)
+		s.reply = threadAnswer(t.Thread)
 	}
-	mine, isMine := threadMine(t, i)
+	mine, isMine := threadMine(t.Thread, i)
 	if isMine {
 		s.edit = &mine
 	}
@@ -131,7 +132,7 @@ func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time,
 
 // hiddenStop: a hidden one on GitHub: its link alone, nothing to answer. A
 // quiet one's too, but it can be hidden there
-func hiddenStop(h review) stop {
+func hiddenStop(h pullrequest.Review) stop {
 	if h.Hidden == "" {
 		return stop{from: 0, to: 1, full: true, key: h.ID, url: h.URL, why: "Nothing to answer there", hide: h.ID, fold: h.ID}
 	}
@@ -194,13 +195,21 @@ func (m *model) talkOpen() string {
 	return m.talk.open
 }
 
-func unfolded(threads []thread, open string) []thread {
-	if open == "" {
-		return threads
-	}
-	out := slices.Clone(threads)
-	for i := range out {
-		out[i].Unfolded = out[i].Resolved && out[i].ID == open
+// thread: one as it's drawn: GitHub's, or a note of mine on an agent's work
+type thread struct {
+	pullrequest.Thread
+	unfolded bool // resolved, shown in full all the same
+	markOnly bool // its lines' bar alone, no card: a box open, a draft left
+	toAgent  bool // markOnly: a note's lines
+	note     int  // a note's id (0: GitHub's)
+	noteSent bool // dimmed
+}
+
+// unfolded: open: the id of the resolved one shown in full ("": none)
+func unfolded(threads []pullrequest.Thread, open string) []thread {
+	out := make([]thread, len(threads))
+	for i, t := range threads {
+		out[i] = thread{Thread: t, unfolded: open != "" && t.Resolved && t.ID == open}
 	}
 	return out
 }
@@ -433,7 +442,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 	return nil
 }
 
-func (m *model) threadOf(r *board.Row, id string) *thread {
+func (m *model) threadOf(r *board.Row, id string) *pullrequest.Thread {
 	if d := m.details[detailKey(r)]; d != nil {
 		for i := range d.Threads {
 			if d.Threads[i].ID == id {
@@ -457,7 +466,7 @@ func hide(d *detail, id, why string) {
 	for i, c := range d.Comments {
 		if c.ID == id {
 			d.Comments = slices.Delete(slices.Clone(d.Comments), i, i+1)
-			d.Hidden = append(slices.Clone(d.Hidden), review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: why, URL: c.URL})
+			d.Hidden = append(slices.Clone(d.Hidden), pullrequest.Review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: why, URL: c.URL})
 			return
 		}
 	}
@@ -483,7 +492,7 @@ func unhide(d *detail, id string) {
 		}
 		d.Hidden = slices.Delete(slices.Clone(d.Hidden), i, i+1)
 		if h.State == "" { // a comment's: no state
-			d.Comments = append(slices.Clone(d.Comments), comment{ID: h.ID, Author: h.Author, Bot: h.Bot, Body: h.Body, At: h.At, Mine: h.Mine, URL: h.URL})
+			d.Comments = append(slices.Clone(d.Comments), pullrequest.Comment{ID: h.ID, Author: h.Author, Bot: h.Bot, Body: h.Body, At: h.At, Mine: h.Mine, URL: h.URL})
 		} else {
 			h.Hidden = ""
 			d.Reviews = append(slices.Clone(d.Reviews), h)
@@ -620,7 +629,7 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 	if d == nil {
 		return nil
 	}
-	var before []thread
+	var before []pullrequest.Thread
 	m.confirm = &confirm{about: syncKey(r), title: headed("delete draft on ", rowRef(r)), said: saidOf(d, id), yes: "Confirm",
 		onYes: func() tea.Cmd {
 			return m.talkChange(r, func(d *detail) { before, d.Threads = d.Threads, dropDraft(d.Threads, id) },
@@ -680,24 +689,24 @@ func saidOf(d *detail, id string) []said {
 
 // deleteMine: at once on its tab, back if GitHub won't.
 func (m *model) deleteMine(r *board.Row, id string) tea.Cmd {
-	var threads []thread
-	var comments []comment
+	var threads []pullrequest.Thread
+	var comments []pullrequest.Comment
 	return m.talkChange(r, func(d *detail) {
 		threads, comments = d.Threads, d.Comments
-		d.Threads = slices.DeleteFunc(dropDraft(d.Threads, id), func(t thread) bool { return t.Comment == id })
-		d.Comments = slices.DeleteFunc(slices.Clone(d.Comments), func(c comment) bool { return c.ID == id })
+		d.Threads = slices.DeleteFunc(dropDraft(d.Threads, id), func(t pullrequest.Thread) bool { return t.Comment == id })
+		d.Comments = slices.DeleteFunc(slices.Clone(d.Comments), func(c pullrequest.Comment) bool { return c.ID == id })
 	}, func(d *detail) { d.Threads, d.Comments = threads, comments }, "github_delete_comment", id)
 }
 
 // dropDraft: a copy of threads without the draft; the details' own kept to
 // take it back
-func dropDraft(threads []thread, id string) []thread {
-	var out []thread
+func dropDraft(threads []pullrequest.Thread, id string) []pullrequest.Thread {
+	var out []pullrequest.Thread
 	for _, t := range threads {
 		if t.Comment == id && t.Draft {
 			continue
 		}
-		if i := slices.IndexFunc(t.Comments, func(c comment) bool { return c.ID == id }); i >= 0 {
+		if i := slices.IndexFunc(t.Comments, func(c pullrequest.Comment) bool { return c.ID == id }); i >= 0 {
 			t.Comments = slices.Delete(slices.Clone(t.Comments), i, i+1)
 			t.Replies = max(t.Replies-1, 0)
 		}

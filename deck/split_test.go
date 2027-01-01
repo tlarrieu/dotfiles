@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"deck/ui"
 	"fmt"
 	"strings"
@@ -33,7 +34,7 @@ func inStop(lines []string, s stop) string {
 // Wide enough, a hunk splits: old code left, new right; narrower, unified.
 func TestSplitHunk(t *testing.T) {
 	now := time.Now()
-	threads := []thread{
+	threads := []pullrequest.Thread{
 		{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Side: "RIGHT", Author: "bob", Body: "Clamp it?", At: now},
 		{ID: "T2", Comment: "K2", Path: "app/models/invoice.rb", Line: 11, Side: "LEFT", Author: "dave", Body: "Why not keep sum?", At: now},
 	}
@@ -106,7 +107,7 @@ func TestSplitColored(t *testing.T) {
 // A thread on new code over a kept line is marked on the right alone.
 func TestSplitMarksKept(t *testing.T) {
 	now := time.Now()
-	threads := []thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}
+	threads := []pullrequest.Thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}
 	lines, _ := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
 	half := ui.Width(lines[0]) / 2
 	for _, l := range strings.Split(plainText(lines), "\n") {

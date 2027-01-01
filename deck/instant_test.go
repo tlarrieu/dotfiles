@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/ui"
 	"errors"
 	"fmt"
@@ -22,13 +23,13 @@ func instantModel(t *testing.T) (*model, *stubs) {
 	r := rowOf(t, m, "pr:acme/api#4120")
 	r.Threads, r.Comments, r.Drafts, r.Mention = 1, 1, 2, "c9"
 	m.details[detailKey(r)] = &detail{
-		Threads: []thread{
+		Details: pullrequest.Details{Threads: []pullrequest.Thread{
 			{ID: "t1", Comment: "k1", Review: "r1", Path: "a.rb", Line: 3, Author: "bob", Body: "Why?", Mine: false,
-				Comments: []comment{{ID: "k2", Author: "me", Body: "So", Mine: true, Draft: true}}},
+				Comments: []pullrequest.Comment{{ID: "k2", Author: "me", Body: "So", Mine: true, Draft: true}}},
 			{ID: "t2", Comment: "k3", Review: "r2", Path: "a.rb", Line: 9, Author: "me", Body: "Name it", Mine: true, Draft: true}},
-		Comments:  []comment{{ID: "c1", Author: "bob", Body: "Ready"}},
-		Reviewers: []reviewer{{Name: "me", State: "REQUESTED"}},
-		fetched:   fetched{at: m.now}}
+			Comments:  []pullrequest.Comment{{ID: "c1", Author: "bob", Body: "Ready"}},
+			Reviewers: []pullrequest.Reviewer{{Name: "me", State: "REQUESTED"}}},
+		fetched: fetched{at: m.now}}
 	return m, s
 }
 
@@ -168,7 +169,7 @@ func TestInstantOvertaken(t *testing.T) {
 	r := rowOf(t, m, "pr:acme/api#4120")
 	key := detailKey(r)
 	behind := func() detailMsg {
-		return detailMsg{key: key, d: &detail{Threads: []thread{{ID: "t2", Mine: true, Draft: true}}}}
+		return detailMsg{key: key, d: &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{ID: "t2", Mine: true, Draft: true}}}}}
 	}
 	drafts := func() bool { return strings.Contains(m.marks(r, false, plainly, 0), glyphs.DraftComment) }
 	m.fetching[key] = true
@@ -260,7 +261,9 @@ func TestDetailsUndone(t *testing.T) {
 		d.Comments[i].Acked = true
 		return undo
 	}
-	fresh := func() *detail { return &detail{Comments: []comment{{ID: "a"}, {ID: "b"}}} }
+	fresh := func() *detail {
+		return &detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{ID: "a"}, {ID: "b"}}}}
+	}
 	d := fresh()
 	first, second := change(d, 0), change(d, 1)
 	second()

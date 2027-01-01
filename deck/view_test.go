@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"strings"
@@ -377,7 +378,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 
 // Not counted, but failing the CI all the same
 func TestChecksCancelled(t *testing.T) {
-	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "PENDING"},
+	checks := []pullrequest.Check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "PENDING"},
 		{Name: "Ruby tests (2)", State: "FAILURE"}, {Name: "Ruby tests (3)", State: "CANCELLED"}}
 	lines := plainText(checkLines(checks, 60))
 	failed, cancelled, running := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, glyphs.Canceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
@@ -390,7 +391,7 @@ func TestChecksCancelled(t *testing.T) {
 	if n := checksCount(checks[:2]); n != 0 {
 		t.Errorf("none failing: counted %d, want none", n)
 	}
-	if ci, _ := checksCI(checks[:2]); ci != "FAILURE" {
+	if ci, _ := pullrequest.CI(checks[:2]); ci != "FAILURE" {
 		t.Errorf("CI %s", ci)
 	}
 }

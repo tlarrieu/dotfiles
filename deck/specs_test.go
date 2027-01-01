@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"fmt"
 	"slices"
 	"strings"
@@ -59,8 +60,8 @@ func specsDiff(paths ...string) *rowDiff {
 
 // layoutOf: the Code tab's files as laid out, a word each: its path, its way
 // (=: in full, -: a line, ~: faded, !: untested)
-func layoutOf(d *rowDiff, threads []thread, view codeView) string {
-	entries, hidden := codeLayout(d, threads, view)
+func layoutOf(d *rowDiff, threads []pullrequest.Thread, view codeView) string {
+	entries, hidden := codeLayout(d, unfolded(threads, ""), view)
 	var out []string
 	for _, e := range entries {
 		way := "="
@@ -87,7 +88,7 @@ func TestSpecsLayout(t *testing.T) {
 		"lib/money.rb", "+lib/rate.rb", "app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
 		"spec/models/invoice/total_spec.rb")
 	view := codeView{noise: noiseMatcher([]string{"*.png"}), specs: noiseMatcher(settings.DefaultSpecs)}
-	threads := []thread{{ID: "T1", Path: "spec/models/invoice_spec.rb", Line: 2}}
+	threads := []pullrequest.Thread{{ID: "T1", Path: "spec/models/invoice_spec.rb", Line: 2}}
 	want := "=app/models/invoice.rb -spec/models/invoice_spec.rb -spec/factories/invoices.rb =lib/money.rb =lib/rate.rb " +
 		"=app/controllers/returns_controller.rb -spec/requests/returns_controller_spec.rb -spec/models/invoice/total_spec.rb ~logo.png"
 	if got := layoutOf(d, threads, view); got != want {
@@ -103,7 +104,7 @@ func TestSpecsLayout(t *testing.T) {
 	if got := layoutOf(d, threads, view); got != want {
 		t.Errorf("a file at a time:\n%s\nwant\n%s", got, want)
 	}
-	entries, _ := codeLayout(d, threads, view)
+	entries, _ := codeLayout(d, unfolded(threads, ""), view)
 	if e := entries[1]; !e.spec || e.of != "app/models/invoice.rb" || entries[0].specs != 1 || entries[2].of != "" || !entries[2].spec {
 		t.Errorf("pairs: %+v", entries[:3])
 	}

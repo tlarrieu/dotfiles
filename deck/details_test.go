@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/source"
 	"deck/theme"
 	"deck/transcript"
@@ -298,13 +299,13 @@ func TestChildDetails(t *testing.T) {
 // apart, events apart. A force-push has no stop.
 func TestActivityPushes(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-2 * time.Hour)}},
-		History: []pushed{
+	d := &detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-2 * time.Hour)}},
+		History: []pullrequest.Pushed{
 			{Kind: "commit", Oid: "aaa1111", Headline: "Start it", Author: "ada", At: now.Add(-3 * time.Hour)},
 			{Kind: "commit", Oid: "bbb2222", Headline: "Test it", Author: "ada", At: now.Add(-3*time.Hour + time.Minute)},
 			{Kind: "force", Oid: "ccc3333", Before: "bbb2222", Author: "ada", At: now.Add(-90 * time.Minute)},
 			{Kind: "commit", Oid: "ddd4444", Headline: "Fix it", Author: "ada", At: now.Add(-time.Hour)},
-		}}
+		}}}
 	lines, stops := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
 	inOrder(t, v, glyphs.BulletTie+" ada pushed 2 commits · 2h ago", "\n  ├─"+glyphs.BulletEnd+" aaa1111 Start it", "\n  ╰─"+glyphs.BulletEnd+" bbb2222 Test it", "╭",
@@ -319,11 +320,11 @@ func TestActivityPushes(t *testing.T) {
 // whole however long its title. Another's push, a comment, a force-push part them
 func TestActivityPushesJoined(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
-	commit := func(oid, headline, author string, hours int) pushed {
-		return pushed{Kind: "commit", Oid: oid, Headline: headline, Author: author, At: now.Add(-time.Duration(hours) * time.Hour)}
+	commit := func(oid, headline, author string, hours int) pullrequest.Pushed {
+		return pullrequest.Pushed{Kind: "commit", Oid: oid, Headline: headline, Author: author, At: now.Add(-time.Duration(hours) * time.Hour)}
 	}
-	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-150 * time.Minute)}},
-		History: []pushed{
+	d := &detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-150 * time.Minute)}},
+		History: []pullrequest.Pushed{
 			commit("aaa1111", "Start it", "ada", 9),
 			commit("bbb2222", strings.Repeat("long ", 30), "ada", 8),
 			commit("ccc3333", "Test it", "ada", 7),
@@ -332,7 +333,7 @@ func TestActivityPushesJoined(t *testing.T) {
 			commit("fff6666", "Name it", "ada", 3),
 			commit("abc7777", "Answer", "ada", 2),
 			{Kind: "force", Oid: "abd8888", Before: "abc7777", Author: "ada", At: now.Add(-time.Hour)},
-		}}
+		}}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
 	inOrder(t, v, "ada pushed 3 commits\n", "├─"+glyphs.BulletEnd+" aaa1111 Start it · 9h ago\n", "├─"+glyphs.BulletEnd+" bbb2222 long", "… · 8h ago\n", "╰─"+glyphs.BulletEnd+" ccc3333 Test it · 7h ago\n",
@@ -351,14 +352,14 @@ func TestActivityPushesJoined(t *testing.T) {
 func TestActivityForcePushes(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	ago := func(minutes int) time.Time { return now.Add(-time.Duration(minutes) * time.Minute) }
-	d := &detail{History: []pushed{
+	d := &detail{Details: pullrequest.Details{History: []pullrequest.Pushed{
 		{Kind: "commit", Oid: "aaa1111", Headline: "Start it", Author: "ada", At: ago(300)},
 		{Kind: "force", Oid: "eee5555", Before: "fff6666", Author: "ada", At: ago(240)},
 		{Kind: "commit", Oid: "bbb2222", Headline: "Test it", Author: "dave", At: ago(181)},
 		{Kind: "commit", Oid: "ccc3333", Headline: "Fix it", Author: "ada", At: ago(181)},
 		{Kind: "force", Oid: "ccc3333", Before: "eee5555", Author: "ada", At: ago(180)},
 		{Kind: "commit", Oid: "ddd4444", Headline: "Name it", Author: "ada", At: ago(179)},
-	}}
+	}}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
 	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─"+glyphs.BulletEnd+" aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
@@ -383,7 +384,7 @@ func TestActivity(t *testing.T) {
 	}
 	// One acknowledged: still shown, marked
 	d := *m.details["pr:acme/api#4127"]
-	d.Comments = []comment{{Author: "dave", Body: "Deploying this needs the rates refreshed first", At: m.now, Acked: true}}
+	d.Comments = []pullrequest.Comment{{Author: "dave", Body: "Deploying this needs the rates refreshed first", At: m.now, Acked: true}}
 	if v := plainText(activityTab(&d, 100, m.now, time.Time{})); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
@@ -392,9 +393,9 @@ func TestActivity(t *testing.T) {
 	// another's thread is marked; neither counts as unresolved.
 	d = *m.details["pr:acme/api#4127"]
 	d.Threads = append(slices.Clone(d.Threads),
-		thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
-		thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
-	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true, Mine: true})
+		pullrequest.Thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
+		pullrequest.Thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
+	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), pullrequest.Comment{Author: "me", Body: "Agreed", At: m.now, Draft: true, Mine: true})
 	v = plainText(activityTab(&d, 100, m.now, time.Time{}))
 	inOrder(t, v, "bob changes requested", glyphs.Reply+" me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo")
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
@@ -416,9 +417,9 @@ func TestActivity(t *testing.T) {
 	for i := range 20 {
 		long = append(long, fmt.Sprintf("Paragraph %d.", i))
 	}
-	th := thread{Path: "a.rb", Line: 2, Author: "bob", Body: strings.Join(long, "\n\n"), At: m.now, Hunk: []string{"@@ -1,2 +1,2 @@", "+x"},
-		Comments: []comment{{Author: "alice", Body: strings.Join(long, "\n\n"), At: m.now}}}
-	lines, _ := threadLinesStops(th, 100, m.now, time.Time{})
+	th := pullrequest.Thread{Path: "a.rb", Line: 2, Author: "bob", Body: strings.Join(long, "\n\n"), At: m.now, Hunk: []string{"@@ -1,2 +1,2 @@", "+x"},
+		Comments: []pullrequest.Comment{{Author: "alice", Body: strings.Join(long, "\n\n"), At: m.now}}}
+	lines, _ := threadLinesStops(thread{Thread: th}, 100, m.now, time.Time{})
 	v = plainText(lines)
 	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
 		t.Errorf("comments clipped:\n%s", v)
@@ -432,7 +433,7 @@ func TestActivity(t *testing.T) {
 		t.Errorf("a reply not ruled apart in the card, its author atop, the bar along:\n%s", v)
 	}
 	d = *m.details["pr:acme/api#4127"]
-	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}
+	d.Comments = []pullrequest.Comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}
 	if v := plainText(activityTab(&d, 100, m.now, time.Time{})); !strings.Contains(v, "Paragraph 19.") {
 		t.Errorf("a comment clipped:\n%s", v)
 	}
@@ -446,14 +447,14 @@ func TestActivity(t *testing.T) {
 
 // Those not counted come after the others of their state.
 func TestChecksOrder(t *testing.T) {
-	d := &detail{Checks: []check{
+	d := &detail{Details: pullrequest.Details{Checks: []pullrequest.Check{
 		{Name: "green", State: "SUCCESS"},
 		{Name: "security-scan", State: "PENDING", Ignored: true},
 		{Name: "optional-green", State: "SUCCESS", Ignored: true},
 		{Name: "rspec", State: "FAILURE"},
 		{Name: "lint", State: "PENDING"},
 		{Name: "optional-red", State: "FAILURE", Ignored: true},
-	}}
+	}}}
 	var got []string
 	for _, l := range checksParts(d, 76)[0][2:] {
 		if f := strings.Fields(l); len(f) > 1 {
@@ -523,8 +524,8 @@ func TestReviewers(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	var walk func(rs []reviewer, in string)
-	walk = func(rs []reviewer, in string) {
+	var walk func(rs []pullrequest.Reviewer, in string)
+	walk = func(rs []pullrequest.Reviewer, in string) {
 		for _, r := range rs {
 			s := in + r.Name + ":" + r.State
 			if r.CodeOwner {
@@ -649,9 +650,9 @@ func TestPrefetch(t *testing.T) {
 // The checks' bar has a stretch per state (GitHub's order), as long as its
 // share, with a gap between them and a cell at least each.
 func TestChecksBar(t *testing.T) {
-	checks := []check{{State: "SUCCESS"}, {State: "SUCCESS"}, {State: "SUCCESS"}, {State: "FAILURE"}}
+	checks := []pullrequest.Check{{State: "SUCCESS"}, {State: "SUCCESS"}, {State: "SUCCESS"}, {State: "FAILURE"}}
 	for _, c := range []struct {
-		checks  []check
+		checks  []pullrequest.Check
 		skipped int
 		width   int
 		want    string // the stretches' lengths
@@ -673,35 +674,6 @@ func TestChecksBar(t *testing.T) {
 	}
 }
 
-// As GitHub's sidebar shows them: to the team asked just before them, if
-// they're a member. Asked long after: to none
-func TestAssignedBy(t *testing.T) {
-	asks := []teamAsk{{"tax-return", "2026-12-08T14:42:43Z"}, {"meta", "2026-12-08T14:42:43Z"},
-		{"tax-connect", "2026-12-08T14:42:44Z"}, {"back-end", "2026-12-08T14:42:49Z"}}
-	members := map[string][]string{"tilde": {"tax-return"}, "marie": {"tax-connect", "back-end"}, "ann": {"tax-connect"}}
-	requests := []rawRequest{
-		{Team: "tax-connect", Name: "Tax Connect", CodeOwner: true, At: "2026-12-08T14:42:44Z"},
-		{Login: "tilde", Name: "tilde", At: "2026-12-08T14:42:44Z"},
-		{Login: "marie", Name: "marie", At: "2026-12-08T14:42:45Z"},
-		{Login: "ann", Name: "ann", At: "2026-12-08T14:42:46Z"},
-		{Team: "back-end", Name: "Back-End only", At: "2026-12-08T14:42:49Z"},
-		{Login: "later", Name: "later", At: "2026-12-09T10:00:00Z"},
-	}
-	reviews := []rawReview{{Login: "vinc", State: "APPROVED", Teams: []struct{ Slug, Name string }{{"tax-return", "Tax return"}}}}
-	var got []string
-	for _, r := range reviewers(requests, reviews, asks, members) {
-		var under []string
-		for _, m := range r.Members {
-			under = append(under, m.Name)
-		}
-		got = append(got, r.Name+"["+strings.Join(under, " ")+"]")
-	}
-	want := "Tax Connect[marie ann] Back-End only[] Tax return[tilde vinc] later[]"
-	if strings.Join(got, " ") != want {
-		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
-	}
-}
-
 // Its description's thematic breaks rule across the card.
 func TestOverviewTab(t *testing.T) {
 	m, _ := demoModel(t)
@@ -720,7 +692,7 @@ func TestOverviewTab(t *testing.T) {
 	if lines := strings.Split(none, "\n"); len(lines) != 6 || !strings.Contains(lines[2], "No checks") || !strings.Contains(lines[4], "No description") {
 		t.Errorf("none:\n%s", none)
 	}
-	ruled := plainText(ui.CardBox(descriptionLines(&detail{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}, 36), 40))
+	ruled := plainText(ui.CardBox(descriptionLines(&detail{Details: pullrequest.Details{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}}, 36), 40))
 	if want := []string{"╭", "│ above", "├", "│ below", "╰"}; strings.Count(ruled, "\n") != len(want)-1 {
 		t.Errorf("a break: not a rule across it, no blank line around:\n%s", ruled)
 	} else {
@@ -735,22 +707,22 @@ func TestOverviewTab(t *testing.T) {
 // Those passed are counted by the title, not listed (but shards, and by
 // workflow); the others are.
 func TestChecksPassed(t *testing.T) {
-	text := func(checks ...check) string {
-		return plainText(checksParts(&detail{Checks: checks}, 60)[0])
+	text := func(checks ...pullrequest.Check) string {
+		return plainText(checksParts(&detail{Details: pullrequest.Details{Checks: checks}}, 60)[0])
 	}
-	green := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "rspec", State: "SUCCESS"}, check{Name: "docs", State: "SKIPPED"})
+	green := text(pullrequest.Check{Name: "lint", State: "SUCCESS"}, pullrequest.Check{Name: "rspec", State: "SUCCESS"}, pullrequest.Check{Name: "docs", State: "SKIPPED"})
 	if lines := strings.Split(green, "\n"); len(lines) != 2 || !strings.Contains(lines[0], "Checks 2 passed, 1 skipped") {
 		t.Errorf("all passing:\n%s", green)
 	}
-	cancelled := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "deploy", State: "CANCELLED"})
+	cancelled := text(pullrequest.Check{Name: "lint", State: "SUCCESS"}, pullrequest.Check{Name: "deploy", State: "CANCELLED"})
 	if !strings.Contains(cancelled, "1 passed") || !strings.Contains(cancelled, "deploy") || strings.Contains(cancelled, "lint") {
 		t.Errorf("one cancelled:\n%s", cancelled)
 	}
-	optional := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "approvals", State: "FAILURE", Ignored: true})
+	optional := text(pullrequest.Check{Name: "lint", State: "SUCCESS"}, pullrequest.Check{Name: "approvals", State: "FAILURE", Ignored: true})
 	if !strings.Contains(optional, "1 passed") || !strings.Contains(optional, "approvals") || strings.Contains(optional, "lint") {
 		t.Errorf("one not counted failing:\n%s", optional)
 	}
-	red := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "rspec", State: "FAILURE"})
+	red := text(pullrequest.Check{Name: "lint", State: "SUCCESS"}, pullrequest.Check{Name: "rspec", State: "FAILURE"})
 	if !strings.Contains(red, "1 passed") || strings.Contains(red, "lint") || !strings.Contains(red, "rspec") {
 		t.Errorf("one failing:\n%s", red)
 	}
@@ -758,10 +730,10 @@ func TestChecksPassed(t *testing.T) {
 
 // The lines add up to the title's counts.
 func TestChecksByWorkflow(t *testing.T) {
-	var checks []check
+	var checks []pullrequest.Check
 	add := func(workflow, state string, names ...string) {
 		for _, n := range names {
-			checks = append(checks, check{Name: n, State: state, Workflow: workflow})
+			checks = append(checks, pullrequest.Check{Name: n, State: state, Workflow: workflow})
 		}
 	}
 	add("Tests", "SUCCESS", "Ruby tests (1)", "Lint", "Types", "Ruby tests (2)", "Browser tests (1)")
@@ -772,7 +744,7 @@ func TestChecksByWorkflow(t *testing.T) {
 	add("Gems", "SKIPPED", "specs")
 	add("Labels", "SKIPPED", "label")
 	add("", "SUCCESS", "scan", "secrets")
-	lines := strings.Split(plainText(checksParts(&detail{Checks: checks}, 50)[0]), "\n")
+	lines := strings.Split(plainText(checksParts(&detail{Details: pullrequest.Details{Checks: checks}}, 50)[0]), "\n")
 	var got []string
 	for i, l := range lines {
 		if n := ui.Width(l); n > 50 {
@@ -799,20 +771,20 @@ func TestChecksCapped(t *testing.T) {
 	for _, c := range []struct{ running, workflows, lines int }{
 		{0, 15, 15}, {0, 16, 15}, {3, 12, 15}, {3, 20, 15}, {14, 5, 15}, {20, 5, 21},
 	} {
-		var checks []check
+		var checks []pullrequest.Check
 		for i := range c.running {
-			checks = append(checks, check{Name: fmt.Sprintf("job-%d", i), State: "PENDING"})
+			checks = append(checks, pullrequest.Check{Name: fmt.Sprintf("job-%d", i), State: "PENDING"})
 		}
 		passed, skipped := 0, 0
 		for i := range c.workflows {
 			for range i + 2 { // the first the smallest
-				checks = append(checks, check{Name: "a", State: "SUCCESS", Workflow: fmt.Sprintf("wf-%d", i)})
+				checks = append(checks, pullrequest.Check{Name: "a", State: "SUCCESS", Workflow: fmt.Sprintf("wf-%d", i)})
 				passed++
 			}
-			checks = append(checks, check{Name: "b", State: "SKIPPED", Workflow: fmt.Sprintf("wf-%d", i)})
+			checks = append(checks, pullrequest.Check{Name: "b", State: "SKIPPED", Workflow: fmt.Sprintf("wf-%d", i)})
 			skipped++
 		}
-		text := plainText(checksParts(&detail{Checks: checks}, 60)[0])
+		text := plainText(checksParts(&detail{Details: pullrequest.Details{Checks: checks}}, 60)[0])
 		lines := strings.Split(text, "\n")[2:]
 		if len(lines) != c.lines {
 			t.Errorf("%+v: %d lines\n%s", c, len(lines), text)
@@ -843,7 +815,7 @@ func TestChecksCapped(t *testing.T) {
 }
 
 func TestChecksShards(t *testing.T) {
-	checks := []check{
+	checks := []pullrequest.Check{
 		{Name: "Ruby tests (1)", State: "PENDING", Running: true, Took: 2 * time.Minute},
 		{Name: "Ruby tests (2)", State: "SUCCESS", Took: time.Minute},
 		{Name: "Ruby tests (3)", State: "FAILURE", Took: time.Minute},
@@ -861,7 +833,7 @@ func TestChecksShards(t *testing.T) {
 		{Name: "Flaky tests (2)", State: "FAILURE", Took: 2 * time.Minute},
 	}
 	var got []string
-	for _, l := range strings.Split(plainText(checksParts(&detail{Checks: checks}, 60)[0]), "\n")[2:] {
+	for _, l := range strings.Split(plainText(checksParts(&detail{Details: pullrequest.Details{Checks: checks}}, 60)[0]), "\n")[2:] {
 		if n := ui.Width(l); n > 60 {
 			t.Errorf("%d cells wide: %q", n, l)
 		}
@@ -1211,17 +1183,17 @@ func TestActivityApproval(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.ANSI)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
 	line := theme.Green.Faint(true)
-	card := func(r review) []string {
+	card := func(r pullrequest.Review) []string {
 		d := &detail{}
 		if r.Hidden != "" {
-			d.Hidden = []review{r}
+			d.Hidden = []pullrequest.Review{r}
 		} else {
-			d.Reviews = []review{r}
+			d.Reviews = []pullrequest.Review{r}
 		}
 		return activityTab(d, 80, time.Now(), time.Time{})
 	}
 	for _, why := range []string{"", "resolved"} {
-		got := card(review{ID: "R1", Author: "erin", State: "APPROVED", Body: "Fine by me", Hidden: why})
+		got := card(pullrequest.Review{ID: "R1", Author: "erin", State: "APPROVED", Body: "Fine by me", Hidden: why})
 		for _, want := range []string{theme.Green.Render(glyphs.Approved + " "), theme.Cyan.Render("erin")} {
 			if !strings.Contains(got[1], want) {
 				t.Errorf("hidden %q: no %q in %q", why, want, got[1])
@@ -1236,7 +1208,7 @@ func TestActivityApproval(t *testing.T) {
 			t.Errorf("hidden %q: its edges, torn: %q", why, edge)
 		}
 	}
-	if got := card(review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], theme.Cyan.Render("erin")) || strings.HasPrefix(got[0], ui.SGR(line)) {
+	if got := card(pullrequest.Review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], theme.Cyan.Render("erin")) || strings.HasPrefix(got[0], ui.SGR(line)) {
 		t.Errorf("a comment's: %q", got)
 	}
 }
@@ -1290,13 +1262,13 @@ func TestBegins(t *testing.T) {
 			t.Errorf("%q: %q, want %q", body, got, want)
 		}
 	}
-	th := thread{ID: "T1", Path: strings.Repeat("deep/", 20) + "invoice.rb", Line: 3, Resolved: true, Body: "This guard only protects this one endpoint."}
-	lines, _ := threadLinesStops(th, 80, time.Now(), time.Time{})
+	th := pullrequest.Thread{ID: "T1", Path: strings.Repeat("deep/", 20) + "invoice.rb", Line: 3, Resolved: true, Body: "This guard only protects this one endpoint."}
+	lines, _ := threadLinesStops(thread{Thread: th}, 80, time.Now(), time.Time{})
 	if l := plainText(lines); len(lines) != 1 || ui.Width(l) > 80 || !strings.HasPrefix(l, "…") || !strings.Contains(l, "/invoice.rb:3  resolved · This guard only") {
 		t.Errorf("a long path: %q", l)
 	}
 	th.Path = "invoice.rb"
-	if lines, _ = threadLinesStops(th, 80, time.Now(), time.Time{}); plainText(lines) != "invoice.rb:3  resolved · This guard only protects this one endpoint." {
+	if lines, _ = threadLinesStops(thread{Thread: th}, 80, time.Now(), time.Time{}); plainText(lines) != "invoice.rb:3  resolved · This guard only protects this one endpoint." {
 		t.Errorf("a short one: %q", plainText(lines))
 	}
 }
@@ -1326,7 +1298,7 @@ func TestOverviewColumns(t *testing.T) {
 	if strings.Contains(narrow, "┬") || strings.Index(narrow, "Checks") < strings.Index(narrow, "Approvals") {
 		t.Errorf("narrow: not one under the other:\n%s", narrow)
 	}
-	alone := plainText(overviewTab(&detail{Checks: d.Checks}, 200))
+	alone := plainText(overviewTab(&detail{Details: pullrequest.Details{Checks: d.Checks}}, 200))
 	if strings.Contains(alone, "┬") {
 		t.Errorf("no reviews: in columns:\n%s", alone)
 	}

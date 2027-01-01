@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"slices"
@@ -155,8 +156,8 @@ func (m *model) reviewNow(pr *board.Row, event, text string) (touched string, un
 		return "", nil
 	}
 	undo = d.keep()
-	mine := review{Author: m.myAuthor(pr), State: reviewStates[event], Body: text, At: m.now, Mine: true}
-	d.Threads = slices.DeleteFunc(d.Threads, func(t thread) bool { return t.Draft && event == "" })
+	mine := pullrequest.Review{Author: m.myAuthor(pr), State: reviewStates[event], Body: text, At: m.now, Mine: true}
+	d.Threads = slices.DeleteFunc(d.Threads, func(t pullrequest.Thread) bool { return t.Draft && event == "" })
 	for i := range d.Threads {
 		t := &d.Threads[i]
 		if t.Draft { // the review it's in stays its own once submitted
@@ -164,7 +165,7 @@ func (m *model) reviewNow(pr *board.Row, event, text string) (touched string, un
 		}
 		if event == "" {
 			n := len(t.Comments)
-			t.Comments = slices.DeleteFunc(slices.Clone(t.Comments), func(c comment) bool { return c.Draft })
+			t.Comments = slices.DeleteFunc(slices.Clone(t.Comments), func(c pullrequest.Comment) bool { return c.Draft })
 			t.Replies = max(t.Replies-n+len(t.Comments), 0)
 			continue
 		}

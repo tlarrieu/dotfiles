@@ -274,7 +274,7 @@ func (m *model) talkFolds(row string, d *detail, q string) []ui.Fold {
 		z := foldSize{}
 		for _, t := range d.Threads {
 			if t.ID == id && t.Resolved {
-				t.Unfolded = true
+				t := thread{Thread: t, unfolded: true}
 				lines, _ := threadLinesStops(t, ui.Wide, m.now, time.Time{})
 				z.n = ui.MatchesIn(lines, q)
 				lines, stops := threadLinesStops(t, inner, m.now, m.lookSince)

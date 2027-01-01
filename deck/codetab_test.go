@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"deck/work"
@@ -240,7 +241,7 @@ func TestMovedLine(t *testing.T) {
 func TestPlacedThreads(t *testing.T) {
 	d := &rowDiff{code: work.Code{SameBase: true, Local: map[string]work.FileHunks{
 		"new.rb": {From: "old.rb", Hunks: []work.Hunk{at(1, 0, 2, 3), at(8, 1, 11, 1)}}}}}
-	in := []thread{
+	in := []pullrequest.Thread{
 		{ID: "moved", Path: "old.rb", Line: 5, Start: 4, Side: "RIGHT"},
 		{ID: "changed", Path: "old.rb", Line: 8, Side: "RIGHT"},
 		{ID: "old code", Path: "old.rb", Line: 8, Side: "LEFT"},
@@ -258,14 +259,14 @@ func TestPlacedThreads(t *testing.T) {
 		}
 		return strings.Join(out, ", ")
 	}
-	if got, want := told(placed(in, d, true, false)), "moved new.rb:7-8, changed outdated, old code new.rb:0-8, file new.rb:0-0, elsewhere x.rb:0-8"; got != want {
+	if got, want := told(placed(unfolded(in, ""), d, true, false)), "moved new.rb:7-8, changed outdated, old code new.rb:0-8, file new.rb:0-0, elsewhere x.rb:0-8"; got != want {
 		t.Errorf("%s\nwant %s", got, want)
 	}
-	if got := placed(in, d, true, true); !got[2].Outdated {
+	if got := placed(unfolded(in, ""), d, true, true); !got[2].Outdated {
 		t.Error("on what's new: the pull request's old code there")
 	}
 	d.code.SameBase = false
-	if got := placed(in, d, true, false); !got[2].Outdated || in[0].Line != 5 {
+	if got := placed(unfolded(in, ""), d, true, false); !got[2].Outdated || in[0].Line != 5 {
 		t.Error("another base: its old lines kept, or GitHub's own changed")
 	}
 }
@@ -281,8 +282,8 @@ func prCheckout(t *testing.T, with ...func(*work.Code)) (*model, *stubs, *board.
 	pickKey(t, m, "pr:acme/api#4127")
 	r := m.selected()
 	r.Dir, r.Branch = t.TempDir(), "me/x"
-	m.details[detailKey(r)] = &detail{fetched: fetched{static: true}, Threads: []thread{
-		{ID: "t1", Path: "a.rb", Line: 3, Side: "RIGHT", Author: "bob", Body: "Why three?", Comment: "c1", At: m.now}}}
+	m.details[detailKey(r)] = &detail{fetched: fetched{static: true}, Details: pullrequest.Details{Threads: []pullrequest.Thread{
+		{ID: "t1", Path: "a.rb", Line: 3, Side: "RIGHT", Author: "bob", Body: "Why three?", Comment: "c1", At: m.now}}}}
 	drain(m, m.fetchDetails())
 	showTab(m, tabDiff)
 	press(m, "tab")
@@ -441,8 +442,8 @@ func TestThreadBars(t *testing.T) {
 	for name, c := range map[string]struct {
 		t    thread
 		want lipgloss.Style
-	}{"a note": {thread{Note: 1}, theme.Magenta}, "sent": {thread{Note: 1, NoteSent: true}, theme.Dim}, "its box": {thread{MarkOnly: true, ToAgent: true}, theme.Magenta},
-		"a thread": {thread{}, theme.Cyan}, "a draft": {thread{Draft: true}, theme.Cyan}, "resolved": {thread{Resolved: true}, theme.Dim}} {
+	}{"a note": {thread{note: 1}, theme.Magenta}, "sent": {thread{note: 1, noteSent: true}, theme.Dim}, "its box": {thread{markOnly: true, toAgent: true}, theme.Magenta},
+		"a thread": {thread{}, theme.Cyan}, "a draft": {thread{Thread: pullrequest.Thread{Draft: true}}, theme.Cyan}, "resolved": {thread{Thread: pullrequest.Thread{Resolved: true}}, theme.Dim}} {
 		if got := threadBar(c.t); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v", name, got)
 		}

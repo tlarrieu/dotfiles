@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
@@ -2533,9 +2534,9 @@ func TestLongSectionName(t *testing.T) {
 // Its details and job logs go; the others stay.
 func TestForget(t *testing.T) {
 	m, _ := demoModel(t)
-	m.details["pr:acme/api#4127"].Checks = append(m.details["pr:acme/api#4127"].Checks, check{URL: "https://kept/job/1"})
-	m.details["pr:gone/repo#1"] = &detail{Checks: []check{{URL: "https://gone/job/2"}}}
-	m.jobLogs = map[string][]logLine{"https://kept/job/1": {}, "https://gone/job/2": {}}
+	m.details["pr:acme/api#4127"].Checks = append(m.details["pr:acme/api#4127"].Checks, pullrequest.Check{URL: "https://kept/job/1"})
+	m.details["pr:gone/repo#1"] = &detail{Details: pullrequest.Details{Checks: []pullrequest.Check{{URL: "https://gone/job/2"}}}}
+	m.jobLogs = map[string][]pullrequest.LogLine{"https://kept/job/1": {}, "https://gone/job/2": {}}
 	m.flash = map[string]time.Time{"old": m.now.Add(-time.Second)}
 	m.setRows(m.rows, m.status, true)
 	if m.details["pr:gone/repo#1"] != nil || m.jobLogs["https://gone/job/2"] != nil || len(m.flash) != 0 {

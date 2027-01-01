@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"deck/settings"
 	"deck/ui"
 	"fmt"
@@ -47,9 +48,9 @@ func searchDiffModel(t *testing.T, width int, full bool) *model {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiff)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = []thread{
+	d.Threads = []pullrequest.Thread{
 		{ID: "T1", Path: "a.rb", Line: 3, Side: "RIGHT", Author: "bob", Body: "Which needle?", At: m.now, Comment: "C1", Resolved: true,
-			Replies: 1, Comments: []comment{{Author: "me", Body: "That needle", At: m.now}}},
+			Replies: 1, Comments: []pullrequest.Comment{{Author: "me", Body: "That needle", At: m.now}}},
 	}
 	m.gen++
 	if full {
@@ -251,8 +252,8 @@ func TestSearchLineMode(t *testing.T) {
 func TestSearchTalkMode(t *testing.T) {
 	m := searchDiffModel(t, 150, true)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = append(d.Threads, thread{ID: "T2", Path: "a.rb", Line: 1, Side: "RIGHT", Author: "bob", Body: "Here first", At: m.now, Comment: "C2"},
-		thread{ID: "T3", Path: "a.rb", Line: 81, Side: "RIGHT", Author: "bob", Body: "Then there", At: m.now, Comment: "C3"})
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "T2", Path: "a.rb", Line: 1, Side: "RIGHT", Author: "bob", Body: "Here first", At: m.now, Comment: "C2"},
+		pullrequest.Thread{ID: "T3", Path: "a.rb", Line: 81, Side: "RIGHT", Author: "bob", Body: "Then there", At: m.now, Comment: "C3"})
 	m.gen++
 	showTab(m, tabActivity)
 	m.View()

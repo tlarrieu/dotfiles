@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"math"
@@ -285,7 +286,7 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 		left += lw + splitSepW
 	}
 	var lines []string
-	for _, l := range ui.DashedCard(body, cardW, threadBar(thread{ToAgent: b.note})) {
+	for _, l := range ui.DashedCard(body, cardW, threadBar(thread{toAgent: b.note})) {
 		switch side {
 		case -1:
 			l = ui.Pad(ui.Cut(l, lw), lw) + splitSep() + ui.Pad("", rw)
@@ -515,14 +516,14 @@ func (m *model) closeTalkBox(a *ask) {
 	}
 }
 
-// lineMarks: threads marking the lines alone (MarkOnly), no card.
+// lineMarks: threads marking the lines alone (markOnly), no card.
 func (m *model) lineMarks(r *board.Row, tab int) []thread {
 	var out []thread
 	mark := func(b talkBox) {
 		if b.row != r.Key || !m.boxOn(r, b, tab) || b.code < 0 || b.last.num == 0 {
 			return
 		}
-		t := thread{MarkOnly: true, ToAgent: b.note, Path: b.path, Line: b.last.num, Side: b.last.side}
+		t := thread{markOnly: true, toAgent: b.note, Thread: pullrequest.Thread{Path: b.path, Line: b.last.num, Side: b.last.side}}
 		t.Start = rangeStart(b.first, b.last)
 		out = append(out, t)
 	}

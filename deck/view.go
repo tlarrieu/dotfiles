@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"deck/board"
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"fmt"
@@ -2088,7 +2089,7 @@ func (m *model) builtOn(k tabKey, build func() ([]string, []stop)) ([]string, []
 
 // checksCount: the checks failing, the merge group's too, those left out of
 // the CI aside.
-func checksCount(checks []check) int {
+func checksCount(checks []pullrequest.Check) int {
 	failing := 0
 	for _, c := range checks {
 		if !c.Ignored && c.State == "FAILURE" {
@@ -2098,13 +2099,13 @@ func checksCount(checks []check) int {
 	return failing
 }
 
-func unresolved(threads []thread) int {
-	return count(threads, func(t thread) bool { return !t.Resolved && !t.Draft })
+func unresolved(threads []pullrequest.Thread) int {
+	return count(threads, func(t pullrequest.Thread) bool { return !t.Resolved && !t.Draft })
 }
 
 // drafts: the comments in my pending review, the threads it starts and the
 // replies to others'
-func drafts(threads []thread) int {
+func drafts(threads []pullrequest.Thread) int {
 	n := 0
 	for _, t := range threads {
 		n += b2i(t.Draft)
@@ -2131,8 +2132,8 @@ func reviewsPart(d *detail, inner int) []string {
 }
 
 func checksParts(d *detail, inner int) [][]string {
-	var queue, own []check
-	var skipped []check
+	var queue, own []pullrequest.Check
+	var skipped []pullrequest.Check
 	for _, c := range d.Checks {
 		switch {
 		case c.State == "SKIPPED":
@@ -2168,12 +2169,12 @@ var shardName = regexp.MustCompile(`^(.+) \(\d+\)$`)
 // foldShards: a job's shards still to finish on one line, those passed once
 // none is, the longest's time on it; those failed or cancelled keep theirs,
 // for their log.
-func foldShards(checks []check) []check {
+func foldShards(checks []pullrequest.Check) []pullrequest.Check {
 	type job struct {
 		name    string
 		ignored bool
 	}
-	jobOf := func(c check) (job, bool) {
+	jobOf := func(c pullrequest.Check) (job, bool) {
 		m := shardName.FindStringSubmatch(c.Name)
 		if m == nil {
 			return job{}, false
@@ -2188,7 +2189,7 @@ func foldShards(checks []check) []check {
 			passed[j] += b2i(c.State == "SUCCESS")
 		}
 	}
-	var out []check
+	var out []pullrequest.Check
 	at := map[job]int{}
 	for _, c := range checks {
 		j, ok := jobOf(c)
@@ -2224,7 +2225,7 @@ const checksMost = 15
 // per workflow with several, most passed first, the others together on the
 // last, for the lines to add up to the title's counts; none when no workflow
 // has several. Past most lines, the smallest workflows go with the others.
-func workflowLines(checks []check, most, width int) []string {
+func workflowLines(checks []pullrequest.Check, most, width int) []string {
 	type tally struct {
 		name            string
 		passed, skipped int
@@ -2300,9 +2301,9 @@ func workflowLines(checks []check, most, width int) []string {
 	return out
 }
 
-func checksPart(head string, checks, skipped []check, inner int) []string {
-	passed := count(checks, func(c check) bool { return c.State == "SUCCESS" })
-	var shown []check
+func checksPart(head string, checks, skipped []pullrequest.Check, inner int) []string {
+	passed := count(checks, func(c pullrequest.Check) bool { return c.State == "SUCCESS" })
+	var shown []pullrequest.Check
 	tallied := slices.Clone(skipped)
 	for _, c := range foldShards(checks) {
 		if c.State == "SUCCESS" && c.Shards == 0 {
@@ -2326,7 +2327,7 @@ func checksPart(head string, checks, skipped []check, inner int) []string {
 
 // checksBar: checks, skipped ones too, as GitHub's merge box shows them: a
 // stretch per state in order, a cell at least.
-func checksBar(checks []check, skipped, width int) string {
+func checksBar(checks []pullrequest.Check, skipped, width int) string {
 	states := []struct {
 		state string
 		style lipgloss.Style
@@ -2377,10 +2378,10 @@ var reviewFaces = map[string]face{
 }
 
 // reviewLines: a team's members linked under it
-func reviewLines(rs []reviewer, width int) []string {
+func reviewLines(rs []pullrequest.Reviewer, width int) []string {
 	var out []string
-	var line func(r reviewer, lead string)
-	line = func(r reviewer, lead string) {
+	var line func(r pullrequest.Reviewer, lead string)
+	line = func(r pullrequest.Reviewer, lead string) {
 		f, ok := reviewFaces[r.State]
 		if !ok {
 			f = face{glyphs.ReviewRequired, theme.Dim, strings.ToLower(r.State)}
@@ -2423,7 +2424,7 @@ func reviewLines(rs []reviewer, width int) []string {
 	return out
 }
 
-func checkLines(checks []check, width int) []string {
+func checkLines(checks []pullrequest.Check, width int) []string {
 	shown := slices.Clone(checks)
 	sort.SliceStable(shown, func(i, j int) bool {
 		if a, b := checkOrder[shown[i].State], checkOrder[shown[j].State]; a != b {

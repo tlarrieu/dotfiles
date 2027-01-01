@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/ui"
 	"fmt"
 	"strings"
@@ -178,7 +179,7 @@ func TestDiffKept(t *testing.T) {
 	m.Update(notesMsg{})
 	kept("a message")
 
-	m.details[key].Threads = append(m.details[key].Threads, thread{ID: "new", Path: "f1.rb", Line: 2, Author: "bob", Body: "Why?"})
+	m.details[key].Threads = append(m.details[key].Threads, pullrequest.Thread{ID: "new", Path: "f1.rb", Line: 2, Author: "bob", Body: "Why?"})
 	again("a comment")
 	if v := screen(m); !strings.Contains(v, "Why?") {
 		t.Errorf("the comment not shown:\n%s", v)

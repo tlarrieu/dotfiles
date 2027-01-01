@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"deck/ui"
 	"fmt"
 	"slices"
@@ -110,9 +111,11 @@ func (d *detail) keep() (undo func()) {
 // open: its threads and its comments as its row counts them; acked: those
 // acknowledged instead
 func (d *detail) open(acked bool) (n [2]int) {
-	n[0] = count(d.Threads, func(t thread) bool { return !t.Resolved && !t.Draft && t.Acked == acked })
-	n[1] = count(d.Comments, func(c comment) bool { return !c.Mine && c.Acked == acked && says(c.Body) }) +
-		count(d.Reviews, func(r review) bool { return !r.Mine && r.State != "DISMISSED" && r.Acked == acked && says(r.Body) })
+	n[0] = count(d.Threads, func(t pullrequest.Thread) bool { return !t.Resolved && !t.Draft && t.Acked == acked })
+	n[1] = count(d.Comments, func(c pullrequest.Comment) bool { return !c.Mine && c.Acked == acked && says(c.Body) }) +
+		count(d.Reviews, func(r pullrequest.Review) bool {
+			return !r.Mine && r.State != "DISMISSED" && r.Acked == acked && says(r.Body)
+		})
 	return n
 }
 

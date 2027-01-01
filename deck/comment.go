@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/pullrequest"
 	"deck/theme"
 	"slices"
 	"strings"
@@ -57,7 +58,7 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 // won't, its box's text kept (box nil: none).
 func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.Cmd {
 	pr := detailRow(r)
-	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
+	c := pullrequest.Comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
 	unsent := m.keeping(box, text)
 	return m.talkChange(r, func(d *detail) {
 		for i := range d.Threads {
@@ -69,7 +70,7 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 	}, func(d *detail) {
 		for i := range d.Threads {
 			t := &d.Threads[i]
-			if j := slices.IndexFunc(t.Comments, func(o comment) bool { return o.ID == "" && o.Draft && o.Body == text }); t.ID == thread && j >= 0 {
+			if j := slices.IndexFunc(t.Comments, func(o pullrequest.Comment) bool { return o.ID == "" && o.Draft && o.Body == text }); t.ID == thread && j >= 0 {
 				t.Comments = slices.Delete(slices.Clone(t.Comments), j, j+1)
 				t.Replies = max(t.Replies-1, 0)
 			}
@@ -100,7 +101,7 @@ func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
 
 // threadAnswer: a reply in t, when last said in (my draft replies left
 // out)
-func threadAnswer(t thread) answer {
+func threadAnswer(t pullrequest.Thread) answer {
 	last := t.At
 	for _, c := range t.Comments {
 		if !c.Draft && c.At.After(last) {
@@ -163,9 +164,9 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 // if GitHub won't, its box's text kept (box nil: none).
 func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	pr := detailRow(r)
-	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}
+	c := pullrequest.Comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}
 	unsent := m.keeping(box, text)
-	var before []comment
+	var before []pullrequest.Comment
 	return m.talkChange(r, func(d *detail) { before, d.Comments = d.Comments, append(slices.Clone(d.Comments), c) }, func(d *detail) {
 		d.Comments = before
 		unsent()

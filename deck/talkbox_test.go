@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/glyphs"
+	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
 	"slices"
@@ -309,7 +310,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 func TestTalkBoxCursor(t *testing.T) {
 	m, _ := linesModel(t, 100)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = append(d.Threads, thread{ID: "t5", Path: "a.rb", Line: 2, Side: "RIGHT", Author: "bob", Body: "Why deux?", At: m.now, Comment: "C5"})
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "t5", Path: "a.rb", Line: 2, Side: "RIGHT", Author: "bob", Body: "Why deux?", At: m.now, Comment: "C5"})
 	m.gen++
 	drawn(m, "c")
 	lineOnStop(t, m, "C5")
@@ -395,7 +396,7 @@ func TestNewBoxSending(t *testing.T) {
 	if head < 1 || body != head+2 || !strings.HasPrefix(strings.TrimSpace(lines[head-1]), "╭┄") || !strings.HasPrefix(strings.TrimSpace(lines[body]), "┆") {
 		t.Fatalf("not told sending, dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
 	}
-	m.details["pr:acme/api#4127"].Comments = slices.DeleteFunc(m.details["pr:acme/api#4127"].Comments, func(c comment) bool { return c.Sending })
+	m.details["pr:acme/api#4127"].Comments = slices.DeleteFunc(m.details["pr:acme/api#4127"].Comments, func(c pullrequest.Comment) bool { return c.Sending })
 	s.replies["github_comment"] = "!Something went wrong"
 	m.gen++
 	m.View()

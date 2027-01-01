@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"deck/transcript"
 	"deck/ui"
 	"fmt"
@@ -286,12 +287,12 @@ func TestSearchResolved(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4127")
 	d := m.details[detailKey(m.selected())]
-	d.Threads = []thread{
+	d.Threads = []pullrequest.Thread{
 		{ID: "t1", Path: "a.go", Line: 3, Author: "zed", Body: "open haystack", Comment: "c1"},
 		{ID: "t2", Path: "b.go", Line: 4, Author: "zed", Body: "a needle there", Resolved: true, Comment: "c2", Replies: 1,
-			Hunk: []string{"@@ -1,2 +4,1 @@", "+call(needle)"}, HunkNew: 4, HunkOld: 1, Side: "RIGHT", Comments: []comment{{Author: "me", Body: "no needle left", ID: "c3"}}},
+			Hunk: []string{"@@ -1,2 +4,1 @@", "+call(needle)"}, HunkNew: 4, HunkOld: 1, Side: "RIGHT", Comments: []pullrequest.Comment{{Author: "me", Body: "no needle left", ID: "c3"}}},
 	}
-	d.Hidden = []review{{ID: "h1", Author: "zed", Body: "one hidden needle", Hidden: "outdated", At: m.now}}
+	d.Hidden = []pullrequest.Review{{ID: "h1", Author: "zed", Body: "one hidden needle", Hidden: "outdated", At: m.now}}
 	d.Comments, d.Reviews = nil, nil
 	m.gen++
 	m.detailFull = true

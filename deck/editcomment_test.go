@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/pullrequest"
 	"strings"
 	"testing"
 	"time"
@@ -65,8 +66,8 @@ func TestEditCommentPR(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	d := m.details["pr:acme/api#4127"]
 	d.Threads[0].Comments[0].ID = "PRRC_1"
-	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Body: "My draft", Mine: true, Draft: true, Comment: "PRRC_2", At: m.now})
-	d.Comments = append(d.Comments, comment{ID: "IC_1", Author: "alice", Body: "Rates refreshed", At: m.now.Add(-time.Minute), Mine: true})
+	d.Threads = append(d.Threads, pullrequest.Thread{ID: "t9", Path: "a.rb", Line: 3, Body: "My draft", Mine: true, Draft: true, Comment: "PRRC_2", At: m.now})
+	d.Comments = append(d.Comments, pullrequest.Comment{ID: "IC_1", Author: "alice", Body: "Rates refreshed", At: m.now.Add(-time.Minute), Mine: true})
 	m.gen++
 	showTab(m, tabActivity)
 	m.View()

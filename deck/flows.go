@@ -5,6 +5,7 @@ import (
 	"deck/agents"
 	"deck/board"
 	"deck/clean"
+	"deck/pullrequest"
 	"deck/source"
 	"deck/theme"
 	"deck/ui"
@@ -342,7 +343,7 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 	if queue == "in" {
 		ci := ""
 		if d := m.details[detailKey(r)]; d != nil && len(d.Checks) > 0 {
-			ci, _ = checksCI(d.Checks)
+			ci, _ = pullrequest.CI(d.Checks)
 		}
 		edit = func(r *board.Row) { leftQueue(r, ci) }
 	}

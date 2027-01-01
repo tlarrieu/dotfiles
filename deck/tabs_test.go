@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/pullrequest"
 	"slices"
 	"testing"
 
@@ -21,9 +22,9 @@ func TestTabOrder(t *testing.T) {
 	pr := func(g board.Group, n int) *board.Row {
 		return &board.Row{Key: "pr:o/r#" + string(rune('0'+n)), Group: g, Repo: "o/r", Number: n}
 	}
-	waiting := &detail{Threads: []thread{{Author: "bob"}}}
-	answered := &detail{Threads: []thread{{Author: "bob", Comments: []comment{{Mine: true}}}}}
-	reviewing := &detail{Threads: []thread{{Mine: true, Comments: []comment{{Author: "bob"}}}}}
+	waiting := &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Author: "bob"}}}}
+	answered := &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Author: "bob", Comments: []pullrequest.Comment{{Mine: true}}}}}}
+	reviewing := &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Mine: true, Comments: []pullrequest.Comment{{Author: "bob"}}}}}}
 	check := func(name string, r *board.Row, want []int, land int) {
 		t.Helper()
 		if got := m.tabPriority(r); !slices.Equal(got, want) {
@@ -47,11 +48,11 @@ func TestTabOrder(t *testing.T) {
 	m.details[detailKey(mine)] = answered
 	mine.Reasons = []string{"feedback"}
 	check("mine, answered", mine, []int{C, D, Co}, C)
-	m.details[detailKey(mine)] = &detail{Comments: []comment{{Mine: true}, {Author: "dave"}}}
+	m.details[detailKey(mine)] = &detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{Mine: true}, {Author: "dave"}}}}
 	check("mine, a comment past my last", mine, []int{D, C, Co}, D)
-	m.details[detailKey(mine)] = &detail{Comments: []comment{{Author: "dave", Acked: true}}}
+	m.details[detailKey(mine)] = &detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{Author: "dave", Acked: true}}}}
 	check("mine, a comment acknowledged", mine, []int{C, D, Co}, C)
-	m.details[detailKey(mine)] = &detail{Threads: []thread{{Author: "bob", Resolved: true}}}
+	m.details[detailKey(mine)] = &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Author: "bob", Resolved: true}}}}
 	check("mine, a thread resolved", mine, []int{C, D, Co}, C)
 
 	mine.Session, mine.Agent = "1", "running"
@@ -73,7 +74,7 @@ func TestTabOrder(t *testing.T) {
 	check("a review, others' thread", rev, []int{N, C, Co}, N)
 	m.details[detailKey(rev)] = reviewing
 	check("a review, mine answered", rev, []int{N, C, Co}, N)
-	m.details[detailKey(rev)] = &detail{Comments: []comment{{Author: "dave"}}}
+	m.details[detailKey(rev)] = &detail{Details: pullrequest.Details{Comments: []pullrequest.Comment{{Author: "dave"}}}}
 	check("a review, a comment", rev, []int{C, D, Co}, C)
 
 	bot := pr(board.Review, 4)
@@ -145,7 +146,7 @@ func TestTabLanding(t *testing.T) {
 	delete(m.details, detailKey(r))
 	press(m, "j", "k")
 	landed := m.shownTab()
-	m.details[detailKey(r)] = &detail{Threads: []thread{{Author: "bob"}}, fetched: fetched{static: true}}
+	m.details[detailKey(r)] = &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Author: "bob"}}}, fetched: fetched{static: true}}
 	if m.shownTab() != landed || m.tabPriority(r)[1] != tabNews {
 		t.Errorf("details come: tab %d, was %d; order %v", m.shownTab(), landed, m.tabPriority(r))
 	}

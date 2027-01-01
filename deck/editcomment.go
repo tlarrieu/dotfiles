@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/pullrequest"
 	"deck/theme"
 	"slices"
 	"strings"
@@ -36,7 +37,7 @@ func mineToEdit(id, body string, at time.Time) answer {
 
 // threadMine: t's comment i (0: its first, then its replies); a draft of
 // mine counts as mine, GitHub edits it as any
-func threadMine(t thread, i int) (answer, bool) {
+func threadMine(t pullrequest.Thread, i int) (answer, bool) {
 	if i == 0 {
 		return mineToEdit(t.Comment, t.Body, t.At), t.Mine && t.Comment != ""
 	}
@@ -57,9 +58,9 @@ func saidMine(id, body string, mine bool, at time.Time) (answer, bool) {
 func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.Cmd {
 	unsent := m.keeping(box, text)
 	if !onLinear(r) && m.details[detailKey(r)] != nil { // shown at once; told sending until GitHub takes it
-		var threads []thread
-		var comments []comment
-		var reviews []review
+		var threads []pullrequest.Thread
+		var comments []pullrequest.Comment
+		var reviews []pullrequest.Review
 		return m.talkChange(r, func(d *detail) {
 			threads, comments, reviews = d.Threads, d.Comments, d.Reviews
 			d.Threads, d.Comments, d.Reviews = slices.Clone(d.Threads), slices.Clone(d.Comments), slices.Clone(d.Reviews)
@@ -68,7 +69,7 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 				if t.Comment == id {
 					t.Body, t.Sending = text, true
 				}
-				if j := slices.IndexFunc(t.Comments, func(c comment) bool { return c.ID == id }); j >= 0 {
+				if j := slices.IndexFunc(t.Comments, func(c pullrequest.Comment) bool { return c.ID == id }); j >= 0 {
 					t.Comments = slices.Clone(t.Comments)
 					t.Comments[j].Body, t.Comments[j].Sending = text, true
 				}
