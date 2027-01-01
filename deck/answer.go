@@ -242,7 +242,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		a.text.SetHeight(ui.AllRows)
 		var cmd tea.Cmd
 		a.text, cmd = a.text.Update(msg)
-		fit(&a.text)
+		ui.Fit(&a.text)
 		return cmd
 	}
 	switch k {
@@ -290,7 +290,7 @@ func (p *reply) tick() {
 func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	c := cs[a.sel]
 	if c.typing != "" {
-		a.typing, a.text, a.BoxScroll = true, promptInput(c.typing), ui.BoxScroll{}
+		a.typing, a.text, a.BoxScroll = true, ui.NewInput(c.typing), ui.BoxScroll{}
 		a.text.SetValue(a.other)
 		return a.text.Focus()
 	}
@@ -551,8 +551,8 @@ func (a *answering) field(label, line string, inner int) []string {
 		return strings.Repeat(" ", indent)
 	})
 	a.text.SetWidth(max(inner, indent+1))
-	fit(&a.text)
-	styleCursor(&a.text)
+	ui.Fit(&a.text)
+	ui.StyleCursor(&a.text)
 	rows := a.BoxScroll.Shown(&a.text)
 	if !after {
 		return append([]string{line}, rows...)

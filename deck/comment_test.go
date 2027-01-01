@@ -62,7 +62,7 @@ func TestCommentTicket(t *testing.T) {
 	d.at, d.err = m.now, ""
 	talkOnKey(t, m, "c1")
 	press(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Long reply" {
+	if m.ask == nil || m.ask.Input.Value() != "Long reply" {
 		t.Errorf("not taken: its text lost: %+v", m.ask)
 	}
 }
@@ -153,9 +153,9 @@ func TestPickerCuts(t *testing.T) {
 // grows down, the input staying where it was.
 func TestAskListsUnder(t *testing.T) {
 	m, _ := demoModel(t)
-	people := []person{{handle: "bob", name: "Bob", insert: "@bob"}, {handle: "bea", name: "Béa", insert: "@bea"}}
-	m.ask = &ask{input: promptInput(""), plain: true, people: func() []person { return people }}
-	m.ask.input.Focus()
+	people := []ui.Person{{Handle: "bob", Name: "Bob", Insert: "@bob"}, {Handle: "bea", Name: "Béa", Insert: "@bea"}}
+	m.ask = &ask{Prompt: ui.Prompt{Input: ui.NewInput(""), People: func() []ui.Person { return people }}, plain: true}
+	m.ask.Input.Focus()
 	inputRow := func() (int, []string) {
 		lines := strings.Split(ansi.Strip(m.viewAsk(120, 30)), "\n")
 		for i, l := range lines {

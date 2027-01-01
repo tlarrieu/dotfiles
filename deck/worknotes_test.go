@@ -73,7 +73,7 @@ func TestWorkNotes(t *testing.T) {
 	}
 	lineOnStop(t, m, "note\x00"+itoa(notes[0].id))
 	drawn(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Say two" {
+	if m.ask == nil || m.ask.Input.Value() != "Say two" {
 		t.Fatalf("not written anew: %v", m.ask != nil)
 	}
 	drawn(m, "esc")
@@ -82,7 +82,7 @@ func TestWorkNotes(t *testing.T) {
 	}
 	lineOnStop(t, m, "note\x00"+itoa(notes[0].id))
 	drawn(m, "c")
-	m.ask.input.SetValue("Say two, in English")
+	m.ask.Input.SetValue("Say two, in English")
 	drawn(m, "enter")
 	if notes := m.workNotes[m.notesKey(m.selected())]; len(notes) != 1 || notes[0].text != "Say two, in English" {
 		t.Fatalf("not written anew: %+v", notes)
@@ -243,14 +243,14 @@ func TestWorkNoteBoxMarked(t *testing.T) {
 		t.Error("still barred once dropped")
 	}
 	drawn(m, "ctrl+z")
-	if m.ask == nil || m.ask.input.Value() != "Say two" || !barred() {
+	if m.ask == nil || m.ask.Input.Value() != "Say two" || !barred() {
 		t.Fatalf("not back: %v", m.ask != nil)
 	}
 	drawn(m, "enter")
 	notes := m.workNotes[m.notesKey(m.selected())]
 	lineOnStop(t, m, "note\x00"+itoa(notes[0].id))
 	drawn(m, "c")
-	m.ask.input.SetValue("Say three")
+	m.ask.Input.SetValue("Say three")
 	drawn(m, "ctrl+c")
 	if notes := m.workNotes[m.notesKey(m.selected())]; m.ask != nil || len(notes) != 1 || notes[0].text != "Say two" {
 		t.Fatalf("a note kept, written anew, then dropped: %v %+v", m.ask != nil, notes)

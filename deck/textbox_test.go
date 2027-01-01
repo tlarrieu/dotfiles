@@ -16,7 +16,7 @@ import (
 func TestCtrlArrowsAcrossWords(t *testing.T) {
 	ctrlLeft, ctrlRight := tea.KeyMsg{Type: tea.KeyCtrlLeft}, tea.KeyMsg{Type: tea.KeyCtrlRight}
 
-	in := promptInput("")
+	in := ui.NewInput("")
 	in.Focus()
 	in.SetValue("one two three")
 	in, _ = in.Update(ctrlLeft)
@@ -56,8 +56,8 @@ func TestPasteShowsTheCursor(t *testing.T) {
 	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(b.String()), Paste: true}
 	for _, middle := range []bool{false, true} {
 		m, _ := demoModel(t)
-		m.ask = &ask{input: promptInput(""), plain: true}
-		m.ask.input.Focus()
+		m.ask = &ask{Prompt: ui.Prompt{Input: ui.NewInput("")}, plain: true}
+		m.ask.Input.Focus()
 		if middle {
 			typed(m, "before after")
 			for range len("after") {
@@ -88,8 +88,8 @@ func TestPasteShowsTheCursor(t *testing.T) {
 var openBoxes = map[string]func(*testing.T) *model{
 	"dialog": func(t *testing.T) *model {
 		m := onAPI(t)
-		m.ask = &ask{input: promptInput(""), plain: true}
-		m.ask.input.Focus()
+		m.ask = &ask{Prompt: ui.Prompt{Input: ui.NewInput("")}, plain: true}
+		m.ask.Input.Focus()
 		return m
 	},
 	"inline": func(t *testing.T) *model {
@@ -196,12 +196,12 @@ func TestClickOnBox(t *testing.T) {
 }
 
 func BenchmarkLongPrompt(b *testing.B) {
-	a := &ask{input: promptInput("")}
-	a.input.Focus()
-	a.input.SetWidth(90)
-	a.input.SetValue(strings.Repeat("a line of a long paste, some words in it\n", 1000))
+	a := &ask{Prompt: ui.Prompt{Input: ui.NewInput("")}}
+	a.Input.Focus()
+	a.Input.SetWidth(90)
+	a.Input.SetValue(strings.Repeat("a line of a long paste, some words in it\n", 1000))
 	for b.Loop() {
-		a.fit()
+		a.Fit()
 		a.inputLines()
 	}
 }

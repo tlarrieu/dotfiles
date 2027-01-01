@@ -101,10 +101,10 @@ func (m *model) writeSummary(r, pr *board.Row, verdict ui.PickItem, drafts int, 
 	})
 	m.ask.lead = theme.Dim.Render(lower(verdict.Label) + " on ")
 	m.ask.empty = !needed
-	m.ask.glyphPrompt(glyphs.Comment)
+	m.ask.Glyph(glyphs.Comment)
 	m.backTo(reviewKey(pr))
 	people, read := m.mentionsFor(pr)
-	m.ask.people = people
+	m.ask.People = people
 	return tea.Batch(cmd, read)
 }
 

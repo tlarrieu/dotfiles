@@ -613,7 +613,7 @@ func TestTalkEditDraft(t *testing.T) {
 	m.talkTo(at)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "My draft" {
+	if m.ask == nil || m.ask.Input.Value() != "My draft" {
 		t.Fatalf("c on my draft: %v, %q", m.ask, m.note)
 	}
 	typed(m, ", edited")
@@ -731,7 +731,7 @@ func TestTalkDraftReplyRefused(t *testing.T) {
 	}
 	talkOnKey(t, m, "k1")
 	press(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Agreed" {
+	if m.ask == nil || m.ask.Input.Value() != "Agreed" {
 		t.Fatalf("its text not kept: %+v", m.ask)
 	}
 }

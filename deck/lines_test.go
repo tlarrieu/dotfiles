@@ -113,7 +113,7 @@ func TestLineModeRefused(t *testing.T) {
 		t.Errorf("kept, or not told: %q", s.last(s.failed))
 	}
 	drawn(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Hm" {
+	if m.ask == nil || m.ask.Input.Value() != "Hm" {
 		t.Errorf("not written again: %+v", m.ask)
 	}
 }
@@ -204,7 +204,7 @@ func TestLineModeEdit(t *testing.T) {
 	drawn(m, "c")
 	lineOnStop(t, m, "C9")
 	drawn(m, "c")
-	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit || m.ask.input.Value() != "Rename it" {
+	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit || m.ask.Input.Value() != "Rename it" {
 		t.Fatalf("not editing it: %+v", m.ask)
 	}
 	if view := screen(m); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, glyphs.Comment+"  Rename it") {
@@ -216,7 +216,7 @@ func TestLineModeEdit(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 	drawn(m, "k", "c")
-	if m.ask == nil || m.ask.input.Value() != "" || m.ask.talk == nil || m.ask.talk.code < 0 || ansi.Strip(m.ask.lead+m.ask.heading) != "comment on a.rb, line 3" {
+	if m.ask == nil || m.ask.Input.Value() != "" || m.ask.talk == nil || m.ask.talk.code < 0 || ansi.Strip(m.ask.lead+m.ask.heading) != "comment on a.rb, line 3" {
 		t.Fatalf("on its line: not a new comment: %+v", m.ask)
 	}
 	lines := strings.Split(screen(m), "\n")
@@ -279,7 +279,7 @@ func TestLineModeFile(t *testing.T) {
 	}
 	lineOnStop(t, m, "C7")
 	drawn(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Split it up" || m.ask.talk == nil || !m.ask.talk.edit {
+	if m.ask == nil || m.ask.Input.Value() != "Split it up" || m.ask.talk == nil || !m.ask.talk.edit {
 		t.Fatalf("not editing it: %+v", m.ask)
 	}
 	press(m, "esc")
@@ -350,12 +350,12 @@ func TestLineModeDraftKept(t *testing.T) {
 		t.Fatal("esc: still open, or line mode off")
 	}
 	drawn(m, "j", "c")
-	if m.ask == nil || m.ask.input.Value() != "" {
+	if m.ask == nil || m.ask.Input.Value() != "" {
 		t.Fatalf("another line's: %+v", m.ask)
 	}
 	press(m, "esc")
 	drawn(m, "k", "c")
-	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
+	if m.ask == nil || m.ask.Input.Value() != "Half a thought" {
 		t.Fatalf("not back: %+v", m.ask)
 	}
 }
@@ -422,7 +422,7 @@ func TestLineModeEditSending(t *testing.T) {
 	}
 	lineOnStop(t, m, "C9")
 	drawn(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Rename it, please now" {
+	if m.ask == nil || m.ask.Input.Value() != "Rename it, please now" {
 		t.Errorf("refused: its text lost: %+v", m.ask)
 	}
 }

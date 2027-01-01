@@ -66,7 +66,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	a.pane, a.session, a.row = true, session, r.Key
 	a.setBash(false)
 	if d, ok := m.drafts[session]; ok {
-		a.images = slices.Clone(d.Images)
+		a.Images = slices.Clone(d.Images)
 		a.setText(d.Text)
 	}
 	if !m.detailShown() {
@@ -81,8 +81,8 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		m.setTab(tabAgent)
 	}
 	m.note = ""
-	a.live = func(pieces []piece) tea.Cmd {
-		draft := promptDraft{a.input.Value(), a.images}
+	a.live = func(pieces []ui.Piece, shell bool) tea.Cmd {
+		draft := promptDraft{a.Input.Value(), a.Images}
 		m.sends++
 		id := m.sends
 		// Queued if its agent is at work as the prompt goes, not as it
@@ -90,14 +90,14 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		if state, ok := m.agentState(session); ok {
 			queued = state == "running"
 		}
-		m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: a.unaliased(strings.TrimSpace(draft.Text)), at: time.Now(), queued: queued})
+		m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: ui.Unaliased(a.skills, strings.TrimSpace(draft.Text)), at: time.Now(), queued: queued})
 		m.dropDraft(session)
 		key := syncKey(r)
 		sh := m.sh
 		return m.workOn(r, func() tea.Msg {
 			_, busy := sh("agent_free", session)
 			working := busy != nil
-			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces), queued: &working}
+			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces, shell), queued: &working}
 		})
 	}
 	if agents.InDaemon(session) {
@@ -109,9 +109,9 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 			}
 			var all commandsMsg
 			for _, c := range o.Options.Commands {
-				all = append(all, skill{c.Value, c.About, c.Hint, c.Aliases})
+				all = append(all, ui.Command{Name: c.Value, About: c.About, Hint: c.Hint, Aliases: c.Aliases})
 			}
-			return askMsg{a, append(all, skill{name: "mode", description: "Set its permission mode (shift+tab: the next one)"}, skill{name: "cost", description: "What its session cost, by model"})}
+			return askMsg{a, append(all, ui.Command{Name: "mode", About: "Set its permission mode (shift+tab: the next one)"}, ui.Command{Name: "cost", About: "What its session cost, by model"})}
 		})
 	}
 	return cmd
@@ -121,22 +121,22 @@ func (m *model) closeInline() {
 	a := m.ask
 	m.ask = nil
 	if a.recalled() {
-		a.setText(a.past.texts[0])
+		a.setText(a.past.Typing())
 	}
 	if a.back {
 		m.detailFull = false
 	}
-	if strings.TrimSpace(a.input.Value()) == "" {
+	if strings.TrimSpace(a.Input.Value()) == "" {
 		m.dropDraft(a.session)
 		return
 	}
-	m.keepDraft(a.session, promptDraft{a.marked(a.input.Value()), a.images})
+	m.keepDraft(a.session, promptDraft{a.marked(a.Input.Value()), a.Images})
 }
 
 // Sent, the daemon runs a shell command; pending or drafted, it keeps "! "
 // before it.
 func (a *ask) bashKey(msg tea.KeyMsg) bool {
-	if !a.pane || a.input.Value() != "" {
+	if !a.pane || a.Input.Value() != "" {
 		return false
 	}
 	switch {
@@ -158,15 +158,15 @@ func (a *ask) setBash(on bool) {
 	if on {
 		glyph, style = gShell+"  ", theme.Accent // as wide, so the text doesn't move
 	}
-	a.input.SetPromptFunc(3, func(line int) string {
+	a.Input.SetPromptFunc(3, func(line int) string {
 		if line == 0 {
 			return style.Render(glyph)
 		}
 		return "   "
 	})
-	a.input.Placeholder = "a prompt, or /skill"
+	a.Input.Placeholder = "a prompt, or /skill"
 	if on {
-		a.input.Placeholder = "a shell command"
+		a.Input.Placeholder = "a shell command"
 	}
 }
 
@@ -199,7 +199,7 @@ func (a *ask) setText(text string) {
 		text = strings.TrimLeft(cmd, " ")
 	}
 	a.setBash(bash)
-	a.input.SetValue(text)
+	a.Input.SetValue(text)
 }
 
 // marked: text, with "! " before it in a shell command.
@@ -221,9 +221,9 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 	m.dropPending(msg.session, msg.id)
 	d := msg.draft
 	if a := m.inlineOn(m.selected()); a != nil && a.session == msg.session {
-		d = joinDrafts(d, promptDraft{a.input.Value(), a.images})
-		a.input.SetValue(d.Text)
-		a.images = d.Images
+		d = joinDrafts(d, promptDraft{a.Input.Value(), a.Images})
+		a.Input.SetValue(d.Text)
+		a.Images = d.Images
 	} else if since, ok := m.drafts[msg.session]; ok {
 		d = joinDrafts(d, since)
 	}
@@ -315,9 +315,9 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 }
 
 func (m *model) promptCard(a *ask, width int) []string {
-	a.input.SetWidth(max(width-4, 1))
-	a.fit()
-	a.styleCursor()
+	a.Input.SetWidth(max(width-4, 1))
+	a.Fit()
+	a.StyleCursor()
 	edge := theme.Muted
 	if a.bash {
 		edge = theme.BoxLit
@@ -327,7 +327,7 @@ func (m *model) promptCard(a *ask, width int) []string {
 
 // promptPop: the skills listed, over the transcript above.
 func (m *model) promptPop(a *ask, width int) []string {
-	lines := a.skillLines(max(width-4, 1))
+	lines := ui.CommandLines(a.shown(), a.sel, max(width-4, 1))
 	if len(lines) == 0 {
 		return nil
 	}

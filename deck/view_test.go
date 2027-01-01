@@ -114,7 +114,7 @@ func TestPromptStaysPut(t *testing.T) {
 	press(m, "i")
 	var skills skillsMsg
 	for _, n := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight"} {
-		skills = append(skills, skill{name: n, description: "the " + n})
+		skills = append(skills, ui.Command{Name: n, About: "the " + n})
 	}
 	opened := lipgloss.Height(m.viewAsk(m.width, m.listHeight())) // its skills not told yet
 	m.Update(askMsg{m.ask, skills})
@@ -143,7 +143,7 @@ func TestPromptStaysPut(t *testing.T) {
 	for _, k := range "tw" {
 		press(m, string(k))
 		if got := lipgloss.Height(m.viewAsk(m.width, m.listHeight())); got != h {
-			t.Errorf("typed %q: %d lines, opened %d", m.ask.input.Value(), got, h)
+			t.Errorf("typed %q: %d lines, opened %d", m.ask.Input.Value(), got, h)
 		}
 	}
 	typed(m, "x hello")
@@ -227,7 +227,7 @@ func TestDialogsGoWithTheirRow(t *testing.T) {
 	m.openText("A comment on #4127", "", nil) // a prompt, whatever its row
 	typed(m, "half typed")
 	m.Update(boardMsg{rows: without("pr:acme/api#4127")})
-	if m.ask == nil || m.ask.input.Value() != "half typed" {
+	if m.ask == nil || m.ask.Input.Value() != "half typed" {
 		t.Errorf("the prompt closed with its row")
 	}
 }

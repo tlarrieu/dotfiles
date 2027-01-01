@@ -94,7 +94,7 @@ func TestPromptDraft(t *testing.T) {
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
-	if m.ask == nil || m.ask.input.Value() != "half a thought" || shown(m, "edit the draft") {
+	if m.ask == nil || m.ask.Input.Value() != "half a thought" || shown(m, "edit the draft") {
 		t.Fatal("its draft not back in it")
 	}
 	// Not sent: back as a draft, said so
@@ -164,7 +164,7 @@ func TestPromptInlineSkills(t *testing.T) {
 		t.Errorf("the pane moved:\n%s", strings.Join(after, "\n"))
 	}
 	press(m, "tab") // picked, not sent: arguments to add
-	if m.ask == nil || m.ask.input.Value() != "/approve " {
+	if m.ask == nil || m.ask.Input.Value() != "/approve " {
 		t.Fatalf("not picked: %+v", m.ask)
 	}
 	typed(m, "now")
@@ -185,11 +185,11 @@ func TestSkillsRanked(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")
 	press(m, "i")
-	m.ask.skills = []skill{{name: "my-mode"}, {name: "model"}, {name: "mode"}, {name: "open"}}
+	m.ask.skills = []ui.Command{{Name: "my-mode"}, {Name: "model"}, {Name: "mode"}, {Name: "open"}}
 	typed(m, "/mode")
 	var got []string
 	for _, s := range m.ask.shown() {
-		got = append(got, s.name)
+		got = append(got, s.Name)
 	}
 	if want := "mode model my-mode"; strings.Join(got, " ") != want || m.ask.sel != 0 {
 		t.Errorf("listed %q, on %d, want %q", got, m.ask.sel, want)
@@ -208,8 +208,8 @@ func TestPromptInlineNarrow(t *testing.T) {
 		t.Fatal("narrow: not full")
 	}
 	press(m, "j", "k", "tab")
-	if m.cursor != at || !m.full() || m.ask.input.Value() != "jk" {
-		t.Fatalf("keys not the prompt's: cursor %d, full %v, %q", m.cursor, m.full(), m.ask.input.Value())
+	if m.cursor != at || !m.full() || m.ask.Input.Value() != "jk" {
+		t.Fatalf("keys not the prompt's: cursor %d, full %v, %q", m.cursor, m.full(), m.ask.Input.Value())
 	}
 	press(m, "pgup")
 	if m.scroll == 0 {
@@ -299,7 +299,7 @@ func TestInlineBash(t *testing.T) {
 	pick(t, m, "api")
 	press(m, "i")
 	typed(m, "!")
-	if !m.ask.bash || m.ask.input.Value() != "" || !strings.Contains(screen(m), gShell+"  a shell command") {
+	if !m.ask.bash || m.ask.Input.Value() != "" || !strings.Contains(screen(m), gShell+"  a shell command") {
 		t.Fatalf("not a shell command: %+v\n%s", m.ask, screen(m))
 	}
 	press(m, "backspace")
@@ -316,10 +316,10 @@ func TestInlineBash(t *testing.T) {
 		t.Fatalf("draft: %q", d.Text)
 	}
 	press(m, "i")
-	if !m.ask.bash || m.ask.input.Value() != "/usr/bin/true" {
-		t.Fatalf("reopened: bash %v, %q", m.ask.bash, m.ask.input.Value())
+	if !m.ask.bash || m.ask.Input.Value() != "/usr/bin/true" {
+		t.Fatalf("reopened: bash %v, %q", m.ask.bash, m.ask.Input.Value())
 	}
-	m.ask.input.SetValue("git status")
+	m.ask.Input.SetValue("git status")
 	press(m, "enter")
 	called := strings.Join(s.called, "\n")
 	if !strings.Contains(called, "agent_shell 1 git status") {
@@ -415,13 +415,13 @@ func TestCommandAliasSent(t *testing.T) {
 	resize(m, 160, 40)
 	pick(t, m, "api")
 	press(m, "i")
-	m.ask.skills = []skill{{name: "newer"}, {name: "clear", aliases: []string{"reset", "new"}}, {name: "reset"}}
+	m.ask.skills = []ui.Command{{Name: "newer"}, {Name: "clear", Aliases: []string{"reset", "new"}}, {Name: "reset"}}
 	typed(m, "/new")
-	if got := m.ask.shown(); len(got) != 2 || got[0].name != "clear" {
+	if got := m.ask.shown(); len(got) != 2 || got[0].Name != "clear" {
 		t.Errorf("listed: %+v", got)
 	}
 	for text, want := range map[string]string{"/new": "/clear", "/new a name": "/clear a name", "/reset": "/reset", "/news": "/news", "new": "new"} {
-		if got := m.ask.unaliased(text); got != want {
+		if got := ui.Unaliased(m.ask.skills, text); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
@@ -438,7 +438,7 @@ func TestCommandAliasSent(t *testing.T) {
 		t.Errorf("pending still, read: %+v", m.pending["1"])
 	}
 	press(m, "i")
-	m.ask.skills = []skill{{name: "clear", aliases: []string{"reset", "new"}}}
+	m.ask.skills = []ui.Command{{Name: "clear", Aliases: []string{"reset", "new"}}}
 	typed(m, "/new")
 	press(m, "enter") // picked in the list
 	if got := s.last(s.called); got != "agent_prompt 1 /clear" {
@@ -468,7 +468,7 @@ func TestPromptSendFails(t *testing.T) {
 	press(m, "i")
 	typed(m, " more")
 	m.gotPromptSent(promptSentMsg{session: "1", id: 2, draft: promptDraft{"second", nil}, err: errors.New("no terminal")})
-	if v := m.ask.input.Value(); !strings.HasPrefix(v, "second\n\nfirst [Image #1]") || !strings.HasSuffix(v, " more") ||
+	if v := m.ask.Input.Value(); !strings.HasPrefix(v, "second\n\nfirst [Image #1]") || !strings.HasSuffix(v, " more") ||
 		len(m.pending["1"]) != 0 {
 		t.Errorf("open: %q, pending %+v", v, m.pending["1"])
 	}
@@ -597,8 +597,8 @@ func TestInlineMovesNothing(t *testing.T) {
 		typed(m, "one")
 		m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true}) // a line break
 		typed(m, "two")
-		if m.ask.input.Value() != "one\ntwo" {
-			t.Fatalf("not two lines: %q", m.ask.input.Value())
+		if m.ask.Input.Value() != "one\ntwo" {
+			t.Fatalf("not two lines: %q", m.ask.Input.Value())
 		}
 		same("grown")
 		if up == 0 {
@@ -831,8 +831,8 @@ func TestSkillDescriptionLines(t *testing.T) {
 		}
 	}
 	m, _ := demoModel(t)
-	a := &ask{input: textarea.New(), skills: []skill{{name: "api", description: "Reference for the API.\nTRIGGER: read it first"}, {name: "clear", description: "Start anew"}}}
-	a.input.SetValue("/")
+	a := &ask{Prompt: ui.Prompt{Input: textarea.New()}, skills: []ui.Command{{Name: "api", About: "Reference for the API.\nTRIGGER: read it first"}, {Name: "clear", About: "Start anew"}}}
+	a.Input.SetValue("/")
 	pop := m.promptPop(a, 40)
 	if len(pop) != 4 {
 		t.Fatalf("%d lines, not one a skill in a card:\n%s", len(pop), plainText(pop))
@@ -885,30 +885,30 @@ func TestSkillHint(t *testing.T) {
 		if got := line(); got != "/approve 4" {
 			t.Errorf("%s, an argument: %q", key, got)
 		}
-		m.ask.input.SetValue("")
+		m.ask.Input.SetValue("")
 		typed(m, "/app")
 		press(m, "tab")
-		if got := line(); got != whole || m.ask.input.Value() != "/approve " {
+		if got := line(); got != whole || m.ask.Input.Value() != "/approve " {
 			t.Errorf("%s, picked: %q", key, got)
 		}
-		m.ask.input.SetValue("/open ")
+		m.ask.Input.SetValue("/open ")
 		if got := line(); got != "/open" {
 			t.Errorf("%s, none told: %q", key, got)
 		}
 		m.ask = nil
 	}
-	a := &ask{input: promptInput(""), skills: []skill{{name: "approve", hint: "[pr-number]"}}}
-	a.input.SetValue("/approve ")
+	a := &ask{Prompt: ui.Prompt{Input: ui.NewInput("")}, skills: []ui.Command{{Name: "approve", Hint: "[pr-number]"}}}
+	a.Input.SetValue("/approve ")
 	for _, width := range []int{8, 10, 11, 14, 40} { // narrow: cut, no wider
-		a.input.SetWidth(width)
+		a.Input.SetWidth(width)
 		for _, l := range a.inputLines() {
-			if ui.Width(l) != ui.Width(strings.Split(a.input.View(), "\n")[0]) {
+			if ui.Width(l) != ui.Width(strings.Split(a.Input.View(), "\n")[0]) {
 				t.Errorf("%d: %q", width, ansi.Strip(l))
 			}
 		}
 	}
 	a.bash = true
-	if a.hint() != "" {
+	if strings.Contains(plainText(a.inputLines()), "[pr-number]") {
 		t.Error("a shell command's")
 	}
 }

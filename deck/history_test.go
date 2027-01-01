@@ -7,6 +7,7 @@ import (
 
 	"deck/source"
 	"deck/transcript"
+	"deck/ui"
 )
 
 // Then back to what I was typing; each comes back as I left it
@@ -21,10 +22,10 @@ func TestPromptHistory(t *testing.T) {
 	m.logs[session].typed = typedPrompts(promptTexts(entries), nil)
 	m.pending[session] = []pendingPrompt{{id: 1, text: "queued one", queued: true}}
 	s.replies["harness_do"] = "approve\tApprove a pull request"
-	open := func() { t.Helper(); press(m, "i"); m.ask.skills = []skill{{name: "approve"}} }
+	open := func() { t.Helper(); press(m, "i"); m.ask.skills = []ui.Command{{Name: "approve"}} }
 	is := func(want string) {
 		t.Helper()
-		if got := m.ask.marked(m.ask.input.Value()); got != want {
+		if got := m.ask.marked(m.ask.Input.Value()); got != want {
 			t.Fatalf("%q, want %q", got, want)
 		}
 	}
@@ -74,27 +75,27 @@ func TestHistorySkills(t *testing.T) {
 	log := m.logs[m.selected().Session]
 	log.typed = []string{"before", "/approve"}
 	press(m, "i")
-	m.ask.skills = []skill{{name: "approve", description: "Approve it"}, {name: "approve-all"}}
+	m.ask.skills = []ui.Command{{Name: "approve", About: "Approve it"}, {Name: "approve-all"}}
 	press(m, "ctrl+p")
-	if v := screen(m); m.ask.input.Value() != "/approve" || strings.Contains(v, "/approve-all") {
-		t.Fatalf("%q, or its skills listed:\n%s", m.ask.input.Value(), v)
+	if v := screen(m); m.ask.Input.Value() != "/approve" || strings.Contains(v, "/approve-all") {
+		t.Fatalf("%q, or its skills listed:\n%s", m.ask.Input.Value(), v)
 	}
 	press(m, "ctrl+p")
-	if got := m.ask.input.Value(); got != "before" {
+	if got := m.ask.Input.Value(); got != "before" {
 		t.Errorf("before it: %q", got)
 	}
 	press(m, "ctrl+n", "ctrl+n")
 	typed(m, "/app")
 	press(m, "ctrl+n")
-	if m.ask.sel != 1 || m.ask.input.Value() != "/app" {
-		t.Errorf("listed: picked %d, %q", m.ask.sel, m.ask.input.Value())
+	if m.ask.sel != 1 || m.ask.Input.Value() != "/app" {
+		t.Errorf("listed: picked %d, %q", m.ask.sel, m.ask.Input.Value())
 	}
 	m.ask, m.drafts = nil, map[string]promptDraft{}
 	log.typed = nil
 	press(m, "i")
 	typed(m, "new")
 	press(m, "ctrl+p")
-	if got := m.ask.input.Value(); got != "new" {
+	if got := m.ask.Input.Value(); got != "new" {
 		t.Errorf("no history: %q", got)
 	}
 }
@@ -126,10 +127,10 @@ func TestHistoryRead(t *testing.T) {
 	}
 	press(m, "i", "ctrl+p")
 	if !m.ask.recalled() {
-		t.Errorf("%q: changed", m.ask.input.Value())
+		t.Errorf("%q: changed", m.ask.Input.Value())
 	}
 	press(m, "ctrl+p")
-	if got := m.ask.input.Value(); got != "one" {
+	if got := m.ask.Input.Value(); got != "one" {
 		t.Errorf("before it: %q", got)
 	}
 }

@@ -10,7 +10,7 @@ func inBox(t *testing.T, m *model, when, want string) {
 	if m.ask == nil {
 		t.Fatalf("%s: no box", when)
 	}
-	if got := m.ask.input.Value(); got != want {
+	if got := m.ask.Input.Value(); got != want {
 		t.Errorf("%s: %q in the box, want %q", when, got, want)
 	}
 }
@@ -50,13 +50,13 @@ func TestLeftNote(t *testing.T) {
 	m.setNote(noteKey(r), "", "Old")
 	press(m, "A", "esc")
 	press(m, "A")
-	m.ask.input.SetValue("")
+	m.ask.Input.SetValue("")
 	press(m, "esc")
 	if len(m.leftTexts) != 0 {
 		t.Errorf("nothing typed: left %v", m.leftTexts)
 	}
 	press(m, "A")
-	m.ask.input.SetValue("Old, and mine")
+	m.ask.Input.SetValue("Old, and mine")
 	press(m, "esc", "A")
 	inBox(t, m, "after esc", "Old, and mine")
 	press(m, "esc")

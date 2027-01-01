@@ -11,7 +11,7 @@ import (
 func (m *model) inBox() (*ui.BoxScroll, *textarea.Model) {
 	switch {
 	case m.ask != nil:
-		return &m.ask.BoxScroll, &m.ask.input
+		return &m.ask.BoxScroll, &m.ask.Input
 	case m.answer != nil && m.answer.typing:
 		return &m.answer.BoxScroll, &m.answer.text
 	}

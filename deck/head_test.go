@@ -352,7 +352,7 @@ func TestProjectUpdate(t *testing.T) {
 	d := m.projects["project:p1"]
 	d.static, d.at = false, m.now // the demo's: never fetched
 	press(m, "v", "up", "enter")
-	if m.ask == nil || m.ask.input.Value() != "Shipping" {
+	if m.ask == nil || m.ask.Input.Value() != "Shipping" {
 		t.Fatalf("its text lost: %+v", m.ask)
 	}
 	press(m, "enter")

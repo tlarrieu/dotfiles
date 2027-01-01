@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,7 +20,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textarea"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -962,7 +960,7 @@ func TestPasteClipboard(t *testing.T) {
 	typed(m, "see ")
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
 	drain(m, cmd)
-	if got := m.ask.input.Value(); got != "see from the clipboard" {
+	if got := m.ask.Input.Value(); got != "see from the clipboard" {
 		t.Fatalf("prompt %q", got)
 	}
 }
@@ -973,24 +971,24 @@ func TestMultilinePrompt(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "api")
 	press(m, "i")
-	if m.ask.input.Height() != 1 {
-		t.Fatalf("height %d, want 1", m.ask.input.Height())
+	if m.ask.Input.Height() != 1 {
+		t.Fatalf("height %d, want 1", m.ask.Input.Height())
 	}
 	typed(m, "typed")
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
 	if v := m.View(); !strings.Contains(v, gAgents+"  typed") {
 		t.Fatalf("the first line scrolled out:\n%s", v)
 	}
-	m.ask.input.SetValue("")
-	m.ask.fit()
+	m.ask.Input.SetValue("")
+	m.ask.Fit()
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("first\nsecond"), Paste: true})
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
 	typed(m, "third")
-	if got := m.ask.input.Value(); got != "first\nsecond\nthird" {
+	if got := m.ask.Input.Value(); got != "first\nsecond\nthird" {
 		t.Fatalf("prompt %q", got)
 	}
-	if m.ask.input.Height() != 3 {
-		t.Fatalf("height %d, want 3", m.ask.input.Height())
+	if m.ask.Input.Height() != 3 {
+		t.Fatalf("height %d, want 3", m.ask.Input.Height())
 	}
 	// The first line too: once, a line break at one line tall scrolled it
 	// out.
@@ -1440,30 +1438,7 @@ func TestLongPromptWraps(t *testing.T) {
 	text := "help me build a tool (similar to /home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate_and_send_to_regulator.rb) to test EDI-REQUEST end to end"
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
 	if v := screen(m); !strings.Contains(v, "end to end") {
-		t.Fatalf("its end out of sight (height %d):\n%s", m.ask.input.Height(), v)
-	}
-}
-
-func TestWrappedRowsAsTextarea(t *testing.T) {
-	words := []string{"a", "to", "test", "EDI-REQUEST", "/home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate.rb", "é", "日本", " ", "  "}
-	rng := rand.New(rand.NewSource(1))
-	for i := range 2000 {
-		var b strings.Builder
-		for range rng.Intn(30) {
-			b.WriteString(words[rng.Intn(len(words))])
-			if rng.Intn(3) > 0 {
-				b.WriteString(" ")
-			}
-		}
-		width := 5 + rng.Intn(60)
-		in := textarea.New()
-		in.ShowLineNumbers, in.Prompt, in.CharLimit = false, "", 0
-		in.SetWidth(width)
-		in.SetValue(b.String())
-		in.CursorEnd()
-		if got, want := wrappedRows(b.String(), in.Width()), in.LineInfo().Height; got != want {
-			t.Fatalf("#%d %q at %d: %d rows, the textarea %d", i, b.String(), in.Width(), got, want)
-		}
+		t.Fatalf("its end out of sight (height %d):\n%s", m.ask.Input.Height(), v)
 	}
 }
 

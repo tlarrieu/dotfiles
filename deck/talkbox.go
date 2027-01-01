@@ -64,9 +64,9 @@ func (m *model) talkBoxed(a *ask, r *board.Row, key string, edit bool, was strin
 
 func (m *model) boxIn(a *ask, b *talkBox) {
 	a.talk = b
-	a.glyphPrompt(boxGlyph(*b))
+	a.Glyph(boxGlyph(*b))
 	if d, ok := m.talkDrafts[b.draftKey()]; ok {
-		a.input.SetValue(d.text)
+		a.Input.SetValue(d.text)
 	}
 }
 
@@ -93,7 +93,7 @@ func (m *model) keepTalkDraft(a *ask) {
 	if b == nil {
 		return
 	}
-	text := a.input.Value()
+	text := a.Input.Value()
 	if strings.TrimSpace(text) == "" || (b.edit || b.was != "") && strings.TrimSpace(text) == strings.TrimSpace(b.was) {
 		delete(m.talkDrafts, b.draftKey())
 		return
@@ -440,17 +440,11 @@ func (m *model) talkBoxLines(a *ask, width int) []string {
 }
 
 func (m *model) talkInputLines(a *ask, width int) []string {
-	a.input.SetWidth(width)
-	a.fit()
-	a.styleCursor()
-	lines := a.BoxScroll.Shown(&a.input)
-	var listed []string
-	if found := a.mentions(); len(found) > 0 {
-		listed = a.mentionLines(found, width)[1:]
-	} else if picks := a.emojiPicks(); len(picks) > 0 {
-		listed = a.emojiLines(picks, width)[1:]
-	}
-	if len(listed) > 0 {
+	a.Input.SetWidth(width)
+	a.Fit()
+	a.StyleCursor()
+	lines := a.Lines("")
+	if listed := a.List(width); len(listed) > 0 {
 		lines = append(append(lines, ui.CardRule), listed...)
 	}
 	return lines

@@ -16,7 +16,7 @@ type leftText struct {
 // back in it. Under what it opens on, if changed since: neither is lost.
 func (m *model) backTo(key string) {
 	a := m.ask
-	a.leftKey, a.was = key, a.input.Value()
+	a.leftKey, a.was = key, a.Input.Value()
 	d, ok := m.leftTexts[key]
 	if !ok {
 		return
@@ -24,8 +24,8 @@ func (m *model) backTo(key string) {
 	if strings.TrimSpace(a.was) != strings.TrimSpace(d.was) && strings.TrimSpace(a.was) != "" {
 		d.text = strings.TrimRight(a.was, "\n") + "\n\n" + d.text
 	}
-	a.images = slices.Clone(d.images)
-	a.input.SetValue(d.text)
+	a.Images = slices.Clone(d.images)
+	a.Input.SetValue(d.text)
 }
 
 // workNoteKey: a work note's leftKey, before its id
@@ -35,12 +35,12 @@ func (m *model) keepLeft(a *ask) {
 	if a.leftKey == "" || a.box() != nil {
 		return
 	}
-	text := a.input.Value()
+	text := a.Input.Value()
 	if s := strings.TrimSpace(text); s == "" || s == strings.TrimSpace(a.was) {
 		delete(m.leftTexts, a.leftKey)
 		return
 	}
-	m.leave(a.leftKey, leftText{text, a.was, a.images})
+	m.leave(a.leftKey, leftText{text, a.was, a.Images})
 }
 
 func (m *model) leave(key string, d leftText) {

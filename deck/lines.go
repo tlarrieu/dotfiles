@@ -394,7 +394,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef,
 	m.ask.lead = theme.Dim.Render("comment on ")
 	m.boxIn(m.ask, b)
 	people, read := m.mentionsFor(r)
-	m.ask.people = people
+	m.ask.People = people
 	return tea.Batch(cmd, read)
 }
 

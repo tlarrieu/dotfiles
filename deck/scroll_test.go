@@ -51,12 +51,12 @@ func TestAskAnswersStayTheirs(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	press(m, "i")
 	open := m.ask
-	m.Update(askMsg{&ask{}, skillsMsg{{name: "stale", description: "from an earlier prompt"}}})
-	if len(open.skills) > 0 && open.skills[0].name == "stale" {
+	m.Update(askMsg{&ask{}, skillsMsg{{Name: "stale", About: "from an earlier prompt"}}})
+	if len(open.skills) > 0 && open.skills[0].Name == "stale" {
 		t.Errorf("an earlier prompt's skills: %v", open.skills)
 	}
-	m.Update(askMsg{open, skillsMsg{{name: "fresh", description: "its own"}}})
-	if len(open.skills) != 1 || open.skills[0].name != "fresh" {
+	m.Update(askMsg{open, skillsMsg{{Name: "fresh", About: "its own"}}})
+	if len(open.skills) != 1 || open.skills[0].Name != "fresh" {
 		t.Errorf("its own skills: %v", open.skills)
 	}
 }

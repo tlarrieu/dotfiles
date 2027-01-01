@@ -41,7 +41,7 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 	a.lead = answerLead(to)
 	m.talkBoxed(a, r, key, false, "")
 	people, read := m.mentionsFor(r)
-	a.people, cmd = people, tea.Batch(cmd, read)
+	a.People, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
 		if to.quote != "" {
 			text = quoted(to, text)
@@ -156,7 +156,7 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	a = m.ask
 	a.lead = answerLead(answer{})
 	people, read := m.mentionsFor(r)
-	m.ask.people = people
+	m.ask.People = people
 	return tea.Batch(cmd, read)
 }
 

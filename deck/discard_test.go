@@ -22,7 +22,7 @@ func TestDiscardReply(t *testing.T) {
 	}
 	showTab(m, tabMain)
 	press(m, "ctrl+z")
-	if m.ask == nil || m.ask.talk == nil || m.ask.input.Value() != "Half a thought" || m.shownTab() != tabActivity {
+	if m.ask == nil || m.ask.talk == nil || m.ask.Input.Value() != "Half a thought" || m.shownTab() != tabActivity {
 		t.Fatalf("not back: %+v, tab %d", m.ask, m.shownTab())
 	}
 	typed(m, ", finished")
@@ -39,7 +39,7 @@ func TestDiscardDraft(t *testing.T) {
 	press(m, "c")
 	typed(m, "Kept")
 	press(m, "esc", "c")
-	if m.ask == nil || m.ask.input.Value() != "Kept" {
+	if m.ask == nil || m.ask.Input.Value() != "Kept" {
 		t.Fatalf("not back in its draft: %+v", m.ask)
 	}
 	press(m, "ctrl+c")
@@ -107,7 +107,7 @@ func TestDiscardPrompt(t *testing.T) {
 		t.Fatalf("ask %v, drafts %v, note %q", m.ask != nil, m.drafts, m.note)
 	}
 	press(m, "ctrl+z")
-	if m.ask == nil || !m.ask.pane || m.ask.input.Value() != "Look again" || m.drafts["1"].Text != "Look again" {
+	if m.ask == nil || !m.ask.pane || m.ask.Input.Value() != "Look again" || m.drafts["1"].Text != "Look again" {
 		t.Fatalf("not back: %+v, drafts %v", m.ask, m.drafts)
 	}
 }

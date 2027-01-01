@@ -233,7 +233,7 @@ type model struct {
 	// skillsIn: the skills an agent can call, by the folder it starts in, as
 	// told last; a prompt opened there again is listed at once, asked again
 	// behind
-	skillsIn map[string][]skill
+	skillsIn map[string][]ui.Command
 	cols     colsKept
 	// gen: bumped by each message but the clock's, the spinner's; the tab
 	// shown, its lines as built last
@@ -1441,13 +1441,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotSpawn(msg)
 	case ui.ImageMsg:
 		if m.ask != nil {
-			m.ask.addImage(msg.Path)
+			m.ask.AddImage(msg.Path)
 		}
 	case ui.ImageErrMsg:
 		m.failed("%s", msg.Err)
 	case ui.PasteTextMsg: // no image: the input pastes the clipboard's text
 		if m.ask != nil {
-			return m, m.ask.update(tea.KeyMsg{Type: tea.KeyCtrlV})
+			return m, m.ask.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
 		}
 	case refsFetchedMsg:
 		m.refsBusy = false
@@ -1606,7 +1606,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.ask != nil && len(msg) > 0 && !m.ask.told {
 			m.ask.skills = msg
 			if m.skillsIn == nil {
-				m.skillsIn = map[string][]skill{}
+				m.skillsIn = map[string][]ui.Command{}
 			}
 			m.skillsIn[m.ask.dir] = msg
 		}
@@ -1682,7 +1682,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case p != nil && p.search.Typing:
 			m.inPeek(p, func() { cmd = m.searchInput(msg) })
 		case m.ask != nil:
-			cmd = m.ask.update(msg)
+			cmd = m.ask.Update(msg)
 		case m.filtering:
 			m.filter, cmd = m.filter.Update(msg)
 			m.typed()

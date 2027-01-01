@@ -293,7 +293,7 @@ func (m *model) sendProblems(r *board.Row, v *verify) tea.Cmd {
 	})
 	m.ask.setText(v.prompt())
 	m.ask.lead = theme.Bold.Render(ui.Plural(len(v.report.Problems()), "problem")) + theme.Dim.Render(" to its agent, on ")
-	m.ask.glyphPrompt(gVerify)
+	m.ask.Glyph(gVerify)
 	return cmd
 }
 

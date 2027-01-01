@@ -21,7 +21,7 @@ func TestServers(t *testing.T) {
 		t.Helper()
 		m.picker = nil
 		press(m, "i", "/")
-		m.ask.input.SetValue(text)
+		m.ask.Input.SetValue(text)
 		m.ask.sel = -1
 		press(m, "enter")
 		if m.ask != nil || len(m.pending["1"]) > 0 {

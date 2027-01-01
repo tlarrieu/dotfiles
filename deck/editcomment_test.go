@@ -26,7 +26,7 @@ func TestEditCommentTicket(t *testing.T) {
 	showTab(m, tabActivity)
 	m.View()
 	press(m, "c", "c")
-	if m.ask == nil || m.ask.input.Value() != "Latest of mine" || m.paneStops[m.talkAt()].key != "c2" {
+	if m.ask == nil || m.ask.Input.Value() != "Latest of mine" || m.paneStops[m.talkAt()].key != "c2" {
 		t.Fatalf("not my latest: %+v", m.ask)
 	}
 	view := screen(m)
@@ -72,13 +72,13 @@ func TestEditCommentPR(t *testing.T) {
 	showTab(m, tabActivity)
 	m.View()
 	press(m, "c", "c")
-	if m.ask == nil || m.ask.input.Value() != "My draft" {
+	if m.ask == nil || m.ask.Input.Value() != "My draft" {
 		t.Fatalf("cc, not my latest: %+v", m.ask)
 	}
 	press(m, "esc")
 	talkOnKey(t, m, "PRRC_1")
 	press(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Fair: moving it in the next commit." {
+	if m.ask == nil || m.ask.Input.Value() != "Fair: moving it in the next commit." {
 		t.Fatalf("c on mine: %+v", m.ask)
 	}
 	typed(m, " Done.")

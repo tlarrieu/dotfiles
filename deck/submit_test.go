@@ -83,7 +83,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	}
 	press(m, "v")
 	press(m, "j", "j", "enter")
-	if m.ask == nil || !strings.Contains(m.ask.input.Placeholder, "required") {
+	if m.ask == nil || !strings.Contains(m.ask.Input.Placeholder, "required") {
 		t.Fatalf("commenting: no summary asked as needed: %+v", m.ask)
 	}
 	calls := len(s.called)
@@ -103,7 +103,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	delete(s.replies, "github_submit_review")
 	press(m, "v")
 	press(m, "j", "enter")
-	if m.ask == nil || m.ask.input.Value() != "Not yet" {
+	if m.ask == nil || m.ask.Input.Value() != "Not yet" {
 		t.Fatalf("not taken: its summary lost: %+v", m.ask)
 	}
 	press(m, "enter")

@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/glyphs"
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
@@ -33,27 +34,27 @@ func TestMentionGitHub(t *testing.T) {
 		t.Fatalf("list:\n%s", view)
 	}
 	press(m, "ctrl+n", "tab")
-	if v := m.ask.input.Value(); v != "Thanks @bobby " {
+	if v := m.ask.Input.Value(); v != "Thanks @bobby " {
 		t.Fatalf("written: %q", v)
 	}
 	typed(m, "and @z")
 	press(m, "esc")
-	if m.ask == nil || len(m.ask.mentions()) != 0 {
+	if m.ask == nil || len(m.ask.Mentioned()) != 0 {
 		t.Fatal("esc: the prompt closed, or the list not")
 	}
 	typed(m, "e")
-	if len(m.ask.mentions()) != 0 {
+	if len(m.ask.Mentioned()) != 0 {
 		t.Error("closed, open again typing on")
 	}
 	press(m, "backspace", "backspace", "backspace")
 	typed(m, "@b")
-	if len(m.ask.mentions()) == 0 {
+	if len(m.ask.Mentioned()) == 0 {
 		t.Error("closed once, an @ anew there: not listed again")
 	}
 	press(m, "esc", "backspace", "backspace")
 	typed(m, "@z")
 	typed(m, " me@b")
-	if len(m.ask.mentions()) != 0 {
+	if len(m.ask.Mentioned()) != 0 {
 		t.Error("an email's @: listed")
 	}
 	press(m, "esc")
@@ -76,12 +77,12 @@ func TestMentionLinear(t *testing.T) {
 	m.View()
 	press(m, "C")
 	typed(m, "@c")
-	found := m.ask.mentions()
-	if len(found) != 2 || found[0].handle != "carol" || found[0].tier != 0 {
+	found := m.ask.Mentioned()
+	if len(found) != 2 || found[0].Handle != "carol" || found[0].Rank != 0 {
 		t.Fatalf("found: %+v", found)
 	}
 	press(m, "enter") // picks, as tab: never sends while listed
-	if m.ask == nil || m.ask.input.Value() != "@carol " {
+	if m.ask == nil || m.ask.Input.Value() != "@carol " {
 		t.Fatalf("sent, or written: %+v", m.ask)
 	}
 	press(m, "esc")
@@ -93,19 +94,8 @@ func TestMentionLinear(t *testing.T) {
 	if s.times("linear_members") == 0 {
 		t.Errorf("not read again: %q", s.called)
 	}
-	if p := linearPeople([]string{"u1\tCarol\t-"}, nil); len(p) != 1 || p[0].insert != "@Carol" {
+	if p := linearPeople([]string{"u1\tCarol\t-"}, nil); len(p) != 1 || p[0].Insert != "@Carol" {
 		t.Errorf("no username: %+v", p)
-	}
-}
-
-func TestMatching(t *testing.T) {
-	people := []person{{handle: "xbob", tier: 0}, {handle: "alice", name: "Alice Bobet", tier: 1}, {handle: "bob", tier: 1}}
-	var got []string
-	for _, p := range matching(people, "BOB") {
-		got = append(got, p.handle)
-	}
-	if strings.Join(got, " ") != "xbob alice bob" && strings.Join(got, " ") != "xbob bob alice" {
-		t.Errorf("%q", got)
 	}
 }
 
@@ -127,7 +117,7 @@ func TestMentionKinds(t *testing.T) {
 	wantIn(t, view, gReviewTeam+" @devs", "Devs · my team", glyphs.Assignee+" @deb", gAppUser+" @depbot")
 	typed(m, "v")
 	press(m, "tab")
-	if v := m.ask.input.Value(); v != "@acme/devs " {
+	if v := m.ask.Input.Value(); v != "@acme/devs " {
 		t.Errorf("a team written as %q", v)
 	}
 }
@@ -144,19 +134,19 @@ func TestTicketOutsidersMentioned(t *testing.T) {
 		comment("Carol Petit", "carol.petit", false), comment("Dave Leroy", "dave", true), comment("Ann Old", "", false)}
 	said := map[string]bool{"carol petit": true, "bob durand": true, "ann old": true}
 	people := append(linearPeople(members, said), outsiders(members, comments)...)
-	found := matching(people, "carol")
-	if len(found) != 1 || found[0].insert != "@carol.petit" || found[0].tier != 0 {
+	found := ui.Matching(people, "carol")
+	if len(found) != 1 || found[0].Insert != "@carol.petit" || found[0].Rank != 0 {
 		t.Fatalf("carol: %+v", found)
 	}
-	if found := matching(people, "ann"); len(found) != 1 || found[0].insert != "@Ann Old" {
+	if found := ui.Matching(people, "ann"); len(found) != 1 || found[0].Insert != "@Ann Old" {
 		t.Errorf("no username, by name: %+v", found)
 	}
 	n := 0
 	for _, p := range people {
-		if p.name == "Bob Durand" {
+		if p.Name == "Bob Durand" {
 			n++
 		}
-		if p.name == "Dave Leroy" {
+		if p.Name == "Dave Leroy" {
 			t.Errorf("me listed: %+v", p)
 		}
 	}

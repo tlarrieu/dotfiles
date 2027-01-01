@@ -18,10 +18,10 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
 	a.lead = theme.Dim.Render("edit on ")
-	a.input.SetValue(mine.body)
+	a.Input.SetValue(mine.body)
 	m.talkBoxed(a, r, key, true, mine.body)
 	people, read := m.mentionsFor(r)
-	a.people, cmd = people, tea.Batch(cmd, read)
+	a.People, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == strings.TrimSpace(mine.body) {
 			return nil

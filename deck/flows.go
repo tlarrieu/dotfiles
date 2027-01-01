@@ -15,15 +15,9 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textarea"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // confirm: y confirms; n, esc or q cancels. Enter does nothing.
@@ -45,12 +39,6 @@ type confirmOr struct {
 	do        func() tea.Cmd
 }
 
-type skill struct {
-	name, description string
-	hint              string // "[pr-number]"; "": not told
-	aliases           []string
-}
-
 type ask struct {
 	// Inline, in its row's Agent tab, not a dialog.
 	pane         bool
@@ -58,22 +46,20 @@ type ask struct {
 	back         bool
 	heading      string
 	lead         string
-	input        textarea.Model
-	ui.BoxScroll
-	skills []skill
+	ui.Prompt
+	skills []ui.Command
 	told   bool
 	dir    string
 	sel    int                       // -1: none
 	submit func(text string) tea.Cmd // its images as "(image: <path>)"
-	images []string                  // pasted, as [Image #n]
 	// To an agent at work: the text to send instead, cut at its images.
-	live  func(pieces []piece) tea.Cmd
+	live  func(pieces []ui.Piece, shell bool) tea.Cmd
 	plain bool
 	bash  bool // a shell command: ! typed first, as in Claude Code
 	// Inline: the rows its box took as it opened, kept: it grows over them.
 	reserved int
 	// My prompts to its agent, gone back to with ctrl+p.
-	past  history
+	past  ui.History
 	empty bool // Enter sends it empty too, else nothing
 	// ctrl+c drops it: told "Note cleared", undone by ctrl+z.
 	dropped func() (string, func())
@@ -82,15 +68,6 @@ type ask struct {
 	wasIn *talkBox
 	// A dialog's: what its text is kept by, left (esc); "": not kept.
 	leftKey, was string
-	// A comment's: the people it can mention, asked once needed.
-	people      func() []person
-	folks       []person
-	mentionSel  int
-	mentionQ    string
-	mentionShut string
-	// The :word's emojis listed; emojiShut: the word its esc closed.
-	emojiSel          int
-	emojiQ, emojiShut string
 }
 
 type (
@@ -123,8 +100,8 @@ type (
 		row      *board.Row
 		concerns []string
 	}
-	skillsMsg   []skill
-	commandsMsg []skill
+	skillsMsg   []ui.Command
+	commandsMsg []ui.Command
 )
 
 func syncKey(r *board.Row) string {
@@ -614,10 +591,10 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		}
 		cmd := m.openAgentAsk("agent on ", what, p.dir, nil)
 		a := m.ask
-		a.glyphPrompt(gAgents) // up already
-		a.live = func(pieces []piece) tea.Cmd {
+		a.Glyph(gAgents) // up already
+		a.live = func(pieces []ui.Piece, shell bool) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
-				if err := m.sendPieces(session, pieces); err != nil {
+				if err := m.sendPieces(session, pieces, shell); err != nil {
 					return doneMsg{note: "Not sent to the agent: " + err.Error() + " (i: back to it)", failed: true, undo: func() { m.keepLeft(a) }}
 				}
 				return doneMsg{}
@@ -671,18 +648,19 @@ func (m *model) promptProject() tea.Cmd {
 	})
 }
 
-// sendPieces: a shell command (its ! typed) is the daemon's to run.
-func (m *model) sendPieces(session string, pieces []piece) error {
+// sendPieces: shell: a command, the daemon's to run.
+func (m *model) sendPieces(session string, pieces []ui.Piece, shell bool) error {
 	args, text, fn := []string{session, ""}, "", "agent_prompt"
+	if shell {
+		fn = "agent_shell"
+	}
 	for _, p := range pieces {
 		switch {
-		case p.typed:
-			fn = "agent_shell"
-		case p.image:
-			args = append(args, p.text)
+		case p.Image:
+			args = append(args, p.Text)
 			text += fmt.Sprintf("[Image #%d]", len(args)-2) // numbered as Claude Code does, in the order sent
 		default:
-			text += p.text
+			text += p.Text
 		}
 	}
 	args[1] = strings.TrimSpace(text)
@@ -699,19 +677,19 @@ func (m *model) inTerminal(session string) bool {
 }
 
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
-	m.ask = &ask{heading: heading, input: promptInput("a prompt, or /skill"), sel: -1, submit: submit,
+	m.ask = &ask{heading: heading, Prompt: ui.Prompt{Input: ui.NewInput("a prompt, or /skill")}, sel: -1, submit: submit,
 		dir: dir, skills: m.skillsIn[dir]}
 	a, sh := m.ask, m.sh
-	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
+	return tea.Batch(m.ask.Input.Focus(), func() tea.Msg {
 		out, err := sh("harness_do", harness(), "skills", dir)
 		if err != nil {
 			return askMsg{a, doneMsg{note: "Skills: not listed: " + err.Error(), failed: true}}
 		}
-		var skills []skill
+		var skills []ui.Command
 		for _, l := range strings.Split(out, "\n") {
 			if name, desc, ok := strings.Cut(l, "\t"); ok && name != "" {
 				desc, hint, _ := strings.Cut(desc, "\t")
-				skills = append(skills, skill{name: name, description: desc, hint: hint})
+				skills = append(skills, ui.Command{Name: name, About: desc, Hint: hint})
 			}
 		}
 		return askMsg{a, skillsMsg(skills)}
@@ -730,7 +708,7 @@ func headed(lead, subject string, more ...string) string {
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
 	m.ask.lead = theme.Dim.Render(lead)
-	m.ask.glyphPrompt(gAgentSpawning)
+	m.ask.Glyph(gAgentSpawning)
 	on := lead + heading
 	if lead == "agent in " { // a folder's name alone: another's too, maybe
 		on = dir
@@ -739,54 +717,10 @@ func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.
 	return cmd
 }
 
-func (a *ask) styleCursor() { styleCursor(&a.input) }
-
-// styleCursor: the cursor muted, as the placeholder's first letter.
-func styleCursor(in *textarea.Model) {
-	in.Cursor.Style = theme.Plain().Transform(ui.MarkCursor)
-	if in.Value() == "" {
-		in.Cursor.Style = theme.Dim.Transform(ui.MarkCursor)
-	}
-}
-
-func (a *ask) glyphPrompt(glyph string) {
-	a.input.SetPromptFunc(3, func(line int) string { // the glyph spans two cells, plus a space
-		if line == 0 {
-			return glyph + "  "
-		}
-		return "   "
-	})
-}
-
 // openText: text alone: no skills, no images.
 func (m *model) openText(heading, placeholder string, submit func(string) tea.Cmd) tea.Cmd {
-	m.ask = &ask{heading: heading, input: promptInput(placeholder), sel: -1, submit: submit, plain: true}
-	return m.ask.input.Focus()
-}
-
-func promptInput(placeholder string) textarea.Model {
-	// alt+enter breaks a line: kitty sends it for shift+enter in deck.
-	in := textarea.New()
-	in.SetPromptFunc(2, func(line int) string {
-		if line == 0 {
-			return "❯ "
-		}
-		return "  "
-	})
-	in.ShowLineNumbers = false
-	in.Placeholder = placeholder
-	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
-	in.KeyMap.WordForward = key.NewBinding(key.WithKeys("alt+right", "ctrl+right", "alt+f"))
-	in.KeyMap.WordBackward = key.NewBinding(key.WithKeys("alt+left", "ctrl+left", "alt+b"))
-	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
-	in.FocusedStyle.Prompt = theme.Plain()
-	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = theme.Dim, theme.Dim
-	in.Cursor.SetMode(cursor.CursorStatic)
-	in.Cursor.Style = theme.Plain().Transform(ui.MarkCursor)
-	in.MaxHeight = 0 // as tall as its text
-	in.SetWidth(80)
-	in.SetHeight(1)
-	return in
+	m.ask = &ask{heading: heading, Prompt: ui.Prompt{Input: ui.NewInput(placeholder)}, sel: -1, submit: submit, plain: true}
+	return m.ask.Input.Focus()
 }
 
 // askMsg: an answer for the prompt. Dropped once another prompt, or none, is
@@ -797,58 +731,17 @@ type askMsg struct {
 }
 
 // shown: the skills matching a /word, the named one first. None for a prompt.
-func (a *ask) shown() []skill {
-	v := a.input.Value()
-	if v == "" || a.bash || a.recalled() {
+func (a *ask) shown() []ui.Command {
+	if a.bash || a.recalled() {
 		return nil
 	}
-	if !strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n") {
-		return nil
-	}
-	word := strings.ToLower(strings.TrimPrefix(v, "/"))
-	var out []skill
-	for _, s := range a.skills {
-		if strings.Contains(strings.ToLower(s.name), word) || slices.ContainsFunc(s.aliases, func(n string) bool { return strings.HasPrefix(n, word) }) {
-			out = append(out, s)
-		}
-	}
-	rank := func(s skill) int {
-		switch name := strings.ToLower(s.name); {
-		case name == word:
-			return 0
-		case slices.Contains(s.aliases, word):
-			return 1
-		case strings.HasPrefix(name, word):
-			return 2
-		}
-		return 3
-	}
-	slices.SortStableFunc(out, func(a, b skill) int { return rank(a) - rank(b) })
-	return out
-}
-
-// unaliased: text, its command by its own name (/new: /clear), as its
-// transcript will have it.
-func (a *ask) unaliased(text string) string {
-	word, args, spaced := strings.Cut(text, " ")
-	name, ok := strings.CutPrefix(word, "/")
-	if !ok || slices.ContainsFunc(a.skills, func(s skill) bool { return s.name == name }) {
-		return text
-	}
-	i := slices.IndexFunc(a.skills, func(s skill) bool { return slices.Contains(s.aliases, name) })
-	if i < 0 {
-		return text
-	}
-	if spaced {
-		args = " " + args
-	}
-	return "/" + a.skills[i].name + args
+	return ui.CommandsFor(a.skills, a.Input.Value())
 }
 
 func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.ask
 	shown := a.shown()
-	if a.mentionKey(msg) || a.emojiKey(msg) {
+	if a.ListKey(msg) {
 		return nil
 	}
 	if a.bashKey(msg) {
@@ -902,22 +795,22 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		// it as is.
 		picked := ""
 		if a.sel >= 0 && a.sel < len(shown) {
-			picked = "/" + shown[a.sel].name
+			picked = "/" + shown[a.sel].Name
 		}
 		if msg.String() == "tab" {
 			if picked != "" {
-				a.input.SetValue(picked + " ")
-				a.input.CursorEnd()
+				a.Input.SetValue(picked + " ")
+				a.Input.CursorEnd()
 				a.sel = -1
 			}
 			return nil
 		}
-		text := cmp.Or(picked, strings.TrimSpace(a.input.Value()))
+		text := cmp.Or(picked, strings.TrimSpace(a.Input.Value()))
 		if text == "" && !a.empty {
 			return nil
 		}
 		if what, value, ok := setting(text); ok && a.pane && agents.InDaemon(a.session) {
-			a.input.SetValue("")
+			a.Input.SetValue("")
 			m.closeInline()
 			switch what {
 			case "mcp":
@@ -937,21 +830,14 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			m.detailFull = false
 		}
 		if a.pane {
-			a.input.SetValue(a.marked(text))
+			a.Input.SetValue(a.marked(text))
 		}
 		if a.live != nil {
-			pieces := a.pieces(text)
-			if a.bash {
-				pieces = append([]piece{{text: "!", typed: true}}, pieces...)
-			}
-			return a.live(pieces)
+			return a.live(a.Pieces(text), a.bash)
 		}
-		return a.submit(a.inline(text))
+		return a.submit(a.Inline(text))
 	}
-	cmd := a.update(msg)
-	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") {
-		a.emojiClosed()
-	}
+	cmd := a.Type(msg)
 	a.pickFirst()
 	return cmd
 }
@@ -959,87 +845,17 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 // pickFirst: a typed /word's first match, for tab or enter.
 func (a *ask) pickFirst() {
 	a.sel = -1
-	if strings.HasPrefix(a.input.Value(), "/") && len(a.shown()) > 0 {
+	if strings.HasPrefix(a.Input.Value(), "/") && len(a.shown()) > 0 {
 		a.sel = 0
 	}
 }
 
-func (a *ask) update(msg tea.Msg) tea.Cmd {
-	a.input.SetHeight(ui.AllRows)
-	var cmd tea.Cmd
-	a.input, cmd = a.input.Update(msg)
-	a.fit()
-	return cmd
-}
-
-func (a *ask) hint() string {
-	name, ok := strings.CutPrefix(strings.TrimSuffix(a.input.Value(), " "), "/")
-	if !ok || a.bash {
-		return ""
-	}
-	for _, s := range a.skills {
-		if s.name == name {
-			return s.hint
-		}
-	}
-	return ""
-}
-
 // inputLines: the skill's hint after the input, dimmed.
 func (a *ask) inputLines() []string {
-	lines := a.BoxScroll.Shown(&a.input)
-	hint := a.hint()
-	if hint == "" {
-		return lines
+	if a.bash {
+		return a.Lines("")
 	}
-	wide, typed := ui.Width(lines[0]), strings.TrimSuffix(a.input.Value(), " ")+" "
-	at := wide - a.input.Width() + ui.Width(typed)
-	if at < wide {
-		lines[0] = ui.Pad(ansi.Truncate(lines[0], at, "")+theme.Dim.Render(ui.Cut(hint, wide-at)), wide)
-	}
-	return lines
-}
-
-func (a *ask) fit() { fit(&a.input) }
-
-// fit: as tall as its text
-func fit(in *textarea.Model) {
-	room := max(in.Width(), 1)
-	rows := 0
-	for _, l := range strings.Split(in.Value(), "\n") {
-		rows += wrappedRows(l, room)
-	}
-	in.SetHeight(max(rows, 1))
-}
-
-// wrappedRows: as the textarea wraps it. A line filling its last row takes one
-// more, for the cursor.
-func wrappedRows(line string, width int) int {
-	rows, row, word, spaces := 1, 0, 0, 0
-	for _, r := range line {
-		if unicode.IsSpace(r) {
-			spaces++
-		} else {
-			word += ui.Width(string(r))
-		}
-		switch {
-		case spaces > 0:
-			if row+word+spaces > width {
-				rows++
-				row = 0
-			}
-			row, word, spaces = row+word+spaces, 0, 0
-		case word > 0 && word+ui.Width(string(r)) > width:
-			if row > 0 {
-				rows++
-			}
-			row, word = word, 0
-		}
-	}
-	if row+word+spaces >= width {
-		rows++
-	}
-	return rows
+	return a.Lines(ui.CommandHint(a.skills, a.Input.Value()))
 }
 
 func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
@@ -1106,23 +922,14 @@ func (m *model) viewConfirm(width int) string {
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
 }
 
-// skillsShown: the skills listed at once; ↓/↑ scroll to the rest.
-const skillsShown = 6
-
 func (m *model) viewAsk(width, height int) string {
 	a := m.ask
 	inner := min(width-8, 96)
-	a.input.SetWidth(max(inner-4, 1))
-	a.fit()
-	found := a.mentions()
-	var listed []string
-	switch picks := a.emojiPicks(); {
-	case len(found) > 0:
-		listed = a.mentionLines(found, inner-4)[1:]
-	case len(picks) > 0:
-		listed = a.emojiLines(picks, inner-4)[1:]
-	default:
-		listed = a.skillLines(inner - 4)
+	a.Input.SetWidth(max(inner-4, 1))
+	a.Fit()
+	listed := a.List(inner - 4)
+	if len(listed) == 0 {
+		listed = ui.CommandLines(a.shown(), a.sel, inner-4)
 	}
 	if len(listed) > 0 {
 		listed = ui.CardBox(listed, inner)
@@ -1130,12 +937,12 @@ func (m *model) viewAsk(width, height int) string {
 	// Lists under the input: their room is kept, so the box stays centered.
 	room := 0
 	if !a.plain {
-		room = 2 + skillsShown
+		room = 2 + ui.CommandsShown
 	}
-	if a.people != nil {
-		room = max(room, 2+mentionsShown)
+	if a.People != nil {
+		room = max(room, 2+ui.ListShown)
 	}
-	a.styleCursor()
+	a.StyleCursor()
 	heading := a.lead + theme.Bold.Render(a.heading)
 	head := ui.CardBox([]string{ui.Cut(heading, max(inner-4, 1))}, inner)[:2]
 	rule := theme.CardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
@@ -1150,30 +957,4 @@ func (m *model) viewAsk(width, height int) string {
 		lines = append(make([]string, pad), lines...)
 	}
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
-}
-
-func (a *ask) skillLines(width int) []string {
-	shown := a.shown()
-	if len(shown) == 0 {
-		return nil
-	}
-	longest := 0
-	for _, s := range shown {
-		longest = max(longest, ui.Width(s.name)+1)
-	}
-	var lines []string
-	from := max(0, a.sel-(skillsShown-1))
-	for i := from; i < min(len(shown), from+skillsShown); i++ {
-		s := shown[i]
-		name := ui.Pad("/"+s.name, longest) // no mark before it: the shaded row shows the cursor
-		if i == a.sel {
-			name = theme.Accent.Render(name)
-		}
-		line := name + "  " + theme.Dim.Render(ui.Cut(s.description, max(width-longest-2, 1)))
-		if i == a.sel {
-			line = ui.Shade(line, width, theme.CursorRow)
-		}
-		lines = append(lines, line)
-	}
-	return lines
 }

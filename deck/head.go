@@ -618,10 +618,10 @@ func (m *model) updateProject(r *board.Row) tea.Cmd {
 			})
 		})
 		m.ask.lead = theme.Dim.Render(lower(chosen[0].Label) + ", status update on ")
-		m.ask.glyphPrompt(glyphs.Comment)
+		m.ask.Glyph(glyphs.Comment)
 		m.backTo(key)
 		people, read := m.mentionsFor(r)
-		m.ask.people = people
+		m.ask.People = people
 		return tea.Batch(cmd, read)
 	}).FixedChoices()
 	m.picker.Sel = sel

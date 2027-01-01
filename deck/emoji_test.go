@@ -19,32 +19,32 @@ func TestEmojiTyped(t *testing.T) {
 	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
 		t.Fatalf("list:\n%s", view)
 	}
-	if found := m.ask.emojiPicks(); found[0].Name != "thumbsdown" && found[0].Name != "thumbsup" {
+	if found := m.ask.Emojis(); found[0].Name != "thumbsdown" && found[0].Name != "thumbsup" {
 		t.Fatalf("not those it starts first: %+v", found)
 	}
-	for m.ask.emojiPicks()[m.ask.emojiSel].Name != "thumbsup" {
+	for m.ask.Emojis()[m.ask.EmojiSel].Name != "thumbsup" {
 		press(m, "ctrl+n")
 	}
 	press(m, "tab")
-	if v := m.ask.input.Value(); v != "Nice 👍🏻" {
+	if v := m.ask.Input.Value(); v != "Nice 👍🏻" {
 		t.Fatalf("written: %q", v)
 	}
 	typed(m, " :tada: :+1: at 10:30:")
-	if v := m.ask.input.Value(); v != "Nice 👍🏻 🎉 👍🏻 at 10:30:" {
+	if v := m.ask.Input.Value(); v != "Nice 👍🏻 🎉 👍🏻 at 10:30:" {
 		t.Fatalf("typed whole: %q", v)
 	}
 	typed(m, " :roc")
 	press(m, "enter") // picks, as tab: never sends while listed
-	if m.ask == nil || !strings.HasPrefix(m.ask.input.Value(), "Nice 👍🏻 🎉 👍🏻 at 10:30: ") || strings.HasSuffix(m.ask.input.Value(), ":roc") {
+	if m.ask == nil || !strings.HasPrefix(m.ask.Input.Value(), "Nice 👍🏻 🎉 👍🏻 at 10:30: ") || strings.HasSuffix(m.ask.Input.Value(), ":roc") {
 		t.Fatalf("sent, or not written: %+v", m.ask)
 	}
 	typed(m, " :roc")
 	press(m, "esc")
-	if m.ask == nil || len(m.ask.emojiPicks()) != 0 {
+	if m.ask == nil || len(m.ask.Emojis()) != 0 {
 		t.Fatal("esc: the prompt closed, or the list not")
 	}
 	typed(m, "k")
-	if len(m.ask.emojiPicks()) != 0 {
+	if len(m.ask.Emojis()) != 0 {
 		t.Error("closed, open again typing on")
 	}
 }
@@ -86,7 +86,7 @@ func TestEmojiNarrowed(t *testing.T) {
 		t.Errorf("listed:\n%s", ansi.Strip(v))
 	}
 	typed(m, "ree:")
-	if v := m.ask.input.Value(); v != "3️⃣" {
+	if v := m.ask.Input.Value(); v != "3️⃣" {
 		t.Errorf("written: %q", v)
 	}
 }

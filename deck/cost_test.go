@@ -29,7 +29,7 @@ func TestCost(t *testing.T) {
 	s.replies["agent_cost"] = string(b)
 	for _, text := range []string{"/cost", "/usage"} {
 		press(m, "i", "/")
-		m.ask.input.SetValue(text)
+		m.ask.Input.SetValue(text)
 		m.ask.sel = -1
 		press(m, "enter")
 		v := screen(m)

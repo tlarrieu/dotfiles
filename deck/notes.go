@@ -114,7 +114,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		return m.setNote(key, old, text)
 	})
 	m.ask.lead = theme.Dim.Render("note on ")
-	m.ask.glyphPrompt(gAnnotation)
+	m.ask.Glyph(gAnnotation)
 	m.ask.empty = true
 	m.ask.dropped = func() (string, func()) { // ctrl+c clears the note; ctrl+z gives it back.
 		if old == "" {
@@ -123,7 +123,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		m.setNote(key, old, "")
 		return "Note cleared", func() { m.setNote(key, "", old) }
 	}
-	m.ask.input.SetValue(old)
+	m.ask.Input.SetValue(old)
 	m.backTo("note\x00" + key)
 	return cmd
 }

@@ -176,8 +176,8 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 				cmd := m.linesBox(r, n.path, i, n.first, n.last, true)
 				if a := m.ask; a != nil && a.talk != nil {
 					a.talk.was = n.text // unchanged, esc keeps nothing
-					if strings.TrimSpace(a.input.Value()) == "" {
-						a.input.SetValue(n.text)
+					if strings.TrimSpace(a.Input.Value()) == "" {
+						a.Input.SetValue(n.text)
 					}
 				}
 				return cmd
@@ -192,8 +192,8 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 	})
 	if m.ask != nil {
 		m.ask.lead = theme.Dim.Render("note on ") // as its box's glyph
-		m.ask.glyphPrompt(gAgents)
-		m.ask.input.SetValue(n.text)
+		m.ask.Glyph(gAgents)
+		m.ask.Input.SetValue(n.text)
 		m.backTo(workNoteKey + itoa(id))
 	}
 	return cmd
@@ -432,7 +432,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.ask.empty = true
 	}
 	m.ask.lead = lead
-	m.ask.glyphPrompt(glyph)
+	m.ask.Glyph(glyph)
 	m.backTo("notes\x00" + r.Key)
 	return cmd
 }
@@ -493,7 +493,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 			}
 			msg.queued = true
 		}
-		msg.err = m.sendPieces(session, []piece{{text: prompt}})
+		msg.err = m.sendPieces(session, []ui.Piece{{Text: prompt}}, false)
 		return msg
 	})
 }

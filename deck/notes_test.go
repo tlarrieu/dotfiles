@@ -31,7 +31,7 @@ func TestAnnotate(t *testing.T) {
 	if v := screen(m); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") {
 		t.Errorf("not as a note's: %q\n%s", m.ask.lead, v)
 	}
-	m.ask.input.SetValue("**Wait** for the migration\nthen ping Odile")
+	m.ask.Input.SetValue("**Wait** for the migration\nthen ping Odile")
 	press(m, "enter")
 	if got := m.notes["pr:acme/api#4127"]; got != "**Wait** for the migration\nthen ping Odile" {
 		t.Fatalf("note: %q", got)
@@ -51,10 +51,10 @@ func TestAnnotate(t *testing.T) {
 	}
 
 	press(m, "A")
-	if m.ask == nil || m.ask.input.Value() != "**Wait** for the migration\nthen ping Odile" {
+	if m.ask == nil || m.ask.Input.Value() != "**Wait** for the migration\nthen ping Odile" {
 		t.Fatalf("not to edit: %+v", m.ask)
 	}
-	m.ask.input.SetValue("")
+	m.ask.Input.SetValue("")
 	press(m, "enter")
 	if _, ok := m.notes["pr:acme/api#4127"]; ok || strings.Contains(row(), gAnnotation) {
 		t.Errorf("not cleared: %q", m.notes)
@@ -198,7 +198,7 @@ func TestAnnotateCleared(t *testing.T) {
 		t.Fatalf("not cleared: %v, %q", m.notes, m.note)
 	}
 	press(m, "ctrl+z")
-	if m.notes["pr:acme/api#4127"] != "Wait for the migration" || m.ask == nil || m.ask.input.Value() != "Wait for the migration" {
+	if m.notes["pr:acme/api#4127"] != "Wait for the migration" || m.ask == nil || m.ask.Input.Value() != "Wait for the migration" {
 		t.Fatalf("not back: %v, %v", m.notes, m.ask != nil)
 	}
 }
@@ -216,7 +216,7 @@ func TestAnnotateMeanwhile(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m.ask.input.SetValue("Wait for Odile")
+	m.ask.Input.SetValue("Wait for Odile")
 	press(m, "enter")
 	if got := m.notes[key]; !strings.HasPrefix(got, "Wait for Odile\n") || len(notes.Pending(got)) != 1 || loadNotes(m.notesDir)[key] != got {
 		t.Errorf("%q, on disk %q", got, loadNotes(m.notesDir)[key])

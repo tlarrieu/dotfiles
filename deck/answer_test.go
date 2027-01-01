@@ -227,7 +227,7 @@ func TestAnswerField(t *testing.T) {
 		t.Errorf("its second line, not under the first:\n%s", screen(m))
 	}
 
-	a := &answering{text: promptInput("your answer")}
+	a := &answering{text: ui.NewInput("your answer")}
 	a.text.Focus()
 	if got := ansi.Strip(strings.Join(a.field("Its other choice", "Its other choice", 20), "\n")); !strings.HasPrefix(got, "Its other choice\n    your answer") {
 		t.Errorf("no room after it: %q", got)

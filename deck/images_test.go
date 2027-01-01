@@ -41,10 +41,10 @@ func TestPasteImageLive(t *testing.T) {
 	typed(m, "look at ")
 	pasteKey(m)
 	typed(m, " please")
-	if got := m.ask.input.Value(); got != "look at [Image #1] please" {
+	if got := m.ask.Input.Value(); got != "look at [Image #1] please" {
 		t.Fatalf("prompt %q", got)
 	}
-	path := m.ask.images[0]
+	path := m.ask.Images[0]
 	if data, err := os.ReadFile(path); err != nil || string(data) != "PNGDATA" {
 		t.Fatalf("image not saved: %q %v", data, err)
 	}
@@ -67,7 +67,7 @@ func TestPasteImageFirstPrompt(t *testing.T) {
 	press(m, "i")
 	pasteKey(m)
 	typed(m, " fails on Safari")
-	path := m.ask.images[0]
+	path := m.ask.Images[0]
 	press(m, "enter")
 	if want := "agent-pr --prompt (image: " + path + ") fails on Safari fix acme/api 4133"; s.last(s.ran) != want {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)

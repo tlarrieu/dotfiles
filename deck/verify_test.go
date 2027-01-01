@@ -98,7 +98,7 @@ func TestVerifyHeld(t *testing.T) {
 		t.Errorf("its mark: %q", mark)
 	}
 	press(m, "i")
-	if m.ask == nil || !strings.Contains(m.ask.input.Value(), "1. Totals are lost\na.rb:3\n- it saves\nExpected: Kept") {
+	if m.ask == nil || !strings.Contains(m.ask.Input.Value(), "1. Totals are lost\na.rb:3\n- it saves\nExpected: Kept") {
 		t.Fatal("i: not filled with them")
 	}
 	press(m, "ctrl+c")

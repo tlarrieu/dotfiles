@@ -81,7 +81,7 @@ func (m *model) discardAsk(a *ask) {
 	if a.dropped != nil {
 		told, d.undo = a.dropped()
 	}
-	if strings.TrimSpace(a.input.Value()) == "" && d.prompt == nil && d.talkDraft == nil && d.undo == nil {
+	if strings.TrimSpace(a.Input.Value()) == "" && d.prompt == nil && d.talkDraft == nil && d.undo == nil {
 		m.discard = nil
 		return
 	}
@@ -137,5 +137,5 @@ func (m *model) undoDiscard() (tea.Cmd, bool) {
 	}
 	m.ask = a
 	m.note = ""
-	return a.input.Focus(), true
+	return a.Input.Focus(), true
 }

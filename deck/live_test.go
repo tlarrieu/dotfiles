@@ -88,21 +88,21 @@ func TestLiveFirst(t *testing.T) {
 // the daemon's to run
 func TestLivePrompt(t *testing.T) {
 	m, s, _ := liveModel(t)
-	if err := m.sendPieces("1", []piece{{text: "Look at "}, {text: "/tmp/a.png", image: true}, {text: " please"}}); err != nil {
+	if err := m.sendPieces("1", []ui.Piece{{Text: "Look at "}, {Text: "/tmp/a.png", Image: true}, {Text: " please"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.last(s.called); got != "agent_prompt 1 Look at [Image #1] please /tmp/a.png" {
 		t.Errorf("sent %q", got)
 	}
-	a := &ask{images: []string{"/tmp/a.png", "/tmp/b.png", "/tmp/c.png"}} // the first taken out since: numbered as sent
-	if err := m.sendPieces("1", a.pieces("[Image #2] then [Image #3].")); err != nil || s.last(s.called) != "agent_prompt 1 [Image #1] then [Image #2]. /tmp/b.png /tmp/c.png" {
+	a := &ask{Prompt: ui.Prompt{Images: []string{"/tmp/a.png", "/tmp/b.png", "/tmp/c.png"}}} // the first taken out since: numbered as sent
+	if err := m.sendPieces("1", a.Pieces("[Image #2] then [Image #3]."), false); err != nil || s.last(s.called) != "agent_prompt 1 [Image #1] then [Image #2]. /tmp/b.png /tmp/c.png" {
 		t.Errorf("sent %q, %v", s.last(s.called), err)
 	}
-	if err := m.sendPieces("1", []piece{{text: "!", typed: true}, {text: "ls"}}); err != nil || s.last(s.called) != "agent_shell 1 ls" {
+	if err := m.sendPieces("1", []ui.Piece{{Text: "ls"}}, true); err != nil || s.last(s.called) != "agent_shell 1 ls" {
 		t.Errorf("a shell command: %v, %q", err, s.last(s.called))
 	}
 	s.replies["agent_prompt"] = "!no such agent"
-	if err := m.sendPieces("1", []piece{{text: "x"}}); !strings.Contains(err.Error(), "no such agent") {
+	if err := m.sendPieces("1", []ui.Piece{{Text: "x"}}, false); !strings.Contains(err.Error(), "no such agent") {
 		t.Errorf("not sent: %v", err)
 	}
 }
@@ -216,7 +216,7 @@ func TestShow(t *testing.T) {
 	press(m, "i")
 	typed(m, "half a thought")
 	m.showWanted()
-	if m.ask == nil || m.ask.input.Value() != "half a thought" || m.wanted != "" {
+	if m.ask == nil || m.ask.Input.Value() != "half a thought" || m.wanted != "" {
 		t.Error("typing: lost")
 	}
 }

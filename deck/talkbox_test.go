@@ -103,7 +103,7 @@ func TestTalkBoxDraft(t *testing.T) {
 	press(m, "j")
 	m.View()
 	press(m, "c")
-	if m.ask == nil || strings.Contains(m.ask.input.Value(), "Half a thought") {
+	if m.ask == nil || strings.Contains(m.ask.Input.Value(), "Half a thought") {
 		t.Fatalf("another's box: %+v", m.ask)
 	}
 	press(m, "esc")
@@ -111,7 +111,7 @@ func TestTalkBoxDraft(t *testing.T) {
 	press(m, "k")
 	m.View()
 	press(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
+	if m.ask == nil || m.ask.Input.Value() != "Half a thought" {
 		t.Fatalf("not back, or not told: %+v", m.ask)
 	}
 	m.View()
@@ -136,8 +136,8 @@ func TestTalkBoxInSight(t *testing.T) {
 		press(m, "alt+enter")
 		typed(m, "more")
 	}
-	if strings.Count(m.ask.input.Value(), "\n") != 6 {
-		t.Fatalf("not 7 lines: %q", m.ask.input.Value())
+	if strings.Count(m.ask.Input.Value(), "\n") != 6 {
+		t.Fatalf("not 7 lines: %q", m.ask.Input.Value())
 	}
 	lines := strings.Split(screen(m), "\n")
 	if lineOf(lines, "alice · 4h ago") < 0 || strings.Count(strings.Join(lines, "\n"), "more") < 6 {
@@ -165,8 +165,8 @@ func TestTalkBoxFallsBack(t *testing.T) {
 func TestTalkBoxMentions(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	press(m, "c")
-	people := []person{{handle: "bob", name: "Bob", insert: "@bob"}, {handle: "bea", name: "Béa", insert: "@bea"}}
-	m.ask.people = func() []person { return people }
+	people := []ui.Person{{Handle: "bob", Name: "Bob", Insert: "@bob"}, {Handle: "bea", Name: "Béa", Insert: "@bea"}}
+	m.ask.People = func() []ui.Person { return people }
 	typed(m, "@b")
 	lines := strings.Split(screen(m), "\n")
 	input, listed, next := lineOf(lines, glyphs.Comment+"  @b"), lineOf(lines, "@bea"), lineOf(lines, "alice ·")
@@ -221,7 +221,7 @@ func TestNewBoxDraft(t *testing.T) {
 	m.gen++
 	m.View()
 	press(m, "c")
-	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new || m.ask.input.Value() != "Later" {
+	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new || m.ask.Input.Value() != "Later" {
 		t.Fatalf("c, nothing to answer: not the new comment's box, as left: %+v", m.ask)
 	}
 }
@@ -358,7 +358,7 @@ func TestLineModeUnsent(t *testing.T) {
 		t.Fatal("not shown")
 	}
 	drawn(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
+	if m.ask == nil || m.ask.Input.Value() != "Half a thought" {
 		t.Fatalf("c: not back in it: %+v", m.ask)
 	}
 	press(m, "esc")
@@ -407,7 +407,7 @@ func TestNewBoxSending(t *testing.T) {
 		t.Fatalf("refused: still shown, or not told: %q", s.last(s.failed))
 	}
 	press(m, "C")
-	if m.ask == nil || m.ask.input.Value() != "Again" {
+	if m.ask == nil || m.ask.Input.Value() != "Again" {
 		t.Errorf("its text not kept: %+v", m.ask)
 	}
 }

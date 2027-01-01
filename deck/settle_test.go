@@ -131,7 +131,7 @@ func TestCommands(t *testing.T) {
 	press(m, "i", "/")
 	v := screen(m)
 	wantIn(t, v, "/compact", "Free up context", "/mode ")
-	m.ask.input.SetValue("/model")
+	m.ask.Input.SetValue("/model")
 	m.ask.sel = -1
 	press(m, "enter")
 	if m.picker == nil || m.ask != nil || len(m.pending["1"]) > 0 || len(m.drafts) > 0 {
@@ -144,7 +144,7 @@ func TestEffortSaid(t *testing.T) {
 	m, s, _ := liveModel(t)
 	optionsTold(t, s)
 	press(m, "i", "/")
-	m.ask.input.SetValue("/effort high")
+	m.ask.Input.SetValue("/effort high")
 	m.ask.sel = -1
 	press(m, "enter")
 	if got := s.last(s.called); got != "agent_set 1 effort high" || m.ask != nil || len(m.pending["1"]) > 0 {
