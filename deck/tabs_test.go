@@ -2,11 +2,12 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/glyphs"
 	"deck/pullrequest"
 	"slices"
+	"strings"
 	"testing"
-
-	"deck/board"
 )
 
 func TestTabOrder(t *testing.T) {
@@ -149,5 +150,27 @@ func TestTabLanding(t *testing.T) {
 	m.details[detailKey(r)] = &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{Author: "bob"}}}, fetched: fetched{static: true}}
 	if m.shownTab() != landed || m.tabPriority(r)[1] != tabNews {
 		t.Errorf("details come: tab %d, was %d; order %v", m.shownTab(), landed, m.tabPriority(r))
+	}
+}
+
+// A backup under a pull request: none of its tabs, nor its number
+func TestBackupNoTabs(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "api-4")
+	r := m.selected()
+	if len(m.tabPriority(r)) == 0 {
+		t.Fatal("a checkout: no tabs")
+	}
+	r.Backup, r.Dir, r.At, r.Session, r.Agent, r.Task, r.URL = true, "", "", "", "", "", ""
+	if tabs := m.tabPriority(r); len(tabs) != 0 || m.shownTab() != -1 {
+		t.Errorf("tabs %v, shown %d", tabs, m.shownTab())
+	}
+	n := len(s.ran)
+	press(m, "p")
+	if len(s.ran) != n {
+		t.Errorf("p: ran %q", s.ran[n:])
+	}
+	if v := m.View(); !strings.Contains(v, glyphs.Local+" branch") {
+		t.Error("not told as a branch")
 	}
 }
