@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -114,7 +115,7 @@ func codeTab(t int) bool { return t == tabDiff || t == tabNew }
 
 // diffBuilt: built again only when what it's drawn from changes: a large one
 // takes 100ms, held j would pile up.
-func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []thread, view codeView) []string {
+func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []thread, view diff.View) []string {
 	k := tabKey{gen: m.paints, tab: tab, width: width, row: r.Key, minute: m.now.Unix() / 60, full: m.full(),
 		diff: d, drawn: diffDrawn(d, threads, m.lookSince, view)}
 	lines, stops := m.builtOn(k, func() ([]string, []stop) {
@@ -124,12 +125,12 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []th
 	})
 	m.paneStops = stops
 	marks := m.tabCache.marks
-	m.paneHunks, m.paneFiles = marks.hunks, marks.files
+	m.paneHunks, m.paneFiles = marks.Hunks, marks.Files
 	m.focusSwitch(r, tab)
 	if m.full() {
 		lines = m.focusOn(r, tab, lines, stops, marks, width)
 	} else {
-		m.focusTab, m.drawnSpans, m.drawnHunks, m.drawnNoise = "", marks.files, marks.hunks, marks.hidden
+		m.focusTab, m.drawnSpans, m.drawnHunks, m.drawnNoise = "", marks.Files, marks.Hunks, marks.Hidden
 	}
 	if m.filePick != "" && m.filePick == m.hunkTab() { // ctrl+t off it: its files to pick, now known
 		m.filePick = ""
@@ -140,8 +141,8 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []th
 
 // diffDrawn: the key of what diffTabHunks draws d from: its threads, its
 // files as view lays them out, its width, the time and the colors.
-func diffDrawn(d *rowDiff, threads []thread, seen time.Time, view codeView) string {
-	entries, hidden := codeLayout(d, threads, view)
-	return fmt.Sprintf("%#v %v %v %v %v %v %v %d %v %v", threads, entries, hidden, view.hideNoise, view.focus,
-		view.noise != nil, view.specs != nil, seen.UnixNano(), view.marked, view.slid)
+func diffDrawn(d *rowDiff, threads []thread, seen time.Time, view diff.View) string {
+	entries, hidden := d.Layout(diffNotes(threads), view)
+	return fmt.Sprintf("%#v %v %v %v %v %v %v %d %v %v", threads, entries, hidden, view.HideNoise, view.Focus,
+		view.Noise != nil, view.Specs != nil, seen.UnixNano(), view.Marked, view.Slid)
 }

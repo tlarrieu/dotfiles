@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/pullrequest"
 	"deck/theme"
@@ -30,13 +31,13 @@ type talkBox struct {
 	end  int
 	was  string
 	// A line's: the lines it's on
-	first, last lineRef
+	first, last diff.Ref
 }
 
 // boxOn: whether a line's box is on tab's diff: a draft left on what was new,
 // seen since: on all its code
 func (m *model) boxOn(r *board.Row, b talkBox, tab int) bool {
-	return b.tab == tab || b.tab == tabNew && tab == tabDiff && b.first.side != "LEFT" && b.last.side != "LEFT" && m.newOf(r) == nil
+	return b.tab == tab || b.tab == tabNew && tab == tabDiff && b.first.Side != "LEFT" && b.last.Side != "LEFT" && m.newOf(r) == nil
 }
 
 func (b talkBox) draftKey() string {
@@ -238,8 +239,8 @@ func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice
 // codeAt: b's line among the pane's, -1: gone from it. Not where it was: the
 // diff changed since, or drawn otherwise
 func (m *model) codeAt(b talkBox) int {
-	on := func(c codeRow) bool {
-		return c.path == b.path && (b.last.side == "" && c.file || b.last.side != "" && (c.left == b.last || c.right == b.last))
+	on := func(c diff.Row) bool {
+		return c.Path == b.path && (b.last.Side == "" && c.File || b.last.Side != "" && (c.Left == b.last || c.Right == b.last))
 	}
 	if b.code < len(m.paneCodes) && on(m.paneCodes[b.code]) {
 		return b.code
@@ -247,10 +248,10 @@ func (m *model) codeAt(b talkBox) int {
 	return slices.IndexFunc(m.paneCodes, on)
 }
 
-func (m *model) codeOf(b talkBox) (codeRow, bool) {
+func (m *model) codeOf(b talkBox) (diff.Row, bool) {
 	i := m.codeAt(b)
 	if i < 0 {
-		return codeRow{}, false
+		return diff.Row{}, false
 	}
 	return m.paneCodes[i], true
 }
@@ -259,45 +260,45 @@ func (m *model) codeOf(b talkBox) (codeRow, bool) {
 // brings its glyph.
 func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []string) (boxSplice, bool) {
 	code, ok := m.codeOf(b)
-	if !ok || code.at < 0 || code.at >= len(content)-1 {
+	if !ok || code.At < 0 || code.At >= len(content)-1 {
 		return boxSplice{}, false
 	}
-	ref := ui.Unmarked(content[code.at : code.at+1])[0]
+	ref := ui.Unmarked(content[code.At : code.At+1])[0]
 	width := ui.Width(ref)
 	inner := width - 4
 	if inner < 12 {
 		return boxSplice{}, false
 	}
 	before, after := ansi.Cut(ref, 0, 2), ansi.Cut(ref, width-2, width)
-	lw := (inner - splitSepW) / 2
-	rw := inner - splitSepW - lw
+	lw := (inner - diff.SplitSepW) / 2
+	rw := inner - diff.SplitSepW - lw
 	side, left, right := 0, 2, 2 // its card's column: 0 all of it, -1 the left, 1 the right
 	cardW := inner
-	if code.split {
+	if code.Split {
 		side, cardW = 1, rw
-		if b.last.side == "LEFT" {
+		if b.last.Side == "LEFT" {
 			side, cardW = -1, lw
 		}
 	}
 	switch side {
 	case -1:
-		right += splitSepW + rw
+		right += diff.SplitSepW + rw
 	case 1:
-		left += lw + splitSepW
+		left += lw + diff.SplitSepW
 	}
 	var lines []string
 	for _, l := range ui.DashedCard(body, cardW, threadBar(thread{toAgent: b.note})) {
 		switch side {
 		case -1:
-			l = ui.Pad(ui.Cut(l, lw), lw) + splitSep() + ui.Pad("", rw)
+			l = ui.Pad(ui.Cut(l, lw), lw) + diff.SplitSep() + ui.Pad("", rw)
 		case 1:
-			l = ui.Pad("", lw) + splitSep() + ui.Pad(ui.Cut(l, rw), rw)
+			l = ui.Pad("", lw) + diff.SplitSep() + ui.Pad(ui.Cut(l, rw), rw)
 		default:
 			l = ui.Pad(ui.Cut(l, inner), inner)
 		}
 		lines = append(lines, before+l+after)
 	}
-	return boxSplice{at: code.at + 1, lines: lines, first: 1, box: len(lines) - 2, left: left + 3, right: right + 1, group: -1}, true
+	return boxSplice{at: code.At + 1, lines: lines, first: 1, box: len(lines) - 2, left: left + 3, right: right + 1, group: -1}, true
 }
 
 // unsentStop: c on a draft left: back in its box, as it was opened.
@@ -350,8 +351,8 @@ func (m *model) boxMoved(sp boxSplice) {
 		}
 	}
 	for i := range m.paneCodes {
-		if m.paneCodes[i].at >= past {
-			m.paneCodes[i].at += by
+		if m.paneCodes[i].At >= past {
+			m.paneCodes[i].At += by
 		}
 	}
 	for i, h := range m.paneHunks {
@@ -361,11 +362,11 @@ func (m *model) boxMoved(sp boxSplice) {
 	}
 	for i := range m.paneFiles {
 		f := &m.paneFiles[i]
-		if f.top >= past {
-			f.top += by
+		if f.Top >= past {
+			f.Top += by
 		}
-		if f.bottom >= past {
-			f.bottom += by
+		if f.Bottom >= past {
+			f.Bottom += by
 		}
 	}
 }
@@ -379,7 +380,7 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 		if !ok {
 			return boxSplice{}, false
 		}
-		s = stop{from: code.at, to: code.at + 1, left: 1, right: 1}
+		s = stop{from: code.At, to: code.At + 1, left: 1, right: 1}
 	} else {
 		i := slices.IndexFunc(m.paneStops, func(s stop) bool { return s.key == b.key })
 		if i < 0 {
@@ -514,10 +515,10 @@ func (m *model) closeTalkBox(a *ask) {
 func (m *model) lineMarks(r *board.Row, tab int) []thread {
 	var out []thread
 	mark := func(b talkBox) {
-		if b.row != r.Key || !m.boxOn(r, b, tab) || b.code < 0 || b.last.num == 0 {
+		if b.row != r.Key || !m.boxOn(r, b, tab) || b.code < 0 || b.last.Num == 0 {
 			return
 		}
-		t := thread{markOnly: true, toAgent: b.note, Thread: pullrequest.Thread{Path: b.path, Line: b.last.num, Side: b.last.side}}
+		t := thread{markOnly: true, toAgent: b.note, Thread: pullrequest.Thread{Path: b.path, Line: b.last.Num, Side: b.last.Side}}
 		t.Start = rangeStart(b.first, b.last)
 		out = append(out, t)
 	}

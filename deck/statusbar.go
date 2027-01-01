@@ -83,7 +83,7 @@ func worktreeSlot(dir string) string {
 
 func (m *model) barKind() string {
 	if m.focused() && m.focusAt >= 0 && m.focusAt < len(m.focusSpans) {
-		k := glyphs.OfFile(m.focusSpans[m.focusAt].path)
+		k := glyphs.OfFile(m.focusSpans[m.focusAt].Path)
 		return k.Glyph + " " + k.Filetype
 	}
 	r := m.selected()

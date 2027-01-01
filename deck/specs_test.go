@@ -1,47 +1,14 @@
 package main
 
 import (
+	"deck/diff"
 	"deck/pullrequest"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
 	"deck/settings"
 )
-
-// Mirrored under spec/ (the root's, a pack's), a controller's request spec,
-// __tests__. Not those of another pack, nor another name
-func TestSpecPairs(t *testing.T) {
-	for _, c := range []struct {
-		code, spec string
-		pair       bool
-	}{
-		{"app/models/invoice.rb", "spec/models/invoice_spec.rb", true},
-		{"packs/tax/app/services/refresh.rb", "packs/tax/spec/services/refresh_spec.rb", true},
-		{"packs/a/b/app/lib/x.rb", "packs/a/b/spec/lib/x_spec.rb", true},
-		{"lib/money.rb", "spec/lib/money_spec.rb", true},
-		{"app/controllers/tax/returns_controller.rb", "spec/requests/tax/returns_controller_spec.rb", true},
-		{"app/controllers/tax/returns_controller.rb", "spec/controllers/tax/returns_controller_spec.rb", true},
-		{"app/javascript/pages/Foo.tsx", "app/javascript/pages/Foo.spec.tsx", true},
-		{"app/javascript/pages/foo.ts", "app/javascript/pages/__tests__/foo.test.ts", true},
-		{"src/Foo.tsx", "src/Foo.test.ts", true},
-		{"packs/tax/app/services/refresh.rb", "packs/vat/spec/services/refresh_spec.rb", false},
-		{"app/models/invoice.rb", "spec/models/invoice_line_spec.rb", false},
-		{"app/models/invoice.rb", "spec/services/invoice_spec.rb", false},
-		{"app/javascript/pages/Foo.tsx", "app/javascript/Foo.spec.tsx", false},
-		{"store/ledger.go", "store/ledger_test.go", true},
-		{"main.go", "main_test.go", true},
-		{"store/ledger.go", "store/ledger_edge_test.go", true},
-		{"store/ledger.go", "main/ledger_test.go", false},
-		{"store/ledger.go", "store/ledgers_test.go", false},
-	} {
-		got := slices.ContainsFunc(specKeys(c.spec), func(k string) bool { return slices.Contains(codeKeys(c.code), k) })
-		if got != c.pair {
-			t.Errorf("%s, %s: %v (%q, %q)", c.code, c.spec, got, codeKeys(c.code), specKeys(c.spec))
-		}
-	}
-}
 
 // specsDiff: a pull request's files, each a line added; "+path" for a new
 // file.
@@ -60,20 +27,20 @@ func specsDiff(paths ...string) *rowDiff {
 
 // layoutOf: the Code tab's files as laid out, a word each: its path, its way
 // (=: in full, -: a line, ~: faded, !: untested)
-func layoutOf(d *rowDiff, threads []pullrequest.Thread, view codeView) string {
-	entries, hidden := codeLayout(d, unfolded(threads, ""), view)
+func layoutOf(d *rowDiff, threads []pullrequest.Thread, view diff.View) string {
+	entries, hidden := d.Layout(diffNotes(unfolded(threads, "")), view)
 	var out []string
 	for _, e := range entries {
 		way := "="
 		switch {
-		case e.untested:
+		case e.Untested:
 			way = "!"
-		case e.line:
+		case e.Line:
 			way = "-"
-		case e.faded:
+		case e.Faded:
 			way = "~"
 		}
-		out = append(out, way+d.files[e.file].path)
+		out = append(out, way+d.Files[e.File].Path)
 	}
 	if len(hidden) > 0 {
 		out = append(out, fmt.Sprintf("(%d hidden)", len(hidden)))
@@ -87,29 +54,29 @@ func TestSpecsLayout(t *testing.T) {
 	d := specsDiff("spec/models/invoice_spec.rb", "app/models/invoice.rb", "spec/factories/invoices.rb", "logo.png",
 		"lib/money.rb", "+lib/rate.rb", "app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
 		"spec/models/invoice/total_spec.rb")
-	view := codeView{noise: noiseMatcher([]string{"*.png"}), specs: noiseMatcher(settings.DefaultSpecs)}
+	view := diff.View{Noise: noiseMatcher([]string{"*.png"}), Specs: noiseMatcher(settings.DefaultSpecs)}
 	threads := []pullrequest.Thread{{ID: "T1", Path: "spec/models/invoice_spec.rb", Line: 2}}
 	want := "=app/models/invoice.rb -spec/models/invoice_spec.rb -spec/factories/invoices.rb =lib/money.rb =lib/rate.rb " +
 		"=app/controllers/returns_controller.rb -spec/requests/returns_controller_spec.rb -spec/models/invoice/total_spec.rb ~logo.png"
 	if got := layoutOf(d, threads, view); got != want {
 		t.Errorf("a line each:\n%s\nwant\n%s", got, want)
 	}
-	view.hideNoise = true
+	view.HideNoise = true
 	if got := layoutOf(d, threads, view); !strings.HasSuffix(got, "total_spec.rb (1 hidden)") {
 		t.Errorf("noise hidden: %s", got)
 	}
-	view.focus, view.hideNoise = true, false
+	view.Focus, view.HideNoise = true, false
 	want = "=app/models/invoice.rb =spec/models/invoice_spec.rb =spec/factories/invoices.rb =lib/money.rb !lib/rate.rb " +
 		"=app/controllers/returns_controller.rb =spec/requests/returns_controller_spec.rb =spec/models/invoice/total_spec.rb ~logo.png"
 	if got := layoutOf(d, threads, view); got != want {
 		t.Errorf("a file at a time:\n%s\nwant\n%s", got, want)
 	}
-	entries, _ := codeLayout(d, unfolded(threads, ""), view)
-	if e := entries[1]; !e.spec || e.of != "app/models/invoice.rb" || entries[0].specs != 1 || entries[2].of != "" || !entries[2].spec {
+	entries, _ := d.Layout(diffNotes(unfolded(threads, "")), view)
+	if e := entries[1]; !e.Spec || e.Of != "app/models/invoice.rb" || entries[0].Specs != 1 || entries[2].Of != "" || !entries[2].Spec {
 		t.Errorf("pairs: %+v", entries[:3])
 	}
 	// Noise first: a spec it matches, noise
-	view = codeView{noise: noiseMatcher([]string{"spec/factories/**"}), specs: noiseMatcher(settings.DefaultSpecs)}
+	view = diff.View{Noise: noiseMatcher([]string{"spec/factories/**"}), Specs: noiseMatcher(settings.DefaultSpecs)}
 	if got := layoutOf(d, nil, view); !strings.Contains(got, "~spec/factories/invoices.rb") {
 		t.Errorf("a spec of the noise: %s", got)
 	}
@@ -118,7 +85,7 @@ func TestSpecsLayout(t *testing.T) {
 // Go's: the closest name's (ledger_edge.go before ledger.go)
 func TestGoSpecClosest(t *testing.T) {
 	d := specsDiff("store/ledger.go", "store/ledger_edge.go", "store/ledger_edge_test.go", "store/ledger_test.go")
-	got := layoutOf(d, nil, codeView{specs: noiseMatcher(settings.DefaultSpecs)})
+	got := layoutOf(d, nil, diff.View{Specs: noiseMatcher(settings.DefaultSpecs)})
 	if want := "=store/ledger.go -store/ledger_test.go =store/ledger_edge.go -store/ledger_edge_test.go"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}

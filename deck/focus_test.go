@@ -41,7 +41,7 @@ func shownFile(t *testing.T, m *model) string {
 	if len(m.paneFiles) != 1 {
 		t.Fatalf("not a file alone (%d):\n%s", len(m.paneFiles), v)
 	}
-	return m.paneFiles[0].path
+	return m.paneFiles[0].Path
 }
 
 // A file at a time, kept per pull request, across runs
@@ -140,12 +140,12 @@ func TestFocusSpecs(t *testing.T) {
 	d := specsDiff("app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
 		"spec/controllers/returns_controller_spec.rb", "+lib/rate.rb", "lib/money.rb", "spec/models/invoice/total_spec.rb")
 	var b strings.Builder
-	for _, f := range d.files {
-		fmt.Fprintf(&b, "diff --git a/%s b/%s\n", f.path, f.path)
-		if f.note == "new" {
+	for _, f := range d.Files {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n", f.Path, f.Path)
+		if f.Note == "new" {
 			b.WriteString("new file mode 100644\n")
 		}
-		fmt.Fprintf(&b, "--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", f.path, f.path)
+		fmt.Fprintf(&b, "--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", f.Path, f.Path)
 	}
 	m, _ := focusModel(t, b.String())
 	if v := screen(m); shownFile(t, m) != "app/controllers/returns_controller.rb" || !strings.Contains(v, "2 specs · +1 −0") {
@@ -238,7 +238,7 @@ func TestFocusSwitch(t *testing.T) {
 	drawn(m, "ctrl+n")
 	press(m, "tab")
 	_ = m.View()
-	if f := m.paneFiles[1]; f.path != "f2.rb" || f.top < m.scroll || f.bottom >= m.paneTo {
+	if f := m.paneFiles[1]; f.Path != "f2.rb" || f.Top < m.scroll || f.Bottom >= m.paneTo {
 		t.Errorf("beside the list: f2.rb not in sight (%d to %d): %+v", m.scroll, m.paneTo, m.paneFiles)
 	}
 	m.scroll = 0
@@ -267,7 +267,7 @@ func TestFocusComments(t *testing.T) {
 		t.Fatalf("its thread not shown, no stops (%d):\n%s", len(m.paneStops), v)
 	}
 	for _, s := range m.paneStops {
-		if s.from < 0 || s.from > m.paneFiles[0].bottom {
+		if s.from < 0 || s.from > m.paneFiles[0].Bottom {
 			t.Errorf("a stop out of its card: %+v", s)
 		}
 	}
@@ -401,7 +401,7 @@ func TestPickFileBeside(t *testing.T) {
 	typed(m, "f3")
 	press(m, "enter")
 	_ = m.View()
-	if at := m.fileAtop(); at < 0 || m.paneFiles[at].path != "f3.rb" || m.full() {
+	if at := m.fileAtop(); at < 0 || m.paneFiles[at].Path != "f3.rb" || m.full() {
 		t.Fatalf("not on f3, beside the list (atop %d, full %v)", at, m.full())
 	}
 	press(m, "ctrl+t")
@@ -423,7 +423,7 @@ func TestPickFileFull(t *testing.T) {
 	typed(m, "z.rb")
 	press(m, "enter")
 	_ = m.View()
-	if f := m.paneFiles[len(m.paneFiles)-1]; f.path != "z.rb" || m.scroll >= f.top {
+	if f := m.paneFiles[len(m.paneFiles)-1]; f.Path != "z.rb" || m.scroll >= f.Top {
 		t.Fatalf("z.rb atop: no test of a file at the bottom")
 	}
 	if m.hunkAt() < 0 {

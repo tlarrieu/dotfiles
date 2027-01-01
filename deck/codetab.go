@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/theme"
 	"deck/ui"
 	"deck/work"
@@ -131,7 +132,7 @@ func (m *model) codeUnseen(r *board.Row) bool {
 	}
 	_, d := m.seeing(r)
 	whole := m.wholeOf(r)
-	return d != nil && d.code.Tree != "" && d.code.Seen == "" && !shipped(r) && whole != nil && len(whole.files)+whole.left > 0
+	return d != nil && d.code.Tree != "" && d.code.Seen == "" && !shipped(r) && whole != nil && len(whole.Files)+whole.Left > 0
 }
 
 // codeShown: whether r, not a pull request, has a Code tab. Local work's is
@@ -150,7 +151,7 @@ func (m *model) codeShown(r *board.Row) bool {
 	case r.Ticket != nil && d.code.OnPR && len(d.code.Local) == 0:
 		return false
 	}
-	return d.err != "" || len(d.files)+d.left > 0
+	return d.err != "" || len(d.Files)+d.Left > 0
 }
 
 // newUp: whether Unseen shows in the Code tab's place: by default; never put
@@ -172,7 +173,7 @@ func (m *model) withNew(r *board.Row, order []int) []int {
 // codeCount: tab's files; "": not there yet
 func (m *model) codeCount(r *board.Row, tab int) string {
 	if d := m.tabDiffOf(r, tab); d != nil && (tab == tabNew || !d.at.IsZero()) {
-		return ui.PillCount(len(d.files) + d.left)
+		return ui.PillCount(len(d.Files) + d.Left)
 	}
 	return ""
 }
@@ -220,7 +221,7 @@ func parsedCode(out string) (*rowDiff, error) {
 		return nil, err
 	}
 	d := parseDiff(c.Whole)
-	if fresh := parseDiff(c.Fresh); len(fresh.files)+fresh.left > 0 {
+	if fresh := parseDiff(c.Fresh); len(fresh.Files)+fresh.Left > 0 {
 		d.fresh = fresh
 	}
 	c.Whole, c.Fresh = "", ""
@@ -433,28 +434,28 @@ func (m *model) landedMarking(key string, d *rowDiff) {
 
 // markLocal: d's lines not pushed told apart, its files' counted
 func (d *rowDiff) markLocal() {
-	for i := range d.files {
-		f := &d.files[i]
-		local, ok := d.code.Local[f.path]
+	for i := range d.Files {
+		f := &d.Files[i]
+		local, ok := d.code.Local[f.Path]
 		if !ok {
 			continue
 		}
-		f.unpushed = f.note == "binary"
-		from := f.path
-		if f.from != "" {
-			from = f.from
+		f.Unpushed = f.Note == "binary"
+		from := f.Path
+		if f.From != "" {
+			from = f.From
 		}
 		pushed := d.code.Pushed[from].Hunks
-		for _, h := range f.hunks {
-			for k := range h.lines {
-				l := &h.lines[k]
+		for _, h := range f.Hunks {
+			for k := range h.Lines {
+				l := &h.Lines[k]
 				switch l.Sign {
 				case '+':
 					l.Local = slices.ContainsFunc(local.Hunks, func(h work.Hunk) bool { return l.Num >= h.New && l.Num < h.New+h.NewN })
 				case '-':
 					l.Local = !slices.ContainsFunc(pushed, func(h work.Hunk) bool { return l.Num >= h.Old && l.Num < h.Old+h.OldN })
 				}
-				f.local += b2i(l.Local)
+				f.Local += b2i(l.Local)
 			}
 		}
 	}
@@ -529,14 +530,14 @@ func placed(ts []thread, d *rowDiff, checkout, fresh bool) []thread {
 
 // onGitHub: lines of tab's diff, as the pull request's has them. why: they
 // aren't there
-func (m *model) onGitHub(r *board.Row, tab int, path string, first, last lineRef) (string, lineRef, lineRef, string) {
+func (m *model) onGitHub(r *board.Row, tab int, path string, first, last diff.Ref) (string, diff.Ref, diff.Ref, string) {
 	const local = "Not pushed yet: GitHub can't take a comment there"
 	gh, d := m.diffs[diffKey(r)], m.checkedOut(r)
 	if d == nil && tab != tabNew {
 		return path, first, last, ""
 	}
-	at := func(l lineRef) (lineRef, string) {
-		if l.side == "LEFT" {
+	at := func(l diff.Ref) (diff.Ref, string) {
+		if l.Side == "LEFT" {
 			switch {
 			case tab == tabNew:
 				return l, "Code as I last saw it, not the pull request's: comment on it with all its code (3)"
@@ -544,10 +545,10 @@ func (m *model) onGitHub(r *board.Row, tab int, path string, first, last lineRef
 				return l, "Its base isn't the pull request's yet: push first"
 			}
 			from := path
-			if f := fileOf(d, path); f != nil && f.from != "" {
-				from = f.from
+			if f := fileOf(d, path); f != nil && f.From != "" {
+				from = f.From
 			}
-			if _, kept := movedLine(d.code.Pushed[from].Hunks, l.num, false); kept {
+			if _, kept := movedLine(d.code.Pushed[from].Hunks, l.Num, false); kept {
 				return l, local
 			}
 			return l, ""
@@ -555,14 +556,14 @@ func (m *model) onGitHub(r *board.Row, tab int, path string, first, last lineRef
 		if d == nil {
 			return l, ""
 		}
-		n, ok := movedLine(d.code.Local[path].Hunks, l.num, true)
+		n, ok := movedLine(d.code.Local[path].Hunks, l.Num, true)
 		if !ok {
 			return l, local
 		}
-		return lineRef{l.side, n}, ""
+		return diff.Ref{Side: l.Side, Num: n}, ""
 	}
 	was := path
-	if last.side != "" {
+	if last.Side != "" {
 		var why string
 		if first, why = at(first); why != "" {
 			return "", first, last, why
@@ -576,15 +577,15 @@ func (m *model) onGitHub(r *board.Row, tab int, path string, first, last lineRef
 			was = f.From
 		}
 	}
-	if gh == nil || gh.left > 0 || diffCapped(gh) { // GitHub tells
+	if gh == nil || gh.Left > 0 || gh.Capped() { // GitHub tells
 		return was, first, last, ""
 	}
 	f := fileOf(gh, was)
 	if f == nil {
 		return "", first, last, local
 	}
-	for _, ref := range []lineRef{first, last} {
-		if ref.side != "" && !slices.ContainsFunc(flatFile(*f), func(l flatLine) bool { return l.on(ref) }) {
+	for _, ref := range []diff.Ref{first, last} {
+		if ref.Side != "" && !slices.ContainsFunc(flatFile(*f), func(l flatLine) bool { return l.on(ref) }) {
 			return "", first, last, "Not in the pull request's diff: GitHub can't take a comment there"
 		}
 	}
@@ -603,12 +604,12 @@ func (m *model) diffContent(r *board.Row, tab, width int) []string {
 			from = filepath.Base(r.Dir)
 		}
 		return underCard([]string{m.spin.View() + theme.Blue.Render("fetching its diff from "+from)}, width)
-	case d.err != "" && len(d.files) == 0: // failed again after a fetch: the last one shown meanwhile
+	case d.err != "" && len(d.Files) == 0: // failed again after a fetch: the last one shown meanwhile
 		return underCard(ui.Wrap(d.err, width-4, theme.Red), width)
 	}
 	view := m.codeView(r)
 	if tab == tabNew {
-		view.viewed = nil // of all its code
+		view.Viewed = nil // of all its code
 	}
 	return m.diffBuilt(r, tab, width, d, append(m.diffThreads(r, tab), m.lineMarks(r, tab)...), view)
 }

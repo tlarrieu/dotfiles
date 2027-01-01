@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/ui"
 	"strconv"
 	"strings"
@@ -11,19 +12,6 @@ import (
 // Searched as the diff has it: no numbers, no signs, a split line found
 // once. A line too long is found past where it's cut. Noise hidden: counted,
 // not gone to.
-
-func (m *diffMarks) markTexts(row string, texts ...ui.RowText) string {
-	m.texts = append(m.texts, texts)
-	return ui.MarkFold(ui.TextMark+strconv.Itoa(len(m.texts)-1), row)
-}
-
-// headText: a file's head as searched; a rename's from-path too.
-func (f diffFile) headText() string {
-	if f.from != "" {
-		return f.from + " → " + f.path
-	}
-	return f.path
-}
 
 func (m *model) diffShown() (*board.Row, *rowDiff) {
 	r := m.selected()
@@ -46,16 +34,16 @@ func (m *model) searchFile() string {
 	return ""
 }
 
-func (m *model) searchView(view codeView) codeView {
-	view.marked = m.searchesDiff()
-	view.open = m.searchFile()
-	view.slid = ui.SlidOf(m.search.slidIn, m.searchOpen())
+func (m *model) searchView(view diff.View) diff.View {
+	view.Marked = m.searchesDiff()
+	view.Open = m.searchFile()
+	view.Slid = ui.SlidOf(m.search.slidIn, m.searchOpen())
 	return view
 }
 
 func (m *model) focusPath() string {
 	if m.focused() && m.focusAt >= 0 && m.focusAt < len(m.focusSpans) {
-		return m.focusSpans[m.focusAt].path
+		return m.focusSpans[m.focusAt].Path
 	}
 	return ""
 }
@@ -93,23 +81,12 @@ func (m *model) threadMatches(t thread, q string) int {
 	return ui.MatchesIn(lines, q)
 }
 
-func codeMatches(f diffFile, q string) int {
-	n := len(ui.Occurrences(f.headText(), q))
-	for _, h := range f.hunks {
-		n += len(ui.Occurrences(h.in, q))
-		for _, l := range ui.LineTexts(h.lines) {
-			n += len(ui.Occurrences(l, q))
-		}
-	}
-	return n
-}
-
-func (m *model) talkMatches(f diffFile, threads []thread, q string) int {
+func (m *model) talkMatches(f diff.File, threads []thread, q string) int {
 	n := 0
 	placed := map[int]bool{}
-	for _, h := range f.hunks {
+	for _, h := range f.Hunks {
 		for i, t := range threads {
-			if !placed[i] && !t.markOnly && !onFile(t) && threadAt(t, h.lines) >= 0 {
+			if !placed[i] && !t.markOnly && !onFile(t) && threadNote(t).At(h.Lines) >= 0 {
 				placed[i] = true
 				n += m.threadMatches(t, q)
 			}
@@ -140,15 +117,15 @@ func (m *model) diffCounts(r *board.Row, d *rowDiff, q string) map[string]int {
 	for _, t := range m.diffThreads(r, m.shownTab()) {
 		threads[t.Path] = append(threads[t.Path], t)
 	}
-	if code := (diffCountKey{d, foldsKey{r.Key, q, 0}}); s.codeFor != code || len(s.codeCounts) != len(d.files) {
-		s.codeFor, s.codeCounts = code, make([]int, len(d.files))
-		for i, f := range d.files {
-			s.codeCounts[i] = codeMatches(f, q)
+	if code := (diffCountKey{d, foldsKey{r.Key, q, 0}}); s.codeFor != code || len(s.codeCounts) != len(d.Files) {
+		s.codeFor, s.codeCounts = code, make([]int, len(d.Files))
+		for i, f := range d.Files {
+			s.codeCounts[i] = f.Matches(q)
 		}
 	}
 	s.diffFor, s.diffCounts = k, map[string]int{}
-	for i, f := range d.files {
-		s.diffCounts[f.path] = s.codeCounts[i] + m.talkMatches(f, threads[f.path], q)
+	for i, f := range d.Files {
+		s.diffCounts[f.Path] = s.codeCounts[i] + m.talkMatches(f, threads[f.Path], q)
 	}
 	return s.diffCounts
 }
@@ -167,7 +144,7 @@ const (
 func (m *model) diffHits(r *board.Row, d *rowDiff, lines []ui.SearchLine, q string) (hits, glow []ui.Hit) {
 	s := &m.search
 	counts := m.diffCounts(r, d, q)
-	texts := m.tabCache.marks.texts
+	texts := m.tabCache.marks.Texts
 	drawn := ui.FindAll(lines, q)
 	var all []ui.Hit
 	at := 0
@@ -209,10 +186,10 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []ui.SearchLine, q stri
 		past := here == ""
 		for _, f := range m.focusSpans {
 			switch {
-			case f.path == here:
+			case f.Path == here:
 				past = true
 				for _, h := range all {
-					if len(m.paneFiles) > 0 && h.Spans[0].Line > m.paneFiles[0].bottom {
+					if len(m.paneFiles) > 0 && h.Spans[0].Line > m.paneFiles[0].Bottom {
 						break
 					}
 					h.File = here
@@ -220,33 +197,33 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []ui.SearchLine, q stri
 				}
 			case ranged:
 			case past:
-				closed(f.path, lineAfter)
+				closed(f.Path, lineAfter)
 			default:
-				closed(f.path, lineBefore)
+				closed(f.Path, lineBefore)
 			}
 		}
 	} else {
 		k := 0
 		for _, f := range m.paneFiles {
-			for k < len(all) && all[k].Spans[0].Line < f.top {
+			for k < len(all) && all[k].Spans[0].Line < f.Top {
 				k++
 			}
-			if f.line {
-				closed(f.path, f.top+1)
+			if f.Line {
+				closed(f.Path, f.Top+1)
 			}
-			for ; k < len(all) && all[k].Spans[0].Line <= f.bottom; k++ {
-				if h := all[k]; f.line {
+			for ; k < len(all) && all[k].Spans[0].Line <= f.Bottom; k++ {
+				if h := all[k]; f.Line {
 					glow = append(glow, h)
 				} else {
-					h.File = f.path
+					h.File = f.Path
 					hits = append(hits, h)
 				}
 			}
 		}
 	}
-	s.noisy, s.left = 0, d.left
+	s.noisy, s.left = 0, d.Left
 	for _, f := range hidden {
-		s.noisy += counts[f.path]
+		s.noisy += counts[f.Path]
 	}
 	return hits, glow
 }
@@ -331,15 +308,15 @@ func (m *model) cursorTo(h ui.Hit) bool {
 		if st, i := onStop(); i >= 0 && c.anchor < 0 {
 			c.stop = st.key
 			for k, code := range m.paneCodes {
-				if code.at < st.from {
+				if code.At < st.from {
 					c.at = k
 				}
 			}
 		} else {
 			for k, code := range m.paneCodes {
-				if code.at >= line && !(code.file && c.anchor >= 0) {
+				if code.At >= line && !(code.File && c.anchor >= 0) {
 					c.at, c.stop = k, ""
-					if code.split && code.at == line {
+					if code.Split && code.At == line {
 						c.right = h.Right
 					}
 					break

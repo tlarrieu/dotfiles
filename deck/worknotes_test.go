@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/diff"
 	"errors"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func TestWorkNotes(t *testing.T) {
 		t.Fatal("drafted on GitHub")
 	}
 	notes := m.workNotes[m.notesKey(m.selected())]
-	if len(notes) != 1 || notes[0].first != (lineRef{"RIGHT", 2}) || len(notes[0].code) != 1 || notes[0].code[0].Text != "deux" {
+	if len(notes) != 1 || notes[0].first != (diff.Ref{Side: "RIGHT", Num: 2}) || len(notes[0].code) != 1 || notes[0].code[0].Text != "deux" {
 		t.Fatalf("notes: %+v", notes)
 	}
 	lines := strings.Split(screen(m), "\n")
@@ -198,7 +199,7 @@ func TestFollowNotes(t *testing.T) {
 	moved := "diff --git a/a.rb b/a.rb\n--- a/a.rb\n+++ b/a.rb\n" +
 		"@@ -1,3 +1,5 @@\n+zero\n+half\n one\n-two\n+deux\n three\n"
 	m.gotDiff(diffMsg{key: diffKey(r), d: parseDiff(moved)})
-	if got := m.workNotes[m.notesKey(r)]; len(got) != 1 || got[0].last != (lineRef{"RIGHT", 4}) || got[0].outdated {
+	if got := m.workNotes[m.notesKey(r)]; len(got) != 1 || got[0].last != (diff.Ref{Side: "RIGHT", Num: 4}) || got[0].outdated {
 		t.Fatalf("not followed: %+v", got)
 	}
 	gone := "diff --git a/a.rb b/a.rb\n--- a/a.rb\n+++ b/a.rb\n@@ -1,3 +1,3 @@\n one\n-two\n+dos\n three\n"

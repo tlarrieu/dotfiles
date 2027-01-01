@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"deck/diff"
 	"deck/files"
 	"deck/source"
 )
@@ -48,7 +49,7 @@ func (m *model) unsentTexts() map[string]string {
 	for k, d := range m.talkDrafts {
 		b := d.box
 		add(unsentText{Kind: "comment", Key: k, Text: d.text, Was: b.was, Box: &unsentBox{b.row, b.tab, b.key, b.edit, b.code, b.path,
-			b.new, b.note, b.end, b.first.side, b.last.side, b.first.num, b.last.num}})
+			b.new, b.note, b.end, b.first.Side, b.last.Side, b.first.Num, b.last.Num}})
 	}
 	for k, d := range m.leftTexts {
 		if !strings.HasPrefix(k, workNoteKey) { // its note goes with deck, and another gets its number
@@ -110,7 +111,7 @@ func (m *model) loadUnsent(dir string) {
 		switch b := u.Box; {
 		case u.Kind == "comment" && b != nil:
 			m.keepUnsent(talkBox{row: b.Row, tab: b.Tab, key: b.Key, edit: b.Edit, code: b.Code, path: b.Path, new: b.New, note: b.Note,
-				end: b.End, was: u.Was, first: lineRef{b.FirstSide, b.FirstNum}, last: lineRef{b.LastSide, b.LastNum}}, u.Text)
+				end: b.End, was: u.Was, first: diff.Ref{Side: b.FirstSide, Num: b.FirstNum}, last: diff.Ref{Side: b.LastSide, Num: b.LastNum}}, u.Text)
 		case u.Kind == "text":
 			m.leave(u.Key, leftText{u.Text, u.Was, u.Images})
 		case u.Kind == "description":

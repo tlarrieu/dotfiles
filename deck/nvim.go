@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"deck/diff"
 	"deck/editor"
 	"encoding/json"
 	"fmt"
@@ -304,7 +305,7 @@ type nvimSpot struct {
 // tab (Code, New), the file atop, at its first line in sight. ok
 // false: none (another tab, the list alone)
 func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
-	var codes []codeRow
+	var codes []diff.Row
 	at := -1
 	t := m.shownTab()
 	switch {
@@ -320,8 +321,8 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 		if i < 0 {
 			return s, false
 		}
-		for _, c := range m.tabCache.marks.codes {
-			if c.path == m.paneFiles[i].path {
+		for _, c := range m.tabCache.marks.Codes {
+			if c.Path == m.paneFiles[i].Path {
 				codes = append(codes, c)
 			}
 		}
@@ -330,13 +331,13 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	if at < 0 || at >= len(codes) {
 		return s, false
 	}
-	s.path = codes[at].path
-	s.line = nearest(codes, at, func(c codeRow) lineRef { return c.right })
-	s.oldLine = nearest(codes, at, func(c codeRow) lineRef { return c.left })
+	s.path = codes[at].Path
+	s.line = nearest(codes, at, func(c diff.Row) diff.Ref { return c.Right })
+	s.oldLine = nearest(codes, at, func(c diff.Row) diff.Ref { return c.Left })
 	if d := m.tabDiffOf(r, t); d != nil { // renamed: its old path
-		for _, f := range d.files {
-			if f.path == s.path && f.from != "" {
-				s.from = f.from
+		for _, f := range d.Files {
+			if f.Path == s.path && f.From != "" {
+				s.from = f.From
 			}
 		}
 	}
@@ -346,13 +347,13 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 // inSight: the first of codes' lines under a window scrolled so (its file's
 // head pinned atop), else the last one above it; -1: none (its head alone:
 // that)
-func inSight(codes []codeRow, scroll int) int {
+func inSight(codes []diff.Row, scroll int) int {
 	last := -1
 	for i, c := range codes {
-		if c.file {
+		if c.File {
 			continue
 		}
-		if c.at >= scroll+hunkTop {
+		if c.At >= scroll+hunkTop {
 			return i
 		}
 		last = i
@@ -366,12 +367,12 @@ func inSight(codes []codeRow, scroll int) int {
 // nearest: the line number on a side (side: a row's ref there) of codes'
 // row at, else of the nearest row of its file that has one, down first,
 // then up (0: none)
-func nearest(codes []codeRow, at int, side func(codeRow) lineRef) int {
-	path := codes[at].path
+func nearest(codes []diff.Row, at int, side func(diff.Row) diff.Ref) int {
+	path := codes[at].Path
 	for _, dir := range []int{1, -1} {
-		for i := at; i >= 0 && i < len(codes) && codes[i].path == path; i += dir {
-			if ref := side(codes[i]); ref.side != "" && ref.num > 0 {
-				return ref.num
+		for i := at; i >= 0 && i < len(codes) && codes[i].Path == path; i += dir {
+			if ref := side(codes[i]); ref.Side != "" && ref.Num > 0 {
+				return ref.Num
 			}
 		}
 	}

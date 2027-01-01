@@ -81,7 +81,7 @@ func TestViewedScrolls(t *testing.T) {
 	_ = m.View()
 	press(m, "w")
 	_ = m.View()
-	if len(m.paneFiles) < 2 || m.scroll != m.paneFiles[1].top || m.paneFiles[0].bottom-m.paneFiles[0].top != 2 {
+	if len(m.paneFiles) < 2 || m.scroll != m.paneFiles[1].Top || m.paneFiles[0].Bottom-m.paneFiles[0].Top != 2 {
 		t.Errorf("not on to f2 (%d), f1 not a line: %+v", m.scroll, m.paneFiles)
 	}
 }

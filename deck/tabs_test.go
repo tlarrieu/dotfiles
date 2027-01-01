@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/pullrequest"
 	"slices"
@@ -110,9 +111,9 @@ func TestTabOrder(t *testing.T) {
 	dir := t.TempDir()
 	work := &board.Row{Key: "work:" + dir, Dir: dir, Session: "1", Agent: "running"}
 	check("local work, its code to come", work, []int{A, Co}, A)
-	m.diffs = map[string]*rowDiff{diffKey(work): {files: []diffFile{{}}}}
+	m.diffs = map[string]*rowDiff{diffKey(work): {Diff: diff.Diff{Files: []diff.File{{}}}}}
 	check("local work, changes", work, []int{A, Co}, A)
-	m.diffs[workKey(dir)].fresh = &rowDiff{files: []diffFile{{}}}
+	m.diffs[workKey(dir)].fresh = &rowDiff{Diff: diff.Diff{Files: []diff.File{{}}}}
 	check("local work, some new", work, []int{A, New}, A)
 	m.diffs[workKey(dir)].fresh = nil
 	work.Session, work.Agent = "", ""

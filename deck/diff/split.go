@@ -1,23 +1,22 @@
-package main
+package diff
 
 import (
 	"deck/theme"
 	"deck/ui"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
 
 // Removed lines pair with the added lines in their stead.
 
-const splitMinWidth = 160
+const SplitMinWidth = 160
 
-// splitSep: the rule between the sides, styled at call: theme colors load
+// SplitSep: the rule between the sides, styled at call: theme colors load
 // after deck starts.
-func splitSep() string { return " " + theme.CardLine.Render("│") + " " }
+func SplitSep() string { return " " + theme.CardLine.Render("│") + " " }
 
-const splitSepW = 3
+const SplitSepW = 3
 
 // splitRow: a row of a split hunk: each side's line index in the hunk, -1
 // blank.
@@ -66,12 +65,11 @@ func splitRows(lines []ui.DiffLine, old int) []splitRow {
 	return rows
 }
 
-// splitHunk: a hunk side by side, inner wide. after: threads after each
+// splitHunk: a hunk side by side, inner wide. after: notes after each
 // line, by index.
-func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thread, old int, file string, inner int,
-	now, seen time.Time, group *int) ([]string, []stop, []codeRow) {
-	lw := (inner - splitSepW) / 2
-	rw := inner - splitSepW - lw
+func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]Note, old int, file string, inner int) ([]string, []Placed, []Row) {
+	lw := (inner - SplitSepW) / 2
+	rw := inner - SplitSepW - lw
 	rows := splitRows(lines, old)
 	// Colored once as a whole, as the unified view does: a side's lines come
 	// from it.
@@ -97,7 +95,7 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 			}
 			if !right && lines[at].Sign == ' ' {
 				ls[k].Num = r.old
-				ls[k].Mark = false // a kept line's marks: the new code's threads, on its right.
+				ls[k].Mark = false // a kept line's marks: the new code's notes, on its right.
 			}
 		}
 		width := lw
@@ -106,7 +104,7 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 		}
 		lead, from := ui.CodeCols(ls, true).Lead(), 2
 		if right {
-			from += lw + splitSepW
+			from += lw + SplitSepW
 		}
 		for k, r := range rows {
 			at := r.at(right)
@@ -127,18 +125,18 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 	}
 	left, right := side(false), side(true)
 	var out []string
-	var stops []stop
-	var codes []codeRow
+	var placed []Placed
+	var codes []Row
 	for k, r := range rows {
-		c := codeRow{at: len(out), split: true, texts: texted[k]}
+		c := Row{At: len(out), Split: true, texts: texted[k]}
 		if r.left >= 0 && lines[r.left].Sign == '-' {
-			c.left = lineRef{"LEFT", lines[r.left].Num}
+			c.Left = Ref{"LEFT", lines[r.left].Num}
 		}
 		if r.right >= 0 {
-			c.right = lineRef{"RIGHT", lines[r.right].Num}
+			c.Right = Ref{"RIGHT", lines[r.right].Num}
 		}
 		codes = append(codes, c)
-		out = append(out, ui.Pad(ui.Cut(left[k], lw), lw)+splitSep()+right[k])
+		out = append(out, ui.Pad(ui.Cut(left[k], lw), lw)+SplitSep()+right[k])
 		for _, s := range []struct {
 			at    int
 			right bool
@@ -146,32 +144,24 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 			if s.at < 0 || r.left == r.right && !s.right {
 				continue
 			}
-			for _, t := range after[s.at] {
-				if (t.Side == "LEFT") == s.right {
+			for _, n := range after[s.at] {
+				if (n.Side == "LEFT") == s.right {
 					continue
 				}
-				width := lw
+				width, p := lw, Placed{At: len(out), Right: rw + SplitSepW}
 				if s.right {
-					width = rw
+					width, p = rw, Placed{At: len(out), Left: lw + SplitSepW}
 				}
-				inline, at := threadInlineStops(t, width, now, seen)
-				for i := range at {
+				placed = append(placed, p)
+				for _, l := range n.Draw(width) {
 					if s.right {
-						at[i].left += lw + splitSepW
+						out = append(out, ui.Pad("", lw)+SplitSep()+l)
 					} else {
-						at[i].right += rw + splitSepW
-					}
-				}
-				stops = append(stops, grouped(shifted(at, len(out)), group)...)
-				for _, l := range inline {
-					if s.right {
-						out = append(out, ui.Pad("", lw)+splitSep()+l)
-					} else {
-						out = append(out, ui.Pad(ui.Cut(l, lw), lw)+splitSep())
+						out = append(out, ui.Pad(ui.Cut(l, lw), lw)+SplitSep())
 					}
 				}
 			}
 		}
 	}
-	return out, stops, codes
+	return out, placed, codes
 }

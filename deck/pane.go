@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -114,8 +115,8 @@ func (m *model) paneTop(p *paneDraw, tabs []string) {
 	switch {
 	case len(p.head) > 0 && p.join && card && !p.agent:
 		p.border, p.content = p.content[0], p.content[1:]
-		up := diffMarks{hunks: m.paneHunks, files: m.paneFiles}.shifted(-1)
-		m.paneHunks, m.paneFiles = up.hunks, up.files
+		up := diff.Marks{Hunks: m.paneHunks, Files: m.paneFiles}.Shifted(-1)
+		m.paneHunks, m.paneFiles = up.Hunks, up.Files
 		m.paneDrop = 1
 		if p.lineAt > 0 {
 			p.lineAt--
@@ -589,30 +590,30 @@ func (m *model) diffSize(r *board.Row) []string {
 		}
 		return theme.Dim.Render(glyph+" ") + counts(n)
 	}
-	if d := m.wholeOf(r); d != nil && !d.at.IsZero() && d.left == 0 && (len(d.files) > 0 || !pr) {
+	if d := m.wholeOf(r); d != nil && !d.at.IsZero() && d.Left == 0 && (len(d.Files) > 0 || !pr) {
 		view := m.codeView(r)
-		noise, spec := view.noise, noiseMatcher(m.specs) // local work's specs too: apart, though shown as code
+		noise, spec := view.Noise, noiseMatcher(m.specs) // local work's specs too: apart, though shown as code
 		var code, specs, noisy [2]int
-		for _, f := range d.files {
+		for _, f := range d.Files {
 			n := &code
 			switch {
-			case noise != nil && noise(f.path):
+			case noise != nil && noise(f.Path):
 				n = &noisy
-			case spec != nil && spec(f.path):
+			case spec != nil && spec(f.Path):
 				n = &specs
 			}
-			n[0], n[1] = n[0]+f.add, n[1]+f.del
+			n[0], n[1] = n[0]+f.Add, n[1]+f.Del
 		}
 		var out []string
 		if code != [2]int{} || specs == [2]int{} && noisy == [2]int{} {
 			out = append(out, counts(code))
 		}
-		inFull := view.specs == nil || view.focus
+		inFull := view.Specs == nil || view.Focus
 		if specs != [2]int{} {
 			out = append(out, cell(gSpecMode, specs, inFull))
 		}
 		if noisy != [2]int{} {
-			out = append(out, cell(gNoiseHidden, noisy, !view.hideNoise))
+			out = append(out, cell(gNoiseHidden, noisy, !view.HideNoise))
 		}
 		return out
 	}
@@ -759,7 +760,7 @@ func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []s
 // built again once k no longer matches them
 func (m *model) builtOn(k tabKey, build func() ([]string, []stop)) ([]string, []stop) {
 	if m.tabCache.lines == nil || m.tabCache.key != k {
-		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // a diff's: its marks start over.
+		m.tabCache.key, m.tabCache.marks = k, diff.Marks{} // a diff's: its marks start over.
 		m.tabCache.lines, m.tabCache.stops = build()
 	}
 	return m.tabCache.lines, m.tabCache.stops

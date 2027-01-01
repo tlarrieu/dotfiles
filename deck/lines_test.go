@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/pullrequest"
 	"deck/theme"
@@ -40,7 +41,7 @@ func linesModel(t *testing.T, width int) (*model, *stubs) {
 func TestLineMode(t *testing.T) {
 	m, s := linesModel(t, 150)
 	drawn(m, "c")
-	if !m.lineOn() || m.lines.at != 1 || !m.paneCodes[0].file {
+	if !m.lineOn() || m.lines.at != 1 || !m.paneCodes[0].File {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
 	lines := strings.Split(screen(m), "\n")
@@ -48,16 +49,16 @@ func TestLineMode(t *testing.T) {
 		t.Errorf("its mode not told: %q", got)
 	}
 	drawn(m, "j")
-	if _, _, first, _ := m.lineRange(); first != (lineRef{"LEFT", 2}) {
+	if _, _, first, _ := m.lineRange(); first != (diff.Ref{Side: "LEFT", Num: 2}) {
 		t.Errorf("a removed line: %+v", first)
 	}
 	drawn(m, "v", "j", "j")
 	from, to, first, last := m.lineRange()
-	if from != 2 || to != 4 || first != (lineRef{"LEFT", 2}) || last != (lineRef{"RIGHT", 3}) {
+	if from != 2 || to != 4 || first != (diff.Ref{Side: "LEFT", Num: 2}) || last != (diff.Ref{Side: "RIGHT", Num: 3}) {
 		t.Fatalf("range %d-%d: %+v %+v", from, to, first, last)
 	}
 	drawn(m, "þ")
-	if c := m.paneCodes[m.lines.at]; c.hunk != 1 || c.right != (lineRef{"RIGHT", 10}) {
+	if c := m.paneCodes[m.lines.at]; c.Hunk != 1 || c.Right != (diff.Ref{Side: "RIGHT", Num: 10}) {
 		t.Errorf("þ: %+v", c)
 	}
 	drawn(m, "esc", "ß", "j", "v", "j", "j", "c")
@@ -86,18 +87,18 @@ func TestLineModeSplit(t *testing.T) {
 	m, _ := linesModel(t, 220)
 	drawn(m, "c", "j")
 	c := m.paneCodes[m.lines.at]
-	if !c.split || c.left != (lineRef{"LEFT", 2}) || c.right != (lineRef{"RIGHT", 2}) {
+	if !c.Split || c.Left != (diff.Ref{Side: "LEFT", Num: 2}) || c.Right != (diff.Ref{Side: "RIGHT", Num: 2}) {
 		t.Fatalf("not split, or not the changed row: %+v", c)
 	}
-	if _, _, l, _ := m.lineRange(); l != (lineRef{"RIGHT", 2}) {
+	if _, _, l, _ := m.lineRange(); l != (diff.Ref{Side: "RIGHT", Num: 2}) {
 		t.Errorf("on the new code first: %+v", l)
 	}
 	drawn(m, "h")
-	if _, _, l, _ := m.lineRange(); l != (lineRef{"LEFT", 2}) {
+	if _, _, l, _ := m.lineRange(); l != (diff.Ref{Side: "LEFT", Num: 2}) {
 		t.Errorf("h: %+v", l)
 	}
 	drawn(m, "k")
-	if _, _, l, _ := m.lineRange(); l != (lineRef{"RIGHT", 1}) {
+	if _, _, l, _ := m.lineRange(); l != (diff.Ref{Side: "RIGHT", Num: 1}) {
 		t.Errorf("a kept line: %+v", l)
 	}
 }
@@ -173,7 +174,7 @@ func TestLineModeDrop(t *testing.T) {
 	}
 	drawn(m, "esc")
 	lineOnStop(t, m, "C9")
-	if at := m.paneCodes[m.lines.at]; at.right != (lineRef{"RIGHT", 3}) {
+	if at := m.paneCodes[m.lines.at]; at.Right != (diff.Ref{Side: "RIGHT", Num: 3}) {
 		t.Errorf("not under its line: %+v", at)
 	}
 	drawn(m, "v")
@@ -189,7 +190,7 @@ func TestLineModeDrop(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 	drawn(m, "k")
-	if m.lines.stop != "" || m.paneCodes[m.lines.at].right != (lineRef{"RIGHT", 3}) {
+	if m.lines.stop != "" || m.paneCodes[m.lines.at].Right != (diff.Ref{Side: "RIGHT", Num: 3}) {
 		t.Errorf("k: not back on its line: %+v", m.lines)
 	}
 }
@@ -232,7 +233,7 @@ func TestLineModeEdit(t *testing.T) {
 func TestLineModeFile(t *testing.T) {
 	m, s := linesModel(t, 150)
 	drawn(m, "c", "k")
-	if !m.paneCodes[m.lines.at].file {
+	if !m.paneCodes[m.lines.at].File {
 		t.Fatalf("not on the head: %+v", m.paneCodes[m.lines.at])
 	}
 	drawn(m, "v")
@@ -262,7 +263,7 @@ func TestLineModeFile(t *testing.T) {
 		t.Errorf("not under its head (%d, %d):\n%s", head, said, strings.Join(lines, "\n"))
 	}
 	drawn(m, "j", "v", "k")
-	if m.paneCodes[m.lines.at].file {
+	if m.paneCodes[m.lines.at].File {
 		t.Error("a range onto the head")
 	}
 	drawn(m, "esc", "k", "k", "k")
@@ -274,7 +275,7 @@ func TestLineModeFile(t *testing.T) {
 	}
 	m.gen++
 	m.View()
-	if !m.paneCodes[m.lines.at].file || m.lines.stop != "" {
+	if !m.paneCodes[m.lines.at].File || m.lines.stop != "" {
 		t.Fatalf("not on the head: %+v", m.lines)
 	}
 	lineOnStop(t, m, "C7")
@@ -458,7 +459,7 @@ func TestLineModeEnds(t *testing.T) {
 		t.Fatalf("G: on %d, not %d", m.lines.at, last)
 	}
 	drawn(m, "g", "g")
-	if m.lines.at != 0 || !m.paneCodes[0].file || !m.lineOn() {
+	if m.lines.at != 0 || !m.paneCodes[0].File || !m.lineOn() {
 		t.Fatalf("gg: on %d, line mode %v", m.lines.at, m.lineOn())
 	}
 }

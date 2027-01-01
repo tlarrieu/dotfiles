@@ -137,12 +137,12 @@ func (m *model) viewedState(key string) func(path string) (viewed, dismissed boo
 // else the first card from there). -1: none.
 func (m *model) fileAtop() int {
 	for i, f := range m.paneFiles {
-		if m.fileOn != "" && m.fileOn == m.hunkTab() && m.scroll == m.fileScroll && f.path == m.fileWas {
+		if m.fileOn != "" && m.fileOn == m.hunkTab() && m.scroll == m.fileScroll && f.Path == m.fileWas {
 			return i
 		}
 	}
 	for i, f := range m.paneFiles {
-		if f.bottom > m.scroll {
+		if f.Bottom > m.scroll {
 			return i
 		}
 	}
@@ -168,12 +168,12 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 	if at < 0 {
 		return nil
 	}
-	key, path := detailKey(r), m.paneFiles[at].path
+	key, path := detailKey(r), m.paneFiles[at].Path
 	viewed := m.flipViewed(key, path)
 	m.search.openFile = "" // the search's opened: as it's marked
 	m.fileJump = path
 	if viewed && at+1 < len(m.paneFiles) {
-		m.fileJump = m.paneFiles[at+1].path
+		m.fileJump = m.paneFiles[at+1].Path
 	}
 	return m.syncViewed(key, path)
 }
@@ -185,14 +185,14 @@ func (m *model) landFile(n, room int) bool {
 	path, k := m.fileJump, m.fileHunk-1
 	m.fileJump, m.fileHunk = "", 0
 	for _, f := range m.paneFiles {
-		if f.path != path {
+		if f.Path != path {
 			continue
 		}
-		m.scroll = max(min(f.top, n-room), 0)
+		m.scroll = max(min(f.Top, n-room), 0)
 		m.fileScroll, m.fileWas, m.fileOn = m.scroll, path, m.hunkTab()
 		var in []int
 		for _, h := range m.paneHunks {
-			if h > f.top && h < f.bottom {
+			if h > f.Top && h < f.Bottom {
 				in = append(in, h)
 			}
 		}

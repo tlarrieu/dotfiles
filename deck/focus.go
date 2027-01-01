@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -76,14 +77,14 @@ func (m *model) focused() bool {
 	return m.full() && codeTab(t) && m.focusTab != "" && m.focusTab == m.hunkTab()
 }
 
-func focusIndex(spans []fileSpan, path string) int {
+func focusIndex(spans []diff.Span, path string) int {
 	for i, s := range spans {
-		if s.path == path {
+		if s.Path == path {
 			return i
 		}
 	}
 	for i, s := range spans {
-		if !s.viewed {
+		if !s.Viewed {
 			return i
 		}
 	}
@@ -110,7 +111,7 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 		m.scroll = 0
 		return
 	}
-	path := m.drawnSpans[at].path
+	path := m.drawnSpans[at].Path
 	if full {
 		m.focusFiles.set(focusKey(r, tab), path, m.now)
 	}
@@ -118,14 +119,14 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 	m.fileJump, m.fileHunk = path, k+1
 }
 
-func hunkSpan(spans []fileSpan, hunks []int, h int) (file, hunk int) {
+func hunkSpan(spans []diff.Span, hunks []int, h int) (file, hunk int) {
 	for i, f := range spans {
-		if h <= f.top || h >= f.bottom {
+		if h <= f.Top || h >= f.Bottom {
 			continue
 		}
 		hunk = -1
 		for _, x := range hunks {
-			if x > f.top && x < f.bottom && x <= h+1 {
+			if x > f.Top && x < f.Bottom && x <= h+1 {
 				hunk++
 			}
 		}
@@ -134,10 +135,10 @@ func hunkSpan(spans []fileSpan, hunks []int, h int) (file, hunk int) {
 	return -1, -1
 }
 
-func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
+func spanAt(spans []diff.Span, hunks []int, scroll int) (file, hunk int) {
 	file, hunk = -1, -1
 	for i, f := range spans {
-		if f.bottom > scroll {
+		if f.Bottom > scroll {
 			file = i
 			break
 		}
@@ -147,7 +148,7 @@ func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
 	}
 	f := spans[file]
 	for _, h := range hunks {
-		if h > f.top && h < f.bottom && h <= scroll+hunkTop {
+		if h > f.Top && h < f.Bottom && h <= scroll+hunkTop {
 			hunk++
 		}
 	}
@@ -156,35 +157,35 @@ func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
 
 // focusOn: lines cut to the file shown; its place among the files goes in
 // the foot.
-func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, marks diffMarks, width int) []string {
-	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.files, marks.hidden, marks.hunks, -1
-	m.focusCodes = marks.codes
+func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, marks diff.Marks, width int) []string {
+	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.Files, marks.Hidden, marks.Hunks, -1
+	m.focusCodes = marks.Codes
 	m.drawnSpans, m.drawnHunks = nil, nil
-	if len(marks.files) == 0 {
+	if len(marks.Files) == 0 {
 		return lines
 	}
-	at := focusIndex(marks.files, m.focusFiles.get(focusKey(r, tab)))
+	at := focusIndex(marks.Files, m.focusFiles.get(focusKey(r, tab)))
 	m.focusSet(at)
 	if at < 0 {
 		m.paneStops = nil
-		return append(ui.EmptyCard(glyphs.Viewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
+		return append(ui.EmptyCard(glyphs.Viewed, fmt.Sprintf("All %d files viewed", len(marks.Files)), width),
 			"", theme.Dim.Render(" ctrl+p the last one · ctrl+t any of them"))
 	}
-	f := marks.files[at]
-	out := slices.Clone(lines[f.top : f.bottom+1])
+	f := marks.Files[at]
+	out := slices.Clone(lines[f.Top : f.Bottom+1])
 	m.paneFoot = m.focusFoot(at, width)
-	if at == len(marks.files)-1 {
-		out = append(out, lines[f.bottom+1:]...)
+	if at == len(marks.Files)-1 {
+		out = append(out, lines[f.Bottom+1:]...)
 	}
 	m.drawnSpans, m.drawnHunks = m.paneFiles, m.paneHunks
 	if codeTab(tab) {
 		var in []stop
 		for _, s := range stops {
-			if s.from >= f.top && s.from <= f.bottom {
+			if s.from >= f.Top && s.from <= f.Bottom {
 				in = append(in, s)
 			}
 		}
-		m.paneStops = shifted(slices.Clone(in), -f.top)
+		m.paneStops = shifted(slices.Clone(in), -f.Top)
 	}
 	return out
 }
@@ -194,21 +195,21 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 func (m *model) focusFoot(at, width int) []string {
 	viewed := 0
 	for _, s := range m.focusSpans {
-		viewed += b2i(s.viewed)
+		viewed += b2i(s.Viewed)
 	}
 	place := fmt.Sprintf("%d/%d", at+1, len(m.focusSpans))
 	if viewed > 0 {
 		place += theme.Dim.Render(fmt.Sprintf(" · %d viewed", viewed))
 	}
-	if m.focusSpans[at].viewed {
+	if m.focusSpans[at].Viewed {
 		place = theme.Green.Render(glyphs.Viewed+" ") + place
 	}
 	mark := theme.Dim.Render(gNextFile+" ") + " "
 	line := mark + theme.Dim.Render("The last file") + ui.CardCell + place
 	for _, s := range m.focusSpans[at+1:] {
-		if !s.viewed {
+		if !s.Viewed {
 			room := max(width-4-ui.Width(mark)-(ui.Width(place)+3), 1) // its cell's, a space each side and an edge
-			line = mark + ui.CutLeft(s.path, room) + ui.CardCell + place
+			line = mark + ui.CutLeft(s.Path, room) + ui.CardCell + place
 			break
 		}
 	}
@@ -224,18 +225,18 @@ func (m *model) focusSet(at int) {
 	}
 	f := m.focusSpans[at]
 	for _, h := range m.focusHunks {
-		if h > f.top && h < f.bottom {
-			m.paneHunks = append(m.paneHunks, h-f.top)
+		if h > f.Top && h < f.Bottom {
+			m.paneHunks = append(m.paneHunks, h-f.Top)
 		}
 	}
 	for _, c := range m.focusCodes {
-		if c.at > f.top && c.at < f.bottom {
-			c.at -= f.top
+		if c.At > f.Top && c.At < f.Bottom {
+			c.At -= f.Top
 			m.paneCodes = append(m.paneCodes, c)
 		}
 	}
-	f.top, f.bottom = 0, f.bottom-f.top
-	m.paneFiles = []fileSpan{f}
+	f.Top, f.Bottom = 0, f.Bottom-f.Top
+	m.paneFiles = []diff.Span{f}
 }
 
 // focusTo: the file at path shown ("": the first not viewed), at its top.
@@ -259,7 +260,7 @@ func (m *model) stepFile(dir int) bool {
 		}
 	} else {
 		for j := m.focusAt + dir; j >= 0 && j < len(spans); j += dir {
-			if !spans[j].viewed {
+			if !spans[j].Viewed {
 				to = j
 				break
 			}
@@ -268,7 +269,7 @@ func (m *model) stepFile(dir int) bool {
 	if to < 0 {
 		return false
 	}
-	m.focusTo(spans[to].path)
+	m.focusTo(spans[to].Path)
 	return true
 }
 
@@ -285,20 +286,20 @@ func (m *model) alternate(r *board.Row) {
 		spans, whole = m.pairedSpans(spans), "these changes"
 	}
 	f := spans[m.focusAt]
-	name := filepath.Base(f.path)
+	name := filepath.Base(f.Path)
 	switch {
-	case f.of != "":
-		m.focusTo(f.of)
-	case f.spec:
+	case f.Of != "":
+		m.focusTo(f.Of)
+	case f.Spec:
 		m.say("%s tests code not in %s", name, whole)
 	default:
 		for _, s := range spans {
-			if s.of == f.path {
-				m.focusTo(s.path)
+			if s.Of == f.Path {
+				m.focusTo(s.Path)
 				return
 			}
 		}
-		if f.untested {
+		if f.Untested {
 			m.say("No spec for %s: untested", name)
 		} else {
 			m.say("No spec for %s in %s", name, whole)
@@ -331,23 +332,23 @@ func (m *model) pickFile(r *board.Row) {
 	if focused {
 		spans, hidden = m.focusSpans, m.focusNoise
 		if m.focusAt >= 0 {
-			at = m.focusSpans[m.focusAt].path
+			at = m.focusSpans[m.focusAt].Path
 		}
 	} else if i := m.fileAtop(); i >= 0 {
-		at = m.paneFiles[i].path
+		at = m.paneFiles[i].Path
 	}
 	var read, viewed, noisy []ui.PickItem
 	for _, s := range append(slices.Clone(spans), hidden...) {
-		it := ui.PickItem{Label: filepath.Base(s.path), Value: s.path, Glyph: fileIcon(s.path), Find: s.path}
-		if dir := filepath.Dir(s.path); dir != "." {
+		it := ui.PickItem{Label: filepath.Base(s.Path), Value: s.Path, Glyph: fileIcon(s.Path), Find: s.Path}
+		if dir := filepath.Dir(s.Path); dir != "." {
 			it.Dir = dir
 		}
 		switch { // told before its name, after its icon: found by the word too
-		case s.faded || s.top < 0:
+		case s.Faded || s.Top < 0:
 			it.Glyph += theme.Dim.Render("(noise) ")
 			it.Find += "\nnoise"
 			noisy = append(noisy, it)
-		case s.viewed:
+		case s.Viewed:
 			it.Glyph += theme.Dim.Render("(viewed) ")
 			it.Find += "\nviewed"
 			viewed = append(viewed, it)
@@ -366,7 +367,7 @@ func (m *model) pickFile(r *board.Row) {
 			return nil
 		}
 		path := chosen[0].Value
-		if slices.IndexFunc(hidden, func(s fileSpan) bool { return s.path == path }) >= 0 && m.noiseHidden.on(key) {
+		if slices.IndexFunc(hidden, func(s diff.Span) bool { return s.Path == path }) >= 0 && m.noiseHidden.on(key) {
 			m.noiseHidden.toggle(key, m.now)
 		}
 		if focused {
@@ -386,15 +387,15 @@ func (m *model) focusViewed(key string) tea.Cmd {
 	if m.focusAt < 0 {
 		return nil
 	}
-	path := m.focusSpans[m.focusAt].path
+	path := m.focusSpans[m.focusAt].Path
 	viewed := m.flipViewed(key, path)
 	m.focusSpans = slices.Clone(m.focusSpans) // the tab's marks as built, not changed in place.
-	m.focusSpans[m.focusAt].viewed = viewed
+	m.focusSpans[m.focusAt].Viewed = viewed
 	if viewed {
 		next := ""
 		for _, s := range m.focusSpans[m.focusAt+1:] {
-			if !s.viewed {
-				next = s.path
+			if !s.Viewed {
+				next = s.Path
 				break
 			}
 		}

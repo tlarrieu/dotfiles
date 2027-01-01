@@ -365,7 +365,7 @@ func (m *model) findHits(content []string, q string, over int, moved, resized bo
 	asked := q == s.Built
 	seen := was.Line >= m.paneFrom && was.Line < m.paneTo // in the window drawn last
 	s.noisy, s.left = 0, 0
-	if d != nil && len(d.files) > 0 {
+	if d != nil && len(d.Files) > 0 {
 		s.Hits, s.Glow = m.diffHits(r, d, s.Lines, q)
 	} else {
 		s.Hits, s.Glow = ui.WithFolds(ui.FindAll(s.Lines, q), folds)

@@ -54,12 +54,12 @@ func TestOthersEscapesDropped(t *testing.T) {
 		t.Errorf("details: %q, %+v", d.Description, d.Comments)
 	}
 	diff := parseDiff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b" + osc52 + "\n")
-	if len(diff.files) != 1 || len(diff.files[0].hunks) != 1 || len(diff.files[0].hunks[0].lines) != 2 {
-		t.Fatalf("diff: %+v", diff.files)
+	if len(diff.Files) != 1 || len(diff.Files[0].Hunks) != 1 || len(diff.Files[0].Hunks[0].Lines) != 2 {
+		t.Fatalf("diff: %+v", diff.Files)
 	}
-	for _, f := range diff.files {
-		for _, h := range f.hunks {
-			for _, l := range h.lines {
+	for _, f := range diff.Files {
+		for _, h := range f.Hunks {
+			for _, l := range h.Lines {
 				if strings.ContainsAny(l.Text, "\x1b\x07") {
 					t.Errorf("diff line: %q", l.Text)
 				}

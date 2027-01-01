@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/board"
+	"deck/diff"
 	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
@@ -22,7 +23,7 @@ import (
 type workNote struct {
 	id          int
 	path        string
-	first, last lineRef
+	first, last diff.Ref
 	code        []ui.DiffLine
 	text        string
 	sent        bool
@@ -59,11 +60,11 @@ type flatLine struct {
 	old, new int
 }
 
-func flatFile(f diffFile) []flatLine {
+func flatFile(f diff.File) []flatLine {
 	var out []flatLine
-	for _, h := range f.hunks {
-		old := h.old
-		for _, l := range h.lines {
+	for _, h := range f.Hunks {
+		old := h.Old
+		for _, l := range h.Lines {
 			fl := flatLine{DiffLine: l}
 			switch l.Sign {
 			case '-':
@@ -81,36 +82,36 @@ func flatFile(f diffFile) []flatLine {
 	return out
 }
 
-func (l flatLine) on(ref lineRef) bool {
-	if ref.side == "LEFT" {
-		return l.Sign != '+' && l.old == ref.num
+func (l flatLine) on(ref diff.Ref) bool {
+	if ref.Side == "LEFT" {
+		return l.Sign != '+' && l.old == ref.Num
 	}
-	return l.Sign != '-' && l.new == ref.num
+	return l.Sign != '-' && l.new == ref.Num
 }
 
-func (l flatLine) at(side string) lineRef {
+func (l flatLine) at(side string) diff.Ref {
 	if side == "LEFT" {
-		return lineRef{side, l.old}
+		return diff.Ref{Side: side, Num: l.old}
 	}
-	return lineRef{side, l.new}
+	return diff.Ref{Side: side, Num: l.new}
 }
 
-func fileOf(d *rowDiff, path string) *diffFile {
+func fileOf(d *rowDiff, path string) *diff.File {
 	if d == nil {
 		return nil
 	}
-	for i := range d.files {
-		if d.files[i].path == path {
-			return &d.files[i]
+	for i := range d.Files {
+		if d.Files[i].Path == path {
+			return &d.Files[i]
 		}
 	}
 	return nil
 }
 
 // noteCode: nil if not there, or the file's head.
-func noteCode(d *rowDiff, path string, first, last lineRef) []ui.DiffLine {
+func noteCode(d *rowDiff, path string, first, last diff.Ref) []ui.DiffLine {
 	f := fileOf(d, path)
-	if f == nil || last.side == "" {
+	if f == nil || last.Side == "" {
 		return nil
 	}
 	flat := flatFile(*f)
@@ -128,7 +129,7 @@ func noteCode(d *rowDiff, path string, first, last lineRef) []ui.DiffLine {
 
 // saveNote: an existing note of mine there, not outdated, is rewritten and
 // unsent again.
-func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef, text string) {
+func (m *model) saveNote(r *board.Row, tab int, path string, first, last diff.Ref, text string) {
 	key, fresh := m.notesKey(r), tab == tabNew
 	if m.lines != nil {
 		m.lines.anchor = -1
@@ -172,7 +173,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 	}
 	if !n.outdated {
 		for i, c := range m.paneCodes {
-			if c.path == n.path && !c.file && (c.left == n.last || c.right == n.last) {
+			if c.Path == n.path && !c.File && (c.Left == n.last || c.Right == n.last) {
 				cmd := m.linesBox(r, n.path, i, n.first, n.last, true)
 				if a := m.ask; a != nil && a.talk != nil {
 					a.talk.was = n.text // unchanged, esc keeps nothing
@@ -200,7 +201,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 }
 
 // onNew: its lines are the new code's alone: the same ones in both diffs
-func (n *workNote) onNew() bool { return n.first.side != "LEFT" && n.last.side != "LEFT" }
+func (n *workNote) onNew() bool { return n.first.Side != "LEFT" && n.last.Side != "LEFT" }
 
 // followNotes: finds each note again by its code, in the work's re-fetched
 // diff. Not found: kept as outdated, or dropped when sent. One on what was new,
@@ -235,7 +236,7 @@ func (m *model) followNotes(key string, d *rowDiff) {
 }
 
 // findNew: as findNote, by the new code's lines alone, whatever their signs
-func findNew(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
+func findNew(d *rowDiff, n *workNote) (first, last diff.Ref, ok bool) {
 	f := fileOf(d, n.path)
 	if f == nil || !n.onNew() {
 		return first, last, false
@@ -251,15 +252,15 @@ func findNew(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
 	}
 	bare := *n
 	bare.code = plainly(n.code)
-	in := diffFile{path: f.path}
-	for _, h := range f.hunks {
-		in.hunks = append(in.hunks, diffHunk{lines: plainly(h.lines)})
+	in := diff.File{Path: f.Path}
+	for _, h := range f.Hunks {
+		in.Hunks = append(in.Hunks, diff.Hunk{Lines: plainly(h.Lines)})
 	}
-	return findNote(&rowDiff{files: []diffFile{in}}, &bare)
+	return findNote(&rowDiff{Diff: diff.Diff{Files: []diff.File{in}}}, &bare)
 }
 
 // findNote: n's lines, found by code; ok false: not there.
-func findNote(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
+func findNote(d *rowDiff, n *workNote) (first, last diff.Ref, ok bool) {
 	f := fileOf(d, n.path)
 	if f == nil || len(n.code) == 0 {
 		return first, last, false
@@ -277,15 +278,15 @@ func findNote(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
 		if !same {
 			continue
 		}
-		end := flat[i+len(n.code)-1].at(n.last.side).num
-		if best < 0 || abs(end-n.last.num) < abs(flat[best+len(n.code)-1].at(n.last.side).num-n.last.num) {
+		end := flat[i+len(n.code)-1].at(n.last.Side).Num
+		if best < 0 || abs(end-n.last.Num) < abs(flat[best+len(n.code)-1].at(n.last.Side).Num-n.last.Num) {
 			best = i
 		}
 	}
 	if best < 0 {
 		return first, last, false
 	}
-	return flat[best].at(n.first.side), flat[best+len(n.code)-1].at(n.last.side), true
+	return flat[best].at(n.first.Side), flat[best+len(n.code)-1].at(n.last.Side), true
 }
 
 func abs(n int) int {
@@ -313,7 +314,7 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 			continue
 		}
 		t := thread{note: n.id, noteSent: n.sent,
-			Thread: pullrequest.Thread{Path: n.path, Line: n.last.num, Side: n.last.side, Body: n.text, Mine: true, Author: "me", Outdated: n.outdated}}
+			Thread: pullrequest.Thread{Path: n.path, Line: n.last.Num, Side: n.last.Side, Body: n.text, Mine: true, Author: "me", Outdated: n.outdated}}
 		t.Start = rangeStart(n.first, n.last)
 		if n.outdated && len(n.code) > 0 {
 			for _, l := range n.code {
@@ -328,13 +329,13 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 	return out
 }
 
-func flatOf(code []ui.DiffLine, first lineRef) flatLine {
+func flatOf(code []ui.DiffLine, first diff.Ref) flatLine {
 	l := flatLine{DiffLine: code[0]}
 	switch {
 	case code[0].Sign == '-':
 		l.old = code[0].Num
-	case first.side == "LEFT":
-		l.old, l.new = first.num, code[0].Num
+	case first.Side == "LEFT":
+		l.old, l.new = first.Num, code[0].Num
 	default:
 		l.new = code[0].Num
 	}
@@ -373,18 +374,18 @@ func notesPrompt(message string, notes []*workNote) string {
 // noteWhere: n's file and lines, as path:12-14; old-code lines say so.
 func noteWhere(n *workNote) string {
 	switch {
-	case n.last.side == "":
+	case n.last.Side == "":
 		return n.path
 	case n.first == n.last:
-		return fmt.Sprintf("%s:%d%s", n.path, n.last.num, oldSaid(n.last))
-	case n.first.side == n.last.side:
-		return fmt.Sprintf("%s:%d-%d%s", n.path, n.first.num, n.last.num, oldSaid(n.last))
+		return fmt.Sprintf("%s:%d%s", n.path, n.last.Num, oldSaid(n.last))
+	case n.first.Side == n.last.Side:
+		return fmt.Sprintf("%s:%d-%d%s", n.path, n.first.Num, n.last.Num, oldSaid(n.last))
 	}
-	return fmt.Sprintf("%s:%d%s-%d%s", n.path, n.first.num, oldSaid(n.first), n.last.num, oldSaid(n.last))
+	return fmt.Sprintf("%s:%d%s-%d%s", n.path, n.first.Num, oldSaid(n.first), n.last.Num, oldSaid(n.last))
 }
 
-func oldSaid(l lineRef) string {
-	if l.side == "LEFT" {
+func oldSaid(l diff.Ref) string {
+	if l.Side == "LEFT" {
 		return " (old)"
 	}
 	return ""

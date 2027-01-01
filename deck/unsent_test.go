@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/diff"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,7 +24,7 @@ func TestUnsentKept(t *testing.T) {
 	typed(m, "Half a note")
 	press(m, "esc")
 	m.keepUnsent(talkBox{row: "pr:a/b#1", tab: 2, key: "line 4", code: 7, path: "a.go", note: true, end: 3, was: "w",
-		first: lineRef{"LEFT", 3}, last: lineRef{"RIGHT", 4}}, "On lines")
+		first: diff.Ref{Side: "LEFT", Num: 3}, last: diff.Ref{Side: "RIGHT", Num: 4}}, "On lines")
 	m.keepUndescribed("pr:a/b#1", undescribed{"Title\n\nMine", "Title\n\nTheirs"})
 	m.leave("agent\x00on", leftText{"Look", "", []string{"/tmp/a.png"}})
 	if m.quit() == nil {
@@ -97,7 +98,7 @@ func TestUnsentLineMoved(t *testing.T) {
 		t.Error("not shown")
 	}
 	for k, d := range m.talkDrafts {
-		d.box.last.num = 9999
+		d.box.last.Num = 9999
 		m.talkDrafts[k] = d
 		if m.codeAt(d.box) >= 0 {
 			t.Error("a line gone: found")

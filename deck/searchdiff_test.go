@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/diff"
 	"deck/pullrequest"
 	"deck/settings"
 	"deck/ui"
@@ -209,28 +210,28 @@ func TestSearchLineMode(t *testing.T) {
 		drawn(m, "C")
 		press(m, "é")
 		typed(m, "twelve")
-		on := func() lineRef {
+		on := func() diff.Ref {
 			m.View()
 			_, _, l, _ := m.lineRange()
 			return l
 		}
-		if got := on(); got != (lineRef{"RIGHT", 83}) {
+		if got := on(); got != (diff.Ref{Side: "RIGHT", Num: 83}) {
 			t.Fatalf("%d: on %+v", width, got)
 		}
 		press(m, "esc")
-		if got := on(); got != (lineRef{"RIGHT", 1}) || !m.lineOn() {
+		if got := on(); got != (diff.Ref{Side: "RIGHT", Num: 1}) || !m.lineOn() {
 			t.Errorf("%d: esc: on %+v", width, got)
 		}
 		press(m, "é")
 		typed(m, "old needle")
 		press(m, "enter")
-		if got := on(); got != (lineRef{"LEFT", 2}) {
+		if got := on(); got != (diff.Ref{Side: "LEFT", Num: 2}) {
 			t.Errorf("%d: a line gone: on %+v", width, got)
 		}
 		press(m, "é")
 		typed(m, "in b")
 		press(m, "enter")
-		if got := on(); got != (lineRef{"RIGHT", 2}) || m.lines.path != "b.rb" || !m.lineOn() {
+		if got := on(); got != (diff.Ref{Side: "RIGHT", Num: 2}) || m.lines.path != "b.rb" || !m.lineOn() {
 			t.Errorf("%d: another file: on %+v of %s", width, got, m.lines.path)
 		}
 		drawn(m, "esc", "ctrl+p")
@@ -239,7 +240,7 @@ func TestSearchLineMode(t *testing.T) {
 		typed(m, "plain")
 		press(m, "enter")
 		m.View()
-		if f, _, _, l := m.lineRange(); m.lines.anchor < 0 || l != (lineRef{"RIGHT", 3}) || f == m.lines.at {
+		if f, _, _, l := m.lineRange(); m.lines.anchor < 0 || l != (diff.Ref{Side: "RIGHT", Num: 3}) || f == m.lines.at {
 			t.Errorf("%d: a range: %+v from row %d, %+v", width, l, f, m.lines)
 		}
 		if len(s.Hits) != 1 {
@@ -310,7 +311,7 @@ func TestSearchThenLines(t *testing.T) {
 	if !m.lineOn() {
 		t.Fatal("line mode not on")
 	}
-	if _, _, l, _ := m.lineRange(); l != (lineRef{"RIGHT", 83}) {
+	if _, _, l, _ := m.lineRange(); l != (diff.Ref{Side: "RIGHT", Num: 83}) {
 		t.Errorf("on %+v", l)
 	}
 }
@@ -324,8 +325,8 @@ func TestSearchNotes(t *testing.T) {
 	r := localWork(t, m, s, searchDiff(), "")
 	showTab(m, tabDiff)
 	m.workNotes = map[string][]*workNote{m.notesKey(r): {
-		{id: 1, path: "b.rb", first: lineRef{"RIGHT", 2}, last: lineRef{"RIGHT", 2}, text: "Rename this needle"},
-		{id: 2, path: "b_spec.rb", first: lineRef{"RIGHT", 9}, last: lineRef{"RIGHT", 9}, text: "No needle here", outdated: true,
+		{id: 1, path: "b.rb", first: diff.Ref{Side: "RIGHT", Num: 2}, last: diff.Ref{Side: "RIGHT", Num: 2}, text: "Rename this needle"},
+		{id: 2, path: "b_spec.rb", first: diff.Ref{Side: "RIGHT", Num: 9}, last: diff.Ref{Side: "RIGHT", Num: 9}, text: "No needle here", outdated: true,
 			code: []ui.DiffLine{{Sign: '+', Num: 9, Text: "a needle gone"}}},
 	}}
 	m.gen++

@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/glyphs"
 	"deck/pullrequest"
 	"deck/theme"
@@ -202,15 +203,15 @@ func TestLocalLines(t *testing.T) {
 		if !strings.Contains(ansi.Strip(v), "1 local · +2 −1") {
 			t.Errorf("not counted:\n%s", ansi.Strip(v))
 		}
-		if f := m.wholeOf(r).files[0]; f.local != 1 {
+		if f := m.wholeOf(r).Files[0]; f.Local != 1 {
 			t.Errorf("%+v", f)
 		}
 	}
 	d, _ := parsedCode(codeReply(linesDiff, "", func(c *work.Code) { // never pushed: a removed line too
 		c.Local = map[string]work.FileHunks{"a.rb": {From: "a.rb", Hunks: []work.Hunk{at(2, 1, 2, 1), at(10, 0, 11, 1)}}}
 	}))
-	if d.files[0].local != 3 {
-		t.Errorf("all local: %d", d.files[0].local)
+	if d.Files[0].Local != 3 {
+		t.Errorf("all local: %d", d.Files[0].Local)
 	}
 }
 
@@ -353,14 +354,14 @@ func TestLinesTo(t *testing.T) {
 	if !m.lineOn() || m.lines.agent || !strings.Contains(bottom(), glyphs.ModeLines+" "+glyphs.GitHub) {
 		t.Fatalf("C: %+v, %q", m.lines, bottom())
 	}
-	for m.paneCodes[m.lines.at].right.num != 11 || m.lines.stop != "" {
+	for m.paneCodes[m.lines.at].Right.Num != 11 || m.lines.stop != "" {
 		drawn(m, "j")
 	}
 	drawn(m, "c")
 	if m.ask != nil || !strings.Contains(m.note, "Not pushed yet") {
 		t.Errorf("a local line: %v, %q", m.ask != nil, m.note)
 	}
-	for m.paneCodes[m.lines.at].right.num != 2 || m.lines.stop != "" {
+	for m.paneCodes[m.lines.at].Right.Num != 2 || m.lines.stop != "" {
 		drawn(m, "k")
 	}
 	drawn(m, "c")
@@ -381,25 +382,25 @@ func TestOnGitHub(t *testing.T) {
 		c.Local = map[string]work.FileHunks{"a.rb": {From: "a.rb", Hunks: []work.Hunk{{Old: 0, OldN: 0, New: 1, NewN: 1}}}}
 		c.Pushed = map[string]work.FileHunks{"a.rb": {From: "a.rb", Hunks: []work.Hunk{{Old: 2, OldN: 1, New: 2, NewN: 1}}}}
 	})
-	on := func(tab int, l lineRef) string {
+	on := func(tab int, l diff.Ref) string {
 		_, _, l, why := m.onGitHub(r, tab, "a.rb", l, l)
 		if why != "" {
 			return why
 		}
-		return l.side + itoa(l.num)
+		return l.Side + itoa(l.Num)
 	}
 	for _, c := range []struct {
 		tab  int
-		l    lineRef
+		l    diff.Ref
 		want string
-	}{{tabDiff, lineRef{"RIGHT", 3}, "RIGHT2"}, {tabDiff, lineRef{"RIGHT", 1}, "Not pushed"}, {tabDiff, lineRef{"LEFT", 2}, "LEFT2"},
-		{tabDiff, lineRef{"LEFT", 3}, "Not pushed"}, {tabDiff, lineRef{"RIGHT", 12}, "Not in the pull request's diff"},
-		{tabNew, lineRef{"LEFT", 2}, "Code as I last saw it"}, {tabDiff, lineRef{}, "0"}} {
+	}{{tabDiff, diff.Ref{Side: "RIGHT", Num: 3}, "RIGHT2"}, {tabDiff, diff.Ref{Side: "RIGHT", Num: 1}, "Not pushed"}, {tabDiff, diff.Ref{Side: "LEFT", Num: 2}, "LEFT2"},
+		{tabDiff, diff.Ref{Side: "LEFT", Num: 3}, "Not pushed"}, {tabDiff, diff.Ref{Side: "RIGHT", Num: 12}, "Not in the pull request's diff"},
+		{tabNew, diff.Ref{Side: "LEFT", Num: 2}, "Code as I last saw it"}, {tabDiff, diff.Ref{}, "0"}} {
 		if got := on(c.tab, c.l); !strings.HasPrefix(got, c.want) {
 			t.Errorf("%+v: %q, want %q", c, got, c.want)
 		}
 	}
-	if _, _, _, why := m.onGitHub(r, tabDiff, "other.rb", lineRef{}, lineRef{}); !strings.HasPrefix(why, "Not pushed") {
+	if _, _, _, why := m.onGitHub(r, tabDiff, "other.rb", diff.Ref{}, diff.Ref{}); !strings.HasPrefix(why, "Not pushed") {
 		t.Errorf("a file not there: %q", why)
 	}
 }
@@ -467,7 +468,7 @@ func TestNotesOnNew(t *testing.T) {
 		}
 	}
 	recode(m, s, codeReply(linesDiff, ""))
-	if n := got(m); len(n) != 1 || n[0].fresh || n[0].outdated || n[0].last != (lineRef{"RIGHT", 11}) {
+	if n := got(m); len(n) != 1 || n[0].fresh || n[0].outdated || n[0].last != (diff.Ref{Side: "RIGHT", Num: 11}) {
 		t.Fatalf("seen since: %+v", n)
 	}
 	recode(m, s, codeReply(linesDiff, freshDiff))
@@ -711,8 +712,8 @@ func TestCodeForReal(t *testing.T) {
 			names = append(names, m.codeName(r)+side)
 		}
 		n := 0
-		for _, f := range m.wholeOf(r).files {
-			n += f.local
+		for _, f := range m.wholeOf(r).Files {
+			n += f.Local
 		}
 		if got := strings.Join(names[1:], " "); got != tabs || n != local {
 			t.Errorf("%s: tabs %q, %d local, want %q, %d", when, got, n, tabs, local)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/diff"
 	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
@@ -98,20 +99,20 @@ func TestActivityStopsReviewHead(t *testing.T) {
 func TestDiffStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
-	diff := parseDiff(sampleDiff)
+	parsed := parseDiff(sampleDiff)
 	shown := func(th pullrequest.Thread) bool { // on its lines: else the Activity tab's alone
-		for _, f := range diff.files {
-			for _, h := range f.hunks {
-				if f.path == th.Path && threadAt(thread{Thread: th}, h.lines) >= 0 {
+		for _, f := range parsed.Files {
+			for _, h := range f.Hunks {
+				if f.Path == th.Path && threadNote(thread{Thread: th}).At(h.Lines) >= 0 {
 					return true
 				}
 			}
 		}
 		return false
 	}
-	threads := append(slices.Clone(d.Threads), pullrequest.Thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 12, Side: "RIGHT", Author: "nora",
+	threads := append(slices.Clone(d.Threads), pullrequest.Thread{ID: "T9", Comment: "K9", Path: parsed.Files[0].Path, Line: 12, Side: "RIGHT", Author: "nora",
 		Body: "Here, why?", At: m.now, Comments: []pullrequest.Comment{{ID: "K10", Author: "omar", Body: "Because", At: m.now}}})
-	lines, stops := diffTabStops(diff, threads, 100, m.now, time.Time{}, codeView{})
+	lines, stops := diffTabStops(parsed, threads, 100, m.now, time.Time{}, diff.View{})
 	keys := map[string]stop{}
 	for _, s := range stops {
 		if s.from < 0 || s.to > len(lines) || s.from >= s.to {

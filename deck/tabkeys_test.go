@@ -191,8 +191,8 @@ func TestTabEdges(t *testing.T) {
 		t.Errorf("no room, its count not the first to go: %q", tight)
 	}
 	whole := m.wholeOf(r)
-	whole.files = append(whole.files, whole.files[0], whole.files[0])
-	if got, ok := m.sideCount(r, tabNew); got != ui.PillCount(1) || !ok || m.codeName(r) != "Code"+ui.PillCount(len(whole.files)) {
+	whole.Files = append(whole.Files, whole.Files[0], whole.Files[0])
+	if got, ok := m.sideCount(r, tabNew); got != ui.PillCount(1) || !ok || m.codeName(r) != "Code"+ui.PillCount(len(whole.Files)) {
 		t.Errorf("on Unseen: %q, %q", m.codeName(r), got)
 	}
 	m.diffs[workKey(m.codeDir(r))].fresh = nil

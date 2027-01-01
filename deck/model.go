@@ -5,6 +5,7 @@ import (
 	"deck/archive"
 	"deck/board"
 	"deck/clean"
+	"deck/diff"
 	"deck/files"
 	"deck/glyphs"
 	"deck/pullrequest"
@@ -226,13 +227,13 @@ type model struct {
 		key   tabKey
 		lines []string
 		stops []stop
-		marks diffMarks
+		marks diff.Marks
 	}
 	// Hunk jumps (þ, ß): the hunks of the diff drawn last (none: another
 	// tab); the jump asked (1 on, -1 back; 2, -2: to the last, the first; gg
 	// G); the hunk it went to (another scroll since: from where it's at)
 	paneHunks           []int
-	paneFiles           []fileSpan
+	paneFiles           []diff.Span
 	fileJump            string
 	fileScroll          int
 	fileWas, fileOn     string
@@ -246,18 +247,18 @@ type model struct {
 	// files of the diff drawn last, the one shown (-1: none left to read),
 	// and its noise hidden; beside the list, all of them
 	focusFiles             focusMarks
-	focusSpans, focusNoise []fileSpan
+	focusSpans, focusNoise []diff.Span
 	focusHunks             []int
-	focusCodes, paneCodes  []codeRow
+	focusCodes, paneCodes  []diff.Row
 	paneDrop               int // the tab's first line dropped as drawn (its top border)
 	paneFoot               []string
 	focusAt                int
 	focusTab               string
 	drawnTab               string
 	drawnFull              bool
-	drawnSpans             []fileSpan
+	drawnSpans             []diff.Span
 	drawnHunks             []int
-	drawnNoise             []fileSpan
+	drawnNoise             []diff.Span
 	filePick               string              // ctrl+t off a diff: the Code tab whose files to pick from once drawn
 	leftTexts              map[string]leftText // by ask.leftKey
 	talkDrafts             map[string]talkDraft

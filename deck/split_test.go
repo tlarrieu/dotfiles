@@ -1,9 +1,9 @@
 package main
 
 import (
+	"deck/diff"
 	"deck/pullrequest"
 	"deck/ui"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,17 +11,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
-
-// Hunk rows side by side: removed lines pair with added ones, first with
-// first; the side with fewer gets blanks.
-func TestSplitRows(t *testing.T) {
-	lines := []ui.DiffLine{{Sign: ' ', Num: 10, Text: "a", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 11, Text: "b", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 12, Text: "c", Mark: false, Show: 0, Local: false}, {Sign: '+', Num: 11, Text: "B", Mark: false, Show: 0, Local: false},
-		{Sign: ' ', Num: 12, Text: "d", Mark: false, Show: 0, Local: false}, {Sign: '+', Num: 13, Text: "e", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 14, Text: "f", Mark: false, Show: 0, Local: false}}
-	got := fmt.Sprint(splitRows(lines, 10))
-	if want := "[{0 0 10} {1 3 0} {2 -1 0} {4 4 13} {-1 5 0} {6 -1 0}]"; got != want {
-		t.Errorf("%s, want %s", got, want)
-	}
-}
 
 func inStop(lines []string, s stop) string {
 	var out []string
@@ -38,7 +27,7 @@ func TestSplitHunk(t *testing.T) {
 		{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Side: "RIGHT", Author: "bob", Body: "Clamp it?", At: now},
 		{ID: "T2", Comment: "K2", Path: "app/models/invoice.rb", Line: 11, Side: "LEFT", Author: "dave", Body: "Why not keep sum?", At: now},
 	}
-	lines, stops := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
+	lines, stops := diffTabStops(parseDiff(sampleDiff), threads, diff.SplitMinWidth+4, now, time.Time{}, diff.View{})
 	plainLines := strings.Split(plainText(lines), "\n")
 	find := func(s string) int {
 		for i, l := range plainLines {
@@ -72,7 +61,7 @@ func TestSplitHunk(t *testing.T) {
 	if got := inStop(lines, byKey["K1"]); !strings.Contains(got, "Clamp it?") || strings.Contains(got, "def") {
 		t.Errorf("bob's stop: %q", got)
 	}
-	unified := plainText(diffTab(parseDiff(sampleDiff), threads, splitMinWidth+3, now, time.Time{}))
+	unified := plainText(diffTab(parseDiff(sampleDiff), threads, diff.SplitMinWidth+3, now, time.Time{}))
 	for _, l := range strings.Split(unified, "\n") {
 		if strings.Count(l, "def total") > 1 {
 			t.Errorf("split, too narrow:\n%s", unified)
@@ -87,13 +76,13 @@ func TestSplitColored(t *testing.T) {
 	t.Cleanup(func() { ui.Codes.On = false })
 	d := parseDiff(sampleDiff)
 	_ = diffTab(d, nil, 100, time.Time{}, time.Time{})
-	key := ui.CodeKey{Lang: "app/models/invoice.rb", Text: strings.Join(ui.LineTexts(d.files[0].hunks[0].lines), "\n")}
+	key := ui.CodeKey{Lang: "app/models/invoice.rb", Text: strings.Join(ui.LineTexts(d.Files[0].Hunks[0].Lines), "\n")}
 	if !ui.Codes.Wanted[key] {
 		t.Fatalf("not asked as a block: %v", ui.Codes.Wanted)
 	}
 	ui.FetchCode()
 	ui.GotCode(ui.CodeMsg{Keys: []ui.CodeKey{key}, Lines: [][]string{{"TOTAL", "OLD", "NEW", "MAX", "END"}}})
-	split := plainText(diffTab(d, nil, splitMinWidth+4, time.Time{}, time.Time{}))
+	split := plainText(diffTab(d, nil, diff.SplitMinWidth+4, time.Time{}, time.Time{}))
 	if len(ui.Codes.Wanted) != 0 || strings.Count(split, "TOTAL") != 2 || !strings.Contains(split, "OLD") || !strings.Contains(split, "NEW") {
 		t.Errorf("not colored as the unified hunk (asked %v):\n%s", ui.Codes.Wanted, split)
 	}
@@ -108,7 +97,7 @@ func TestSplitColored(t *testing.T) {
 func TestSplitMarksKept(t *testing.T) {
 	now := time.Now()
 	threads := []pullrequest.Thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}
-	lines, _ := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
+	lines, _ := diffTabStops(parseDiff(sampleDiff), threads, diff.SplitMinWidth+4, now, time.Time{}, diff.View{})
 	half := ui.Width(lines[0]) / 2
 	for _, l := range strings.Split(plainText(lines), "\n") {
 		if !strings.Contains(l, "def total") {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/diff"
 	"deck/pullrequest"
 	"deck/theme"
 	"deck/ui"
@@ -10,29 +11,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 )
-
-// lineRef: a line as GitHub has it: side LEFT (old code) or RIGHT (new, kept
-// or added).
-type lineRef struct {
-	side string
-	num  int
-}
-
-// codeRow: a file's head has no lines, no ref, hunk -1.
-type codeRow struct {
-	at, hunk    int
-	path        string
-	split, file bool
-	left, right lineRef
-	texts       []ui.RowText
-}
-
-func (c codeRow) ref(right bool) lineRef {
-	if right && c.right.side != "" || c.left.side == "" {
-		return c.right
-	}
-	return c.left
-}
 
 // lineCursor: line mode's cursor: its row among paneCodes, its side in
 // split, the range's other end (-1: none).
@@ -59,7 +37,7 @@ func (m *model) lineOn() bool {
 		m.lines = nil
 		return false
 	}
-	if path := m.focusSpans[m.focusAt].path; path != c.path {
+	if path := m.focusSpans[m.focusAt].Path; path != c.path {
 		c.path, c.at, c.anchor, c.follow, c.stop = path, firstCode(m.paneCodes), -1, true, ""
 	}
 	if len(m.paneCodes) == 0 {
@@ -90,7 +68,7 @@ func (m *model) lineStop() (stop, bool) {
 // stays.
 func (m *model) lineStep(dir int) {
 	c := m.lines
-	here := m.paneCodes[c.at].at
+	here := m.paneCodes[c.at].At
 	if s, ok := m.lineStop(); ok {
 		here = s.from
 	}
@@ -99,8 +77,8 @@ func (m *model) lineStep(dir int) {
 		return (at-here)*dir > 0 && (best < 0 || (at-here)*dir < (best-here)*dir)
 	}
 	for i, code := range m.paneCodes {
-		if nearer(code.at) {
-			best, row, key = code.at, i, ""
+		if nearer(code.At) {
+			best, row, key = code.At, i, ""
 		}
 	}
 	if c.anchor < 0 {
@@ -118,7 +96,7 @@ func (m *model) lineStep(dir int) {
 	default:
 		c.stop = key
 		for i, code := range m.paneCodes {
-			if code.at < best {
+			if code.At < best {
 				c.at = i
 			}
 		}
@@ -127,9 +105,9 @@ func (m *model) lineStep(dir int) {
 }
 
 // firstCode: the first of codes past the file's head; the head if none.
-func firstCode(codes []codeRow) int {
+func firstCode(codes []diff.Row) int {
 	for i, c := range codes {
-		if !c.file {
+		if !c.File {
 			return i
 		}
 	}
@@ -179,7 +157,7 @@ func (m *model) enterLines(r *board.Row, other bool) tea.Cmd {
 		}
 	}
 	for i, c := range m.paneCodes {
-		if c.at >= from && !c.file {
+		if c.At >= from && !c.File {
 			at = i
 			break
 		}
@@ -188,7 +166,7 @@ func (m *model) enterLines(r *board.Row, other bool) tea.Cmd {
 		at = firstCode(m.paneCodes)
 	}
 	m.talk = nil
-	m.lines = &lineCursor{row: r.Key, tab: m.shownTab(), path: m.focusSpans[m.focusAt].path, at: at,
+	m.lines = &lineCursor{row: r.Key, tab: m.shownTab(), path: m.focusSpans[m.focusAt].Path, at: at,
 		right: true, anchor: -1, follow: true, agent: agent}
 	return nil
 }
@@ -232,24 +210,24 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	case "l", "right":
 		c.right = true
 	case "þ", "ß":
-		hunk := codes[c.at].hunk
+		hunk := codes[c.at].Hunk
 		to := c.at
 		if k == "þ" {
 			for i := c.at; i < len(codes); i++ {
-				if codes[i].hunk != hunk {
+				if codes[i].Hunk != hunk {
 					to = i
 					break
 				}
 			}
 		} else {
 			first := c.at
-			for first > 0 && codes[first-1].hunk == hunk {
+			for first > 0 && codes[first-1].Hunk == hunk {
 				first--
 			}
 			to = first
 			if first == c.at && first > 0 {
 				to = first - 1
-				for to > 0 && codes[to-1].hunk == codes[first-1].hunk {
+				for to > 0 && codes[to-1].Hunk == codes[first-1].Hunk {
 					to--
 				}
 			}
@@ -260,7 +238,7 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 			c.anchor = -1
 		} else if onStop {
 			m.say("A comment: no range from it")
-		} else if codes[c.at].file {
+		} else if codes[c.at].File {
 			m.say("The whole file: no range from it")
 		} else {
 			c.anchor, c.anchorRight = c.at, c.right
@@ -299,21 +277,21 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	default:
 		return nil, !strings.HasPrefix(k, "ctrl+") && k != "tab" && k != "shift+tab" // other keys: the pane's.
 	}
-	if c.anchor >= 0 && codes[c.at].file { // a range: lines alone, its file's head left out.
+	if c.anchor >= 0 && codes[c.at].File { // a range: lines alone, its file's head left out.
 		c.at = min(c.at+1, len(codes)-1)
 	}
 	return nil, true
 }
 
 // halfLines: the row lines down from at, within codes.
-func halfLines(codes []codeRow, at, lines int) int {
-	from, target := at, codes[at].at+lines
+func halfLines(codes []diff.Row, at, lines int) int {
+	from, target := at, codes[at].At+lines
 	if lines > 0 {
-		for to := at + 1; to < len(codes) && (to == from+1 || codes[to].at <= target); to++ {
+		for to := at + 1; to < len(codes) && (to == from+1 || codes[to].At <= target); to++ {
 			at = to
 		}
 	} else {
-		for to := at - 1; to >= 0 && (to == from-1 || codes[to].at >= target); to-- {
+		for to := at - 1; to >= 0 && (to == from-1 || codes[to].At >= target); to-- {
 			at = to
 		}
 	}
@@ -322,7 +300,7 @@ func halfLines(codes []codeRow, at, lines int) int {
 
 // lineRange: the cursor's lines: its row's, else the range's from first to
 // last.
-func (m *model) lineRange() (from, to int, first, last lineRef) {
+func (m *model) lineRange() (from, to int, first, last diff.Ref) {
 	c := m.lines
 	from, to = c.at, c.at
 	fromRight, toRight := c.right, c.right
@@ -333,19 +311,19 @@ func (m *model) lineRange() (from, to int, first, last lineRef) {
 			to, toRight = c.anchor, c.anchorRight
 		}
 	}
-	return from, to, m.paneCodes[from].ref(fromRight), m.paneCodes[to].ref(toRight)
+	return from, to, m.paneCodes[from].Ref(fromRight), m.paneCodes[to].Ref(toRight)
 }
 
 // linesSaid: as a heading tells them; old-code lines say so.
-func linesSaid(first, last lineRef) string {
-	if last.side == "" {
+func linesSaid(first, last diff.Ref) string {
+	if last.Side == "" {
 		return "the whole file"
 	}
-	at := func(l lineRef) string {
-		if l.side == "LEFT" {
-			return itoa(l.num) + " (old)"
+	at := func(l diff.Ref) string {
+		if l.Side == "LEFT" {
+			return itoa(l.Num) + " (old)"
 		}
-		return itoa(l.num)
+		return itoa(l.Num)
 	}
 	if first == last {
 		return "line " + at(first)
@@ -360,7 +338,7 @@ func (m *model) writeLines(r *board.Row) tea.Cmd {
 	return m.linesBox(r, m.lines.path, to, first, last, m.lines.agent)
 }
 
-func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef, note bool) tea.Cmd {
+func (m *model) linesBox(r *board.Row, path string, to int, first, last diff.Ref, note bool) tea.Cmd {
 	said, tab := linesSaid(first, last), m.shownTab()
 	if note { // kept here
 		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, first: first, last: last, note: true}
@@ -400,7 +378,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef,
 
 // draftLines: the draft goes on the commit the diff is of. Not taken once
 // pushed to since (an older review pending): told why, kept to write again.
-func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text string, box talkBox) tea.Cmd {
+func (m *model) draftLines(r *board.Row, path string, first, last diff.Ref, text string, box talkBox) tea.Cmd {
 	pr := detailRow(r)
 	d := m.diffs[diffKey(r)]
 	if d == nil || d.head == "" {
@@ -408,17 +386,17 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 		m.keepUnsent(box, text)
 		return nil
 	}
-	side, start, line := last.side, "", itoa(last.num)
-	if last.side == "" {
+	side, start, line := last.Side, "", itoa(last.Num)
+	if last.Side == "" {
 		line = ""
 	}
 	if first != last {
-		start = itoa(first.num)
-		if first.side != last.side {
-			side = first.side + ":" + last.side
+		start = itoa(first.Num)
+		if first.Side != last.Side {
+			side = first.Side + ":" + last.Side
 		}
 	}
-	t := pullrequest.Thread{Path: path, Line: last.num, Side: last.side, Body: text, At: m.now, Draft: true, Mine: true,
+	t := pullrequest.Thread{Path: path, Line: last.Num, Side: last.Side, Body: text, At: m.now, Draft: true, Mine: true,
 		Author: m.myAuthor(r)}
 	t.Start = rangeStart(first, last)
 	if m.lines != nil {
@@ -437,11 +415,11 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 
 // rangeStart: a thread's Start: its first line's number; 0: a line alone, or
 // two sides'
-func rangeStart(first, last lineRef) int {
-	if first == last || first.side != last.side {
+func rangeStart(first, last diff.Ref) int {
+	if first == last || first.Side != last.Side {
 		return 0
 	}
-	return first.num
+	return first.Num
 }
 
 func (m *model) myAuthor(r *board.Row) string {
@@ -474,37 +452,37 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 	back := ui.SGR(theme.CursorRow)
 	for i := from; i <= to; i++ {
 		row := m.paneCodes[i]
-		if row.at < 0 || row.at >= len(out) {
+		if row.At < 0 || row.At >= len(out) {
 			continue
 		}
-		line := out[row.at]
-		if row.file {
+		line := out[row.At]
+		if row.File {
 			if on := ui.SGR(theme.Bold); on != "" {
-				out[row.at] = strings.Replace(line, on, ui.SGR(theme.Accent.Bold(true)), 1)
+				out[row.At] = strings.Replace(line, on, ui.SGR(theme.Accent.Bold(true)), 1)
 			}
 			continue
 		}
 		width := ui.Width(line)
 		inner := width - 4
 		l, r := 2, 2+inner
-		if row.split && row.left.side != "" && row.right.side != "" && (i == c.at || i == c.anchor) {
+		if row.Split && row.Left.Side != "" && row.Right.Side != "" && (i == c.at || i == c.anchor) {
 			right := c.right
 			if i == c.anchor && i != c.at {
 				right = c.anchorRight
 			}
-			lw := (inner - splitSepW) / 2
+			lw := (inner - diff.SplitSepW) / 2
 			if right {
-				l = 2 + lw + splitSepW
+				l = 2 + lw + diff.SplitSepW
 			} else {
 				r = 2 + lw
 			}
 		}
-		out[row.at] = backCols(line, l, r, back)
+		out[row.At] = backCols(line, l, r, back)
 	}
 	follow := -1
 	if c.follow {
 		c.follow = false
-		follow = m.paneCodes[c.at].at
+		follow = m.paneCodes[c.at].At
 	}
 	return out, follow
 }

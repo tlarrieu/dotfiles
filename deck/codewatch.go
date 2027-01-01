@@ -49,8 +49,8 @@ func (m *model) watchedDirs() (string, []string) {
 		return "", nil
 	}
 	dirs := []string{dir}
-	for _, f := range d.files {
-		dirs = append(dirs, filepath.Dir(filepath.Join(dir, f.path)))
+	for _, f := range d.Files {
+		dirs = append(dirs, filepath.Dir(filepath.Join(dir, f.Path)))
 	}
 	slices.Sort(dirs)
 	dirs = slices.Compact(dirs)
