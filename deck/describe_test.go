@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/editor"
 	"os"
 	"os/exec"
 	"slices"
@@ -171,7 +172,7 @@ func TestEditSettings(t *testing.T) {
 	}
 	*over = true
 	edit()
-	if (*ran)[2] != first || opened != "drop "+vimEscape(settings.File()) || m.nvimUp || len(m.nvims) != 1 {
+	if (*ran)[2] != first || opened != "drop "+editor.Escape(settings.File()) || m.nvimUp || len(m.nvims) != 1 {
 		t.Errorf("back: the same %v, on %q, up %v, %d kept", (*ran)[2] == first, opened, m.nvimUp, len(m.nvims))
 	}
 	edit()

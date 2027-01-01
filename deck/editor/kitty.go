@@ -1,4 +1,4 @@
-package main
+package editor
 
 import (
 	"context"
@@ -14,20 +14,20 @@ import (
 	"time"
 )
 
-// kittyAt: kitty_at (deck's enter on a worktree): a kitty window open in dir
+// Kitty: kitty_at (deck's enter on a worktree): a kitty window open in dir
 // or below it, brought up: neovim's first, then a bare shell's, then any
 // other's. The active tab of its OS window breaks ties. None: neovim to run
 // there, in deck's own terminal.
-func kittyAt(dir string) (running, error) {
+func Kitty(dir string) (Run, error) {
 	dir = strings.TrimSuffix(dir, "/")
 	if !dirExists(dir) {
-		return running{}, errors.New("no such directory: " + dir)
+		return Run{}, errors.New("no such directory: " + dir)
 	}
 	if best, ok := kittyWindowAt(dir, kittySockets()); ok && jumpToX(best.window) {
 		_ = exec.Command("kitty", "@", "--to", best.socket, "focus-window", "--match", fmt.Sprint("id:", best.id)).Run()
-		return running{}, nil
+		return Run{}, nil
 	}
-	return running{Dir: dir, Line: nvimOpen{dir: dir}.command()}, nil
+	return Run{Dir: dir, Line: target{dir: dir}.command()}, nil
 }
 
 type kittyWindow struct {

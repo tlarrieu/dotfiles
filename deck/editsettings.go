@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/editor"
 	"os"
 	"os/exec"
 
@@ -20,11 +21,11 @@ func (m *model) editSettings() tea.Cmd {
 	file := settings.File()
 	for _, j := range m.nvims {
 		if j.settings {
-			j.open = []string{"drop " + vimEscape(file)}
+			j.open = []string{"drop " + editor.Escape(file)}
 			return m.runJob(j)
 		}
 	}
-	j := newJob(running{Line: []string{"nvim", file}})
+	j := newJob(editor.Run{Line: []string{"nvim", file}})
 	j.settings = true
 	return m.runJob(j)
 }

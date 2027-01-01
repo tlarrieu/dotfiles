@@ -1,4 +1,4 @@
-package main
+package editor
 
 import (
 	"os"
@@ -26,7 +26,9 @@ func TestKittyWindowAt(t *testing.T) {
 	script := "#!/bin/sh\ncase $3 in\n"
 	for s, out := range ls {
 		f := filepath.Join(bin, s+".json")
-		putFile(t, f, out)
+		if err := os.WriteFile(f, []byte(out), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		script += "unix:" + s + ") cat '" + f + "' ;;\n"
 	}
 	script += "*) exit 1 ;;\nesac\n"

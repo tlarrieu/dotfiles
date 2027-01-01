@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"deck/editor"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -238,8 +239,8 @@ var native = map[string]func(a args) (string, error){
 		return agents.HarnessDo(a.at(0), a.at(1), a.list[2:]...)
 	},
 	// Neovim, kitty: the one to run, as JSON
-	"nvim_at":  func(a args) (string, error) { return marshal(nvimAt(a.list)) },
-	"kitty_at": func(a args) (string, error) { return marshal(kittyAt(a.at(0))) },
+	"nvim_at":  func(a args) (string, error) { return marshal(editor.Nvim(a.list)) },
+	"kitty_at": func(a args) (string, error) { return marshal(editor.Kitty(a.at(0))) },
 	// Settings
 	"deck_set_setting": func(a args) (string, error) { return "", settings.Set(a.at(0), json.RawMessage(a.at(1))) },
 }

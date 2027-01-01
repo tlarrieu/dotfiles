@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"deck/editor"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
@@ -144,7 +145,7 @@ func (d jobDeck) View() string {
 func (d jobDeck) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if k, ok := msg.(tea.KeyMsg); ok && !d.nvimUp && (k.String() == "a" || k.String() == "b") {
 		open := "edit " + k.String()
-		out, _ := json.Marshal(running{Dir: d.dir, Line: []string{"sh", "-c", `nvim "$@"`, "sh", "--clean", "-c", open}, Open: []string{open}})
+		out, _ := json.Marshal(editor.Run{Dir: d.dir, Line: []string{"sh", "-c", `nvim "$@"`, "sh", "--clean", "-c", open}, Open: []string{open}})
 		d.sh = func(string, ...string) (string, error) { return string(out), nil }
 		return d, d.neovim("nvim_at")
 	}

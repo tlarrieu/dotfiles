@@ -1,8 +1,8 @@
 package main
 
 import (
+	"deck/editor"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,25 +49,6 @@ func TestNvimPR(t *testing.T) {
 	press(m, "t")
 	if got, want := s.lastOf("nvim_at"), "nvim_at --pr acme/api#4127 --head abc123 --file a.rb --line 2 --old-line 2"; got != want {
 		t.Errorf("ran %q, want %q", got, want)
-	}
-}
-
-// The file picked: in the checkout, as asked; gone from it, its old path
-// at its old line, at the base
-func TestNvimPick(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.rb"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	o := nvimOpen{dir: dir}
-	o.pick("a.rb", 3, "", 2)
-	if o.file != "a.rb" || o.line != 3 || o.rev != "" {
-		t.Errorf("there: %+v", o)
-	}
-	o = nvimOpen{dir: dir}
-	o.pick("b.rb", 3, "old/b.rb", 7)
-	if o.file != "old/b.rb" || o.line != 7 || o.rev != "HEAD" { // no git there: HEAD
-		t.Errorf("gone: %+v", o)
 	}
 }
 
@@ -138,36 +119,9 @@ func TestNvimGit(t *testing.T) {
 	if press(m, "ctrl+s"); len(s.called) != ran || !strings.Contains(m.note, "hecked out nowhere") {
 		t.Errorf("not checked out: ran %q, told %q", s.called[ran:], m.note)
 	}
-	got, err := nvimAt([]string{"--git", dir})
+	got, err := editor.Nvim([]string{"--git", dir})
 	if line := strings.Join(got.Line, " "); err != nil || got.Dir != dir || line != "fish -c nvim $argv -- -c 0Git -c silent! normal ]/" {
 		t.Errorf("run: %+v %v", got, err)
-	}
-}
-
-// What neovim's told to open: the file, at its line (escaped as Ex has
-// it), its old revision through fugitive
-func TestNvimOpen(t *testing.T) {
-	for _, c := range []struct {
-		open nvimOpen
-		want string
-	}{
-		{nvimOpen{dir: "/w"}, ""},
-		{nvimOpen{dir: "/w", file: "a b.rb"}, `drop /w/a\ b.rb`},
-		{nvimOpen{dir: "/w", file: "a.rb", line: 12}, "drop +12 /w/a.rb"},
-		{nvimOpen{dir: "/w", file: "%x#.rb", rev: "abc", line: 3}, `Gedit abc:\%x\#.rb|3`},
-	} {
-		if got := strings.Join(c.open.excmds(), "|"); got != c.want {
-			t.Errorf("%+v: %q, want %q", c.open, got, c.want)
-		}
-	}
-	line := nvimOpen{dir: "/w", file: "a.rb", line: 2}.command()
-	if got := strings.Join(line, " "); got != "fish -c nvim $argv -- -c drop +2 /w/a.rb" {
-		t.Errorf("command: %q", got)
-	}
-	t.Setenv("DECK_BIN", "/opt/it's/deck")
-	line = nvimOpen{dir: "/w", file: "a.rb"}.held("acme/api#4127")
-	if got := strings.Join(line, " "); got != `fish -c '/opt/it\'s/deck' agent hold $argv -- /w acme/api#4127 -- -c drop /w/a.rb` {
-		t.Errorf("held: %q", got)
 	}
 }
 
@@ -365,7 +319,7 @@ func jobsModel(t *testing.T) (m *model, s *stubs, ran *[]*nvimJob, over *bool) {
 
 // ready: neovim told to run in dir, on what open opens
 func ready(m *model, dir string, open ...string) {
-	_, cmd := m.Update(nvimReady{running: running{Dir: dir, Line: []string{"fish", "-c", "nvim $argv", "--"}, Open: open}})
+	_, cmd := m.Update(nvimReady{Run: editor.Run{Dir: dir, Line: []string{"fish", "-c", "nvim $argv", "--"}, Open: open}})
 	drain(m, cmd)
 }
 
@@ -428,7 +382,7 @@ func TestNvimSuspendedGit(t *testing.T) {
 			return sh(fn, args...)
 		}
 		_, _ = sh(fn, args...)
-		r, err := nvimAt(args)
+		r, err := editor.Nvim(args)
 		out, _ := json.Marshal(r)
 		return string(out), err
 	}
@@ -449,7 +403,7 @@ func TestNvimSuspendedGit(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	m.selected().Dir, m.selected().Session = "", ""
 	own := t.TempDir()
-	_, cmd := m.Update(nvimReady{running: running{Dir: own, Line: []string{"fish"}, PR: "acme/api#4127"}})
+	_, cmd := m.Update(nvimReady{Run: editor.Run{Dir: own, Line: []string{"fish"}, PR: "acme/api#4127"}})
 	drain(m, cmd)
 	press(m, "ctrl+s")
 	press(m, "t")
@@ -514,7 +468,7 @@ func TestNvimSuspendedRows(t *testing.T) {
 	m.nvims = nil
 	pickKey(t, m, "pr:acme/api#4127")
 	m.selected().Dir, m.selected().Session = "", ""
-	_, cmd := m.Update(nvimReady{running: running{Dir: t.TempDir(), Line: []string{"fish"}, PR: "acme/api#4127"}})
+	_, cmd := m.Update(nvimReady{Run: editor.Run{Dir: t.TempDir(), Line: []string{"fish"}, PR: "acme/api#4127"}})
 	drain(m, cmd)
 	// the checkout under it too: not on this machine, t there the pull
 	// request's
