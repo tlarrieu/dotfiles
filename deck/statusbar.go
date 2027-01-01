@@ -16,9 +16,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// fg, bg: "": none.
-type barBlock struct{ text, fg, bg string }
-
 func (m *model) barModeOf() theme.Mode {
 	switch {
 	case m.chord != "":
@@ -153,9 +150,9 @@ func (m *model) barStatus() (text string, failed bool) {
 func (m *model) barStrip(room int, after bool) string {
 	kept, slant := "", " "+theme.Dim.Render(glyphs.SepThin)
 	if m.filter.Value() != "" && !m.filtering {
-		kept = keptPill(glyphs.Filter, m.filter.Value())
+		kept = ui.KeptPill(glyphs.Filter, m.filter.Value())
 	}
-	if pill := m.searchPill(); pill != "" && !m.search.typing {
+	if pill := m.searchPill(); pill != "" && !m.search.Typing {
 		if kept != "" {
 			kept += slant
 		}
@@ -180,33 +177,20 @@ func (m *model) barStrip(room int, after bool) string {
 }
 
 // the filter's or search's box while typed; nil: neither.
-func (m *model) typedBox() []string {
+func (m *model) typedIn() []string {
 	glyph, in, count := glyphs.Filter, m.filter, ""
 	switch {
-	case m.search.typing:
-		glyph, in, count = m.search.glyph(), m.search.input, m.search.count(theme.Red, m.searchPartial())
+	case m.search.Typing:
+		glyph, in, count = m.search.Glyph(), m.search.Input, m.searchCount()
 	case !m.filtering:
 		return nil
 	}
-	inner := max(min(typedWide, m.width-8), 1)
-	bar := theme.Tones(theme.Bar.Ink, theme.Bar.Dark)
-	lead := ui.PromptLead(glyph)
-	typed := ui.TypedTerms
-	if m.search.typing {
-		typed = ui.TypedIn
-	}
-	line := lead + typed(in.Value(), in.Position(), max(inner-ui.Width(lead)-ui.Width(count)-2, 1))
-	line += strings.Repeat(" ", max(inner+1-ui.Width(line)-ui.Width(count), 0)) + count
-	blank := ui.Shade(strings.Repeat(" ", inner+2), inner+2, bar)
-	return []string{blank, ui.Shade(ui.Pad(line, inner+2), inner+2, bar), blank}
+	return ui.TypedBox(glyph, in, count, !m.search.Typing, m.width)
 }
 
 // typedUp: how far up the window the boxes typed in are: a fraction of its
 // height.
 const typedUp = 0.15
-
-// typedWide: how wide they are: a bit more than the narrowest picker.
-const typedWide = 58
 
 func (m *model) typedRows() (from, to int) {
 	to = m.height - int(math.Round(typedUp*float64(m.height)))
@@ -215,12 +199,12 @@ func (m *model) typedRows() (from, to int) {
 }
 
 func (m *model) overTyped(frame string) (over string, typing bool) {
-	box := m.typedBox()
+	box := m.typedIn()
 	if box == nil {
 		return frame, false
 	}
 	top, _ := m.typedRows()
-	return overlay(frame, box, max((m.width-ui.Width(box[0]))/2, 0), top), true
+	return ui.Overlay(frame, box, max((m.width-ui.Width(box[0]))/2, 0), top), true
 }
 
 func (m *model) barTold(room int) string {
@@ -266,78 +250,47 @@ func (m *model) viewBottom() string {
 			glyph += " " + ui.Plural(n, "note")
 		}
 	}
-	left := []barBlock{{" " + glyph + " ", ink, dark}} // a cell more on each side, as nvim's
+	left := []ui.Block{{Text: " " + glyph + " ", Fg: ink, Bg: dark}} // a cell more on each side, as nvim's
 	if row := barRow(m.selected(), m.shortNames); row != "" {
-		left = append(left, barBlock{row, midInk, mid})
+		left = append(left, ui.Block{Text: row, Fg: midInk, Bg: mid})
 	}
 	status, failed := m.barStatus()
-	var right []barBlock
+	var right []ui.Block
 	switch {
 	case failed: // red, in the strip: told, not a block
 	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // not loaded for long: told
-		right = append(right, barBlock{status, t.Ink, t.Stale})
+		right = append(right, ui.Block{Text: status, Fg: t.Ink, Bg: t.Stale})
 	default:
-		right = append(right, barBlock{status, midInk, mid})
+		right = append(right, ui.Block{Text: status, Fg: midInk, Bg: mid})
 	}
 	if kind := m.barKind(); kind != "" {
-		right = append(right, barBlock{kind, ink, dark})
+		right = append(right, ui.Block{Text: kind, Fg: ink, Bg: dark})
 	}
 	mark, serious := m.incidentMark()
 	incident := t.Stale
 	if serious {
 		incident = t.Fail
 	}
-	incident = theme.Legible(incident, midInk, mid)
-	draw := func(left, right []barBlock) (l, r string) {
-		for i, b := range left {
-			next := t.Strip
-			if i+1 < len(left) {
-				next = left[i+1].bg
-			}
-			l += theme.Tones(b.fg, b.bg).Render(" "+b.text+" ") + theme.Tones(b.bg, next).Render(glyphs.SepRight)
-		}
-		prev := t.Strip
-		for _, b := range right {
-			text := " " + b.text + " "
-			r += theme.Tones(b.bg, prev).Render(glyphs.SepLeft)
-			if rest, ok := strings.CutPrefix(text, " "+gIncident+" "); ok { // its glyph alone colored: seen, not shouting
-				r += theme.Tones(incident, b.bg).Render(" " + gIncident + " ")
-				text = rest
-			}
-			r += theme.Tones(b.fg, b.bg).Render(text)
-			prev = b.bg
-		}
-		return l, r
-	}
-	// before: b, in one block with the next one when of its color
-	before := func(b barBlock, right []barBlock) []barBlock {
-		if b.text == "" {
-			return right
-		}
-		if len(right) > 0 && right[0].bg == b.bg {
-			return append([]barBlock{{b.text + " " + glyphs.SepThinRight + " " + right[0].text, b.fg, b.bg}}, right[1:]...)
-		}
-		return append([]barBlock{b}, right...)
-	}
 	// Too narrow (a strip of 12 cells at least): duty goes first, then an
 	// incident, a failing service, the row's block, then where the data stands.
-	l, r := draw(left, right)
-	duty := barBlock{m.dutyMark(), midInk, mid}
-	failing := barBlock{m.failingMark(), t.Ink, t.Stale}
-	for _, marks := range [][3]barBlock{{failing, {mark, midInk, mid}, duty}, {failing, {mark, midInk, mid}}, {failing}} {
-		with := before(marks[0], before(marks[1], before(marks[2], right)))
-		if dl, dr := draw(left, with); ui.Width(dl)+ui.Width(dr)+12 <= m.width {
+	l, r := ui.DrawBlocks(left, right)
+	duty := ui.Block{Text: m.dutyMark(), Fg: midInk, Bg: mid}
+	failing := ui.Block{Text: m.failingMark(), Fg: t.Ink, Bg: t.Stale}
+	trouble := ui.Block{Text: mark, Fg: midInk, Bg: mid, Lead: gIncident, LeadFg: theme.Legible(incident, midInk, mid)} // its glyph alone colored: seen, not shouting
+	for _, marks := range [][3]ui.Block{{failing, trouble, duty}, {failing, trouble}, {failing}} {
+		with := marks[0].Before(marks[1].Before(marks[2].Before(right)))
+		if dl, dr := ui.DrawBlocks(left, with); ui.Width(dl)+ui.Width(dr)+12 <= m.width {
 			l, r, right = dl, dr, with
 			break
 		}
 	}
 	if ui.Width(l)+ui.Width(r)+12 > m.width && len(left) > 1 {
 		left = left[:1]
-		l, r = draw(left, right)
+		l, r = ui.DrawBlocks(left, right)
 	}
 	if ui.Width(l)+ui.Width(r)+12 > m.width && len(right) > 0 {
 		right = right[1:]
-		l, r = draw(left, right)
+		l, r = ui.DrawBlocks(left, right)
 	}
 	room := max(m.width-ui.Width(l)-ui.Width(r), 0)
 	told := ""

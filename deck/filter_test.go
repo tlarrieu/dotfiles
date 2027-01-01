@@ -57,7 +57,7 @@ func TestTermsHint(t *testing.T) {
 		press(m, "esc")
 	}
 	press(m, "é")
-	if !m.search.typing || strings.Contains(screen(m), ui.TermsHint) {
+	if !m.search.Typing || strings.Contains(screen(m), ui.TermsHint) {
 		t.Error("the search's: told")
 	}
 }

@@ -4,11 +4,9 @@ import (
 	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -17,13 +15,6 @@ import (
 // resolved thread or a hidden comment. Gone to, a fold alone unfolds, until
 // another is gone to or the row or tab is left. An Agent tab is searched
 // whole.
-
-type fold struct {
-	id       string
-	from, to int
-	n        int
-	open     bool
-}
 
 type foldTarget struct {
 	fold  string
@@ -48,7 +39,7 @@ func (m *model) searchOpen() string {
 
 func (m *model) searchesAgent(session string) bool {
 	r := m.selected()
-	return (m.search.typing || m.search.query != "") && r != nil && r.Session == session && session != "" && m.detailShown() && m.shownTab() == tabAgent
+	return (m.search.Typing || m.search.Query != "") && r != nil && r.Session == session && session != "" && m.detailShown() && m.shownTab() == tabAgent
 }
 
 // searchPartial: the transcript's end only so far; all of it being read.
@@ -91,37 +82,6 @@ func foldRuns(entries []transcript.Entry) map[int]int {
 		i = end
 	}
 	return runs
-}
-
-// foldMark: a line's run marker: zero cells wide, an escape nothing reads,
-// taken out before it's shown.
-const foldMark, foldMarkEnd = "\x1b_deck-fold:", "\x1b\\"
-
-func markFold(id, line string) string { return foldMark + id + foldMarkEnd + line }
-
-func foldOf(line string) string {
-	_, rest, ok := strings.Cut(line, foldMark)
-	if !ok {
-		return ""
-	}
-	id, _, _ := strings.Cut(rest, foldMarkEnd)
-	return id
-}
-
-// unmarked: lines without their marks, the same slice when none.
-func unmarked(lines []string) []string {
-	out := lines
-	for i, l := range lines {
-		id := foldOf(l)
-		if id == "" {
-			continue
-		}
-		if &out[0] == &lines[0] {
-			out = slices.Clone(lines)
-		}
-		out[i] = strings.ReplaceAll(l, foldMark+id+foldMarkEnd, "")
-	}
-	return out
 }
 
 // runLine: lead, rest: what's before it, its first line's or its others';
@@ -227,8 +187,6 @@ type runText struct {
 	text, low string
 }
 
-func lowerRunes(s string) string { return strings.Map(unicode.ToLower, s) }
-
 // runMatches: q's matches in the run; its text cached.
 func (log *agentLog) runMatches(i, end int, q string) int {
 	id := log.first + i
@@ -239,19 +197,19 @@ func (log *agentLog) runMatches(i, end int, q string) int {
 			lines = append(lines, strings.TrimSpace(l.text))
 		}
 		text := strings.Join(lines, "\n")
-		t = runText{end - i, text, lowerRunes(text)}
+		t = runText{end - i, text, ui.LowerRunes(text)}
 		if log.texts == nil {
 			log.texts = map[int]runText{}
 		}
 		log.texts[id] = t
 	}
-	if smartCase(q) {
+	if ui.SmartCase(q) {
 		return strings.Count(t.text, q)
 	}
-	return strings.Count(t.low, lowerRunes(q))
+	return strings.Count(t.low, ui.LowerRunes(q))
 }
 
-func (m *model) foldsIn(lines []searchLine, q string) []fold {
+func (m *model) foldsIn(lines []ui.SearchLine, q string) []ui.Fold {
 	r := m.selected()
 	switch {
 	case m.searchesAgent(r.Session):
@@ -262,21 +220,21 @@ func (m *model) foldsIn(lines []searchLine, q string) []fold {
 	return nil
 }
 
-func (m *model) agentFolds(log *agentLog, lines []searchLine, q string) []fold {
+func (m *model) agentFolds(log *agentLog, lines []ui.SearchLine, q string) []ui.Fold {
 	if log == nil {
 		return nil
 	}
-	var folds []fold
+	var folds []ui.Fold
 	for i := range lines {
-		id := lines[i].fold
+		id := lines[i].Fold
 		if id == "" {
 			continue
 		}
-		if n := len(folds); n > 0 && folds[n-1].id == id {
-			folds[n-1].to = i + 1
+		if n := len(folds); n > 0 && folds[n-1].Id == id {
+			folds[n-1].To = i + 1
 			continue
 		}
-		folds = append(folds, fold{id: id, from: i, to: i + 1, open: id == m.searchOpen()})
+		folds = append(folds, ui.Fold{Id: id, From: i, To: i + 1, Open: id == m.searchOpen()})
 	}
 	if len(folds) == 0 {
 		return nil
@@ -286,7 +244,7 @@ func (m *model) agentFolds(log *agentLog, lines []searchLine, q string) []fold {
 		counted[runID(log.first+i)] = log.runMatches(i, end, q)
 	}
 	for i := range folds {
-		folds[i].n = counted[folds[i].id]
+		folds[i].N = counted[folds[i].Id]
 	}
 	return folds
 }
@@ -299,7 +257,7 @@ func (log *agentLog) runs() map[int]int {
 	return log.runsOf
 }
 
-func (m *model) talkFolds(row string, d *detail, q string) []fold {
+func (m *model) talkFolds(row string, d *detail, q string) []ui.Fold {
 	if d == nil {
 		return nil
 	}
@@ -317,8 +275,8 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 		for _, t := range d.Threads {
 			if t.ID == id && t.Resolved {
 				t.Unfolded = true
-				lines, _ := threadLinesStops(t, wide, m.now, time.Time{})
-				z.n = matchesIn(lines, q)
+				lines, _ := threadLinesStops(t, ui.Wide, m.now, time.Time{})
+				z.n = ui.MatchesIn(lines, q)
 				lines, stops := threadLinesStops(t, inner, m.now, m.lookSince)
 				z.lines = len(lines)
 				if len(stops) > 0 {
@@ -328,25 +286,25 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 		}
 		for _, h := range d.Hidden {
 			if h.ID == id {
-				z.n = matchesIn(hiddenLines(h, true, m.now, wide), q)
+				z.n = ui.MatchesIn(hiddenLines(h, true, m.now, ui.Wide), q)
 				z.lines = len(hiddenLines(h, true, m.now, inner))
 			}
 		}
 		s.foldCounts[id] = z
 		return z
 	}
-	var folds []fold
+	var folds []ui.Fold
 	open := m.talkOpen()
 	for _, st := range m.paneStops {
-		if st.fold == "" || len(folds) > 0 && folds[len(folds)-1].id == st.fold {
+		if st.fold == "" || len(folds) > 0 && folds[len(folds)-1].Id == st.fold {
 			continue
 		}
-		z := size(st.fold, max(s.width-4, 1))
+		z := size(st.fold, max(s.Width-4, 1))
 		at := st.from - m.paneDrop
-		f := fold{id: st.fold, from: at, to: st.to - m.paneDrop, n: z.n}
+		f := ui.Fold{Id: st.fold, From: at, To: st.to - m.paneDrop, N: z.n}
 		if st.fold == open {
-			f.open, f.from = true, at-z.before
-			f.to = f.from + z.lines
+			f.Open, f.From = true, at-z.before
+			f.To = f.From + z.lines
 		}
 		folds = append(folds, f)
 	}
@@ -359,32 +317,3 @@ type foldsKey struct {
 }
 
 type foldSize struct{ n, lines, before int }
-
-// withFolds: a folded one's matches sit at its first line, lit only (glow);
-// an unfolded one's are its own.
-func withFolds(hits []hit, folds []fold) (all, glow []hit) {
-	at := 0
-	for _, f := range folds {
-		for at < len(hits) && hits[at].spans[0].line < f.from {
-			all = append(all, hits[at])
-			at++
-		}
-		k := 0
-		for ; at < len(hits) && hits[at].spans[0].line < f.to; at++ {
-			switch h := hits[at]; {
-			case f.open:
-				h.fold, h.k = f.id, k
-				all = append(all, h)
-				k++
-			case f.n > 0:
-				glow = append(glow, h)
-			}
-		}
-		if !f.open {
-			for k := range f.n {
-				all = append(all, hit{spans: []hitSpan{{line: f.from}}, fold: f.id, k: k, closed: true})
-			}
-		}
-	}
-	return append(all, hits[at:]...), glow
-}

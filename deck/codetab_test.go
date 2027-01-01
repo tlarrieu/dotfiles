@@ -4,6 +4,7 @@ import (
 	"deck/board"
 	"deck/glyphs"
 	"deck/theme"
+	"deck/ui"
 	"deck/work"
 	"os"
 	"os/exec"
@@ -55,7 +56,7 @@ func TestCodeFlips(t *testing.T) {
 		t.Fatalf("on %d:\n%s", m.shownTab(), v)
 	}
 	press(m, "3")
-	if v := screen(m); m.shownTab() != tabDiff || strings.Contains(v, gUnseen+" Code") || !strings.Contains(v, " Code │"+m.codeCount(r, tabDiff)) || !strings.Contains(v, glyphs.CapRight+pillCount(1)+glyphs.CapRight) || !strings.Contains(v, "deux") {
+	if v := screen(m); m.shownTab() != tabDiff || strings.Contains(v, gUnseen+" Code") || !strings.Contains(v, " Code │"+m.codeCount(r, tabDiff)) || !strings.Contains(v, glyphs.CapRight+ui.PillCount(1)+glyphs.CapRight) || !strings.Contains(v, "deux") {
 		t.Fatalf("3 again, on %d:\n%s", m.shownTab(), v)
 	}
 	recode(m, s, codeReply(linesDiff, freshDiff))
@@ -64,7 +65,7 @@ func TestCodeFlips(t *testing.T) {
 	}
 	press(m, "3")
 	m.Update(pressed(" "))
-	if m.shownTab() != tabDiff || m.codeUnseen(r) || strings.Contains(screen(m), gUnseen+" Code") || strings.Contains(screen(m), glyphs.CapRight+pillCount(1)+glyphs.CapRight) {
+	if m.shownTab() != tabDiff || m.codeUnseen(r) || strings.Contains(screen(m), gUnseen+" Code") || strings.Contains(screen(m), glyphs.CapRight+ui.PillCount(1)+glyphs.CapRight) {
 		t.Errorf("space: not seen at once, on %d", m.shownTab())
 	}
 }
@@ -718,18 +719,18 @@ func TestCodeForReal(t *testing.T) {
 	}
 	state("no change", "", 0)
 	putFile(t, filepath.Join(dir, "new.rb"), "x\ny\n")
-	state("a file untracked", "Code"+pillCount(1), 2)
+	state("a file untracked", "Code"+ui.PillCount(1), 2)
 	see()
-	state("seen", "Code"+pillCount(1), 2)
+	state("seen", "Code"+ui.PillCount(1), 2)
 	putFile(t, filepath.Join(dir, "a.rb"), "one\ntwo\n")
-	state("changed since", "Code"+pillCount(2)+pillCount(1), 3)
+	state("changed since", "Code"+ui.PillCount(2)+ui.PillCount(1), 3)
 	git("add", "-A")
 	git("commit", "-qm", "all")
-	state("committed", "Code"+pillCount(2)+pillCount(1), 3)
+	state("committed", "Code"+ui.PillCount(2)+ui.PillCount(1), 3)
 	git("push", "-q", "origin", "feat")
-	state("pushed", "Code"+pillCount(2)+pillCount(1), 0)
+	state("pushed", "Code"+ui.PillCount(2)+ui.PillCount(1), 0)
 	see()
-	state("seen again", "Code"+pillCount(2), 0)
+	state("seen again", "Code"+ui.PillCount(2), 0)
 	if len(s.failed) > 0 {
 		t.Errorf("%q", s.failed)
 	}

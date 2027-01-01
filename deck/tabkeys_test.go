@@ -131,7 +131,7 @@ func TestTabPillKeys(t *testing.T) {
 // A pill's count: a numeric glyph up to 9 (0 too), 9+ past it
 func TestPillCount(t *testing.T) {
 	for n, want := range map[int]string{0: " " + glyphs.Zero + " ", 1: " " + ui.PickDigits[0].Glyph + " ", 9: " " + ui.PickDigits[8].Glyph + " ", 10: " " + glyphs.NinePlus + " ", 142: " " + glyphs.NinePlus + " "} {
-		if got := pillCount(n); got != want {
+		if got := ui.PillCount(n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
 	}
@@ -149,10 +149,10 @@ func TestTabEdges(t *testing.T) {
 	click := func() {
 		_ = m.View()
 		listW, _ := m.panes()
-		i := slices.IndexFunc(m.tabSpots, func(s tabSpot) bool { return codeTab(s.tab) })
-		x := m.tabSpots[i].x
+		i := slices.IndexFunc(m.tabSpots, func(s ui.TabSpot) bool { return codeTab(s.Tab) })
+		x := m.tabSpots[i].X
 		if end = !end; end {
-			x = m.tabSpots[i].end - 1
+			x = m.tabSpots[i].End - 1
 		}
 		m.Update(tea.MouseMsg{X: listW + detailInset + x, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	}
@@ -171,12 +171,12 @@ func TestTabEdges(t *testing.T) {
 			return []string{tabPill(tabDiff, "Code", on == tabDiff, keys), tabPill(tabMain, "Overview", on == tabMain, keys)}
 		}, slices.Clone(ids), on, width)
 		text := strings.Join(pills, " ")
-		if at := m.tabSpots[1].x; !strings.Contains(ansi.Strip(ansi.TruncateLeft(text, at, "")), "Overview") {
+		if at := m.tabSpots[1].X; !strings.Contains(ansi.Strip(ansi.TruncateLeft(text, at, "")), "Overview") {
 			t.Errorf("spots %v: %q", m.tabSpots, ansi.Strip(text))
 		}
-		return ansi.Strip(text), m.tabSpots[1].x
+		return ansi.Strip(text), m.tabSpots[1].X
 	}
-	side := func(n int) string { return glyphs.CapRight + pillCount(n) + glyphs.CapRight }
+	side := func(n int) string { return glyphs.CapRight + ui.PillCount(n) + glyphs.CapRight }
 	counted, at := bar(tabDiff, 100)
 	if !strings.Contains(counted, side(1)) || strings.Contains(counted, "Unseen") {
 		t.Errorf("shown, its other side's count alone: %q", counted)
@@ -192,7 +192,7 @@ func TestTabEdges(t *testing.T) {
 	}
 	whole := m.wholeOf(r)
 	whole.files = append(whole.files, whole.files[0], whole.files[0])
-	if got, ok := m.sideCount(r, tabNew); got != pillCount(1) || !ok || m.codeName(r) != "Code"+pillCount(len(whole.files)) {
+	if got, ok := m.sideCount(r, tabNew); got != ui.PillCount(1) || !ok || m.codeName(r) != "Code"+ui.PillCount(len(whole.files)) {
 		t.Errorf("on Unseen: %q, %q", m.codeName(r), got)
 	}
 	m.diffs[workKey(m.codeDir(r))].fresh = nil
@@ -324,7 +324,7 @@ func TestSideCodeMissing(t *testing.T) {
 		if failed {
 			m.Update(diffMsg{key: diffKey(r), err: "no network"})
 		}
-		if count, ok := m.sideCount(r, tabNew); count != pillCount(1) || !ok {
+		if count, ok := m.sideCount(r, tabNew); count != ui.PillCount(1) || !ok {
 			t.Errorf("failed %v: %q %v", failed, count, ok)
 		}
 	}
@@ -343,10 +343,10 @@ func TestSideCount(t *testing.T) {
 		}
 	}
 	talk, agent := [2]int{tabActivity, tabNews}, [2]int{tabAgent, tabJobs}
-	is("a pull request's news", r, talk, pillCount(m.newsOf(r).count()), true)
+	is("a pull request's news", r, talk, ui.PillCount(m.newsOf(r).count()), true)
 	d := m.details[detailKey(r)]
 	d.Threads[0].Draft, d.Reviews, d.History = true, nil, nil
-	is("my drafts alone", r, talk, pillCount(0), true)
+	is("my drafts alone", r, talk, ui.PillCount(0), true)
 
 	ticket := &board.Row{Key: "linear:X-9", Ticket: &board.Ticket{ID: "X-9"}}
 	is("a ticket's, not fetched", ticket, talk, "", false)
@@ -354,16 +354,16 @@ func TestSideCount(t *testing.T) {
 	m.tickets["X-9"] = &ticketDetail{fetched: fetched{at: m.now}}
 	is("nothing new", ticket, talk, "", false)
 	m.tickets["X-9"].History = []ticketEvent{{"assignee_change", "Erin", m.now, []string{"Assigned it to ", "Dave", ""}, false}}
-	is("its history alone", ticket, talk, pillCount(1), true)
+	is("its history alone", ticket, talk, ui.PillCount(1), true)
 
 	r.Session = "s-jobs"
 	is("no jobs", r, agent, "", false)
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubRunning}}}
-	is("one running", r, agent, pillCount(1), true)
+	is("one running", r, agent, ui.PillCount(1), true)
 	m.crews[r.Session] = transcript.Crew{Subagents: []transcript.Subagent{{State: transcript.SubDone, Last: m.now}}}
-	is("over, listed still", r, agent, pillCount(0), true)
+	is("over, listed still", r, agent, ui.PillCount(0), true)
 	m.cursor = slices.Index(m.visible, r)
-	if v := ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tabAgent, "Agent", true, keys)} }, []int{tabAgent}, tabAgent, 100)[0]); !strings.HasSuffix(v, glyphs.CapRight+pillCount(0)+glyphs.CapRight) {
+	if v := ansi.Strip(m.tabBar(func(keys bool) []string { return []string{tabPill(tabAgent, "Agent", true, keys)} }, []int{tabAgent}, tabAgent, 100)[0]); !strings.HasSuffix(v, glyphs.CapRight+ui.PillCount(0)+glyphs.CapRight) {
 		t.Errorf("jobs over: no 0: %q", v)
 	}
 }
@@ -386,15 +386,17 @@ func TestSideLit(t *testing.T) {
 	loadPalette().Apply()
 	for mode, c := range map[theme.Mode]string{theme.ModeNormal: "#d9541c", theme.ModeInsert: "#5f7a2a", theme.ModeVisual: "#3a5f94", theme.ModeCommand: "#b05462", theme.ModeLines: "#2f7d6d"} {
 		theme.UseMode(mode)
-		draw := func(on, lit bool) string { return edged(tabPill(tabAgent, "Agent", on, true), pillCount(1), on, lit) }
+		draw := func(on, lit bool) string {
+			return ui.Edged(tabPill(tabAgent, "Agent", on, true), ui.PillCount(1), on, lit)
+		}
 		lit, off, other := draw(true, true), draw(true, false), draw(false, false)
-		if !strings.Contains(lit, theme.BandLit.Text.Render(pillCount(1))) || theme.BandLit.Text.GetBackground() != lipgloss.Color(c) {
+		if !strings.Contains(lit, theme.BandLit.Text.Render(ui.PillCount(1))) || theme.BandLit.Text.GetBackground() != lipgloss.Color(c) {
 			t.Errorf("mode %d, shown: %q", mode, lit)
 		}
-		if soft := lipgloss.Color(theme.Blend(c, "#f4ede4", 0.5)); theme.BandSide.GetBackground() != soft || !strings.Contains(off, theme.BandSide.Render(pillCount(1))) {
+		if soft := lipgloss.Color(theme.Blend(c, "#f4ede4", 0.5)); theme.BandSide.GetBackground() != soft || !strings.Contains(off, theme.BandSide.Render(ui.PillCount(1))) {
 			t.Errorf("mode %d, not shown: %q", mode, off)
 		}
-		if !strings.Contains(other, theme.Behind.Render(pillCount(1))) {
+		if !strings.Contains(other, theme.Behind.Render(ui.PillCount(1))) {
 			t.Errorf("mode %d, another tab's: %q", mode, other)
 		}
 		if ansi.Strip(lit) != ansi.Strip(off) || ansi.Strip(off) != ansi.Strip(other) {

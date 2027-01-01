@@ -730,7 +730,7 @@ func TestShippedGlows(t *testing.T) {
 	}
 }
 
-// Its lines are as wide as the plain card's, none cut short: cardBox once
+// Its lines are as wide as the plain card's, none cut short: ui.CardBox once
 // padded them in place, and the card at work padded them again.
 func TestWorkingPromptCardFits(t *testing.T) {
 	theme.GlowFrom, theme.GlowTo = "#000000", "#6496c8"

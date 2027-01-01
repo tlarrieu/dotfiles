@@ -232,7 +232,7 @@ type codeView struct {
 	// a line of code shown from further on.
 	marked bool
 	open   string
-	slid   slid
+	slid   ui.Slid
 }
 
 func (m *model) codeView(r *board.Row) codeView {
@@ -327,7 +327,7 @@ type diffMarks struct {
 	files  []fileSpan
 	hidden []fileSpan
 	codes  []codeRow
-	texts  [][]rowText
+	texts  [][]ui.RowText
 }
 
 type fileSpan struct {
@@ -368,7 +368,7 @@ func (e codeEntry) span(path string, top, bottom int) fileSpan {
 // tab's alone.
 func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, diffMarks) {
 	if len(d.files) == 0 {
-		return emptyCard(glyphs.ChangesLocal, "No changes", width), nil, diffMarks{}
+		return ui.EmptyCard(glyphs.ChangesLocal, "No changes", width), nil, diffMarks{}
 	}
 	var marks diffMarks
 	diffMarksOf := &marks // marks is shadowed in a hunk: its lines' colors
@@ -419,20 +419,20 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if e.viewed {
 			mark, room = theme.Green.Render(glyphs.Viewed+" ")+theme.CardLine.Render("│")+" ", max(room-4, 1)
 		}
-		headed := rowText{text: f.headText(), col: 2 + 4*b2i(e.viewed), room: room, skip: tailSkip(f.headText(), room)}
+		headed := ui.RowText{Text: f.headText(), Col: 2 + 4*b2i(e.viewed), Room: room, Skip: ui.TailSkip(f.headText(), room)}
 		name := theme.Bold.Render(ui.CutLeft(f.path, room))
 		if f.from != "" {
 			name = ui.CutLeft(theme.Dim.Render(f.from+" → ")+name, room)
 		}
 		name = mark + name
-		card := []string{name + cardCell + counts}
+		card := []string{name + ui.CardCell + counts}
 		if view.marked {
 			card[0] = marks.markTexts(card[0], headed)
 		}
 		if e.line {
-			box := cardBox(card, width)
+			box := ui.CardBox(card, width)
 			if e.viewed {
-				box[0], box[len(box)-1] = joint(box[0], headSplit, "┬"), joint(box[len(box)-1], headSplit, "┴")
+				box[0], box[len(box)-1] = ui.Joint(box[0], headSplit, "┬"), ui.Joint(box[len(box)-1], headSplit, "┴")
 			}
 			marks.files = append(marks.files, e.span(f.path, len(out), len(out)+len(box)-1))
 			out = append(out, box...)
@@ -447,32 +447,32 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			}
 			if t.Note > 0 && t.Outdated { // a note whose code's gone: shown as it was
 				inline, at := threadWithCodeStops(t, inner, now, seen)
-				card = append(card, cardRule)
+				card = append(card, ui.CardRule)
 				stops = append(stops, grouped(shifted(at, len(card)), &group)...)
 				card = append(card, inline...)
 				continue
 			}
 			if onFile(t) {
 				inline, at := threadInlineStops(t, inner, now, seen)
-				card = append(card, cardRule)
+				card = append(card, ui.CardRule)
 				stops = append(stops, grouped(shifted(at, len(card)), &group)...)
 				card = append(card, inline...)
 			}
 		}
 		placed := map[int]bool{}
 		for nth, h := range f.hunks {
-			card = append(card, cardRule)
+			card = append(card, ui.CardRule)
 			marks.hunks = append(marks.hunks, len(out)+1+len(card))
 			if h.in != "" {
 				in := theme.Dim.Render(ui.Cut("⋯ "+h.in, inner))
 				if view.marked {
-					in = marks.markTexts(in, rowText{text: h.in, col: 4, room: max(inner-2, 1)})
+					in = marks.markTexts(in, ui.RowText{Text: h.in, Col: 4, Room: max(inner-2, 1)})
 				}
 				card = append(card, in)
 			}
 			lines := slices.Clone(h.lines)
-			if at := view.slid; at.path == f.path && at.hunk == nth && at.line < len(lines) {
-				lines[at.line].Show = at.at + 1
+			if at := view.slid; at.Path == f.path && at.Hunk == nth && at.Line < len(lines) {
+				lines[at.Line].Show = at.At + 1
 			}
 			marks := make([]lipgloss.Style, len(lines))
 			marked := make([]int, len(lines))
@@ -500,7 +500,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				for _, c := range codes {
 					if view.marked {
 						for i := range c.texts {
-							c.texts[i].hunk = nth
+							c.texts[i].Hunk = nth
 						}
 						rows[c.at] = diffMarksOf.markTexts(rows[c.at], c.texts...)
 					}
@@ -515,8 +515,8 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			texts, lead := ui.LineTexts(lines), ui.CodeCols(lines, true).Lead()
 			for k, row := range ui.DiffLines(lines, f.path, inner, theme.Plain(), true, marks) {
 				if view.marked {
-					t := rowText{text: texts[k], col: 2 + lead, room: max(inner-lead, 1), hunk: nth, line: k, slides: true}
-					t.skip = lines[k].SlidTo(t.text, t.room)
+					t := ui.RowText{Text: texts[k], Col: 2 + lead, Room: max(inner-lead, 1), Hunk: nth, Line: k, Slides: true}
+					t.Skip = lines[k].SlidTo(t.Text, t.Room)
 					row = diffMarksOf.markTexts(row, t)
 				}
 				c := codeRow{at: len(out) + 1 + len(card), hunk: hunk, path: f.path}
@@ -536,12 +536,12 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		}
 		all = append(all, boxed(stops, len(out))...)
 		stops = nil
-		box := cardBox(card, width)
+		box := ui.CardBox(card, width)
 		if e.faded {
 			for k, l := range box {
 				if box[k] = theme.Fade(l); view.marked { // marked: its mark kept, not faded
-					if id := foldOf(l); id != "" && foldOf(box[k]) == "" {
-						box[k] = markFold(id, box[k])
+					if id := ui.FoldOf(l); id != "" && ui.FoldOf(box[k]) == "" {
+						box[k] = ui.MarkFold(id, box[k])
 					}
 				}
 			}
@@ -550,7 +550,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		out = append(out, box...)
 	}
 	if len(entries) == 0 {
-		out = emptyCard(glyphs.ChangesLocal, "Nothing but noise", width)
+		out = ui.EmptyCard(glyphs.ChangesLocal, "Nothing but noise", width)
 	}
 	if d.left > 0 || diffCapped(d) {
 		note := "The rest left out: too long to show here"
@@ -657,7 +657,7 @@ func threadWhere(t thread) string {
 func allDimmed(lines []string) []string {
 	out := make([]string, len(lines))
 	for i, l := range lines {
-		out[i] = dimmed(l)
+		out[i] = ui.Dimmed(l)
 	}
 	return out
 }

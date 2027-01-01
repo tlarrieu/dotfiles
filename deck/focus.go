@@ -167,7 +167,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	m.focusSet(at)
 	if at < 0 {
 		m.paneStops = nil
-		return append(emptyCard(glyphs.Viewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
+		return append(ui.EmptyCard(glyphs.Viewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
 			"", theme.Dim.Render(" ctrl+p the last one · ctrl+t any of them"))
 	}
 	f := marks.files[at]
@@ -204,15 +204,15 @@ func (m *model) focusFoot(at, width int) []string {
 		place = theme.Green.Render(glyphs.Viewed+" ") + place
 	}
 	mark := theme.Dim.Render(gNextFile+" ") + " "
-	line := mark + theme.Dim.Render("The last file") + cardCell + place
+	line := mark + theme.Dim.Render("The last file") + ui.CardCell + place
 	for _, s := range m.focusSpans[at+1:] {
 		if !s.viewed {
 			room := max(width-4-ui.Width(mark)-(ui.Width(place)+3), 1) // its cell's, a space each side and an edge
-			line = mark + ui.CutLeft(s.path, room) + cardCell + place
+			line = mark + ui.CutLeft(s.path, room) + ui.CardCell + place
 			break
 		}
 	}
-	return cardBox([]string{line}, width)
+	return ui.CardBox([]string{line}, width)
 }
 
 // focusSet: the at-th file shown at once; keys before the next draw act on

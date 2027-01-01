@@ -56,13 +56,13 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 		}
 		lines := []string{ui.Cut(ackedHead(headReactions(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Reactions), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
 		if body != "" {
-			lines = append(append(lines, cardRule), ui.Markdown(body, inner, theme.Plain())...)
+			lines = append(append(lines, ui.CardRule), ui.Markdown(body, inner, theme.Plain())...)
 		}
 		// A stop on it even with no body: still one to hide, react to or
 		// acknowledge.
 		stops := grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
 		for _, t := range openFirst(threads) {
-			lines, stops = withThread(append(lines, cardRule), stops, t)
+			lines, stops = withThread(append(lines, ui.CardRule), stops, t)
 		}
 		cards = append(cards, card{at: r.At, lines: lines, stops: stops, ok: r.State == "APPROVED"})
 	}
@@ -80,7 +80,7 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 			theme.Accent.Render("pending review")+theme.Dim.Render(" · only you see it, until submitted on GitHub"), inner)}
 		var stops []stop
 		for _, t := range mine {
-			lines, stops = withThread(append(lines, cardRule), stops, t)
+			lines, stops = withThread(append(lines, ui.CardRule), stops, t)
 		}
 		cards = append(cards, card{at: now, lines: lines, mine: true, stops: stops})
 	}
@@ -112,7 +112,7 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 		if c.Sending {
 			lines = append([]string{theme.Dim.Render(glyphs.Sending + " sending…")}, allDimmed(lines[1:])...)
 		}
-		lines = slices.Insert(lines, 1, cardRule)
+		lines = slices.Insert(lines, 1, ui.CardRule)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
 		cards = append(cards, card{at: c.At, lines: lines, stops: grouped([]stop{at}, &group), dash: c.Sending})
 	}
@@ -125,7 +125,7 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 	})
 	cards = joinPushes(cards, inner, now)
 	if len(cards) == 0 {
-		return emptyCard(glyphs.Comment, "No comments", width), nil
+		return ui.EmptyCard(glyphs.Comment, "No comments", width), nil
 	}
 	return drawnCards(cards, width)
 }
@@ -152,9 +152,9 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 		if c.ok {
 			line = theme.Green.Faint(true)
 		}
-		box := cardBoxIn(c.lines, width, line)
+		box := ui.CardBoxIn(c.lines, width, line)
 		if c.dash {
-			box = dashedBox(box)
+			box = ui.DashedBox(box)
 		}
 		out = append(out, box...)
 	}
@@ -162,20 +162,6 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 		out = append(out, "")
 	}
 	return out, stops
-}
-
-func dashedBox(box []string) []string {
-	out := make([]string, len(box))
-	dash := strings.NewReplacer("─", "┄", "│", "┆")
-	for i, l := range box {
-		width := ui.Width(l)
-		if plain := ansi.Strip(l); strings.HasPrefix(plain, "╭") || strings.HasPrefix(plain, "╰") || isRule(plain) {
-			out[i] = dash.Replace(l)
-			continue
-		}
-		out[i] = dash.Replace(ansi.Cut(l, 0, 1)) + ansi.Cut(l, 1, width-1) + dash.Replace(ansi.Cut(l, width-1, width))
-	}
-	return out
 }
 
 // eventCard: what happened, not said: a line, unboxed, what it's made of as
@@ -337,7 +323,7 @@ func hiddenHead(h review, open bool, now time.Time, width int) string {
 func hiddenLines(h review, open bool, now time.Time, width int) []string {
 	lines := []string{hiddenHead(h, open, now, width)}
 	if body := cleanBody(h.Body); open && body != "" {
-		lines = append(append(lines, cardRule), ui.Markdown(body, width, theme.Plain())...)
+		lines = append(append(lines, ui.CardRule), ui.Markdown(body, width, theme.Plain())...)
 	}
 	return lines
 }
@@ -359,7 +345,7 @@ type said struct {
 func saidLines(s said, width int, now time.Time, n int) []string {
 	lines := []string{saidHead(s.Author, s.Bot, s.State, s.At, now, width)}
 	if body := cleanBody(s.Body); body != "" {
-		lines = append(lines, clipped(ui.Markdown(body, width, theme.Plain()), n)...)
+		lines = append(lines, ui.Clipped(ui.Markdown(body, width, theme.Plain()), n)...)
 	}
 	return lines
 }
@@ -505,13 +491,6 @@ func since(at, now time.Time) string {
 		return ""
 	}
 	return " · " + ago(at, now)
-}
-
-func clipped(lines []string, n int) []string {
-	if len(lines) <= n {
-		return lines
-	}
-	return append(lines[:n:n], theme.Dim.Render("…"))
 }
 
 // cleanBody: the body without HTML comments (bots' markers), or a bot's

@@ -103,16 +103,14 @@ type model struct {
 	pulse     pulse
 	tails     map[string]tail // the Agent tabs, by session
 	older     string          // the session whose transcript is to be read from its start
-	tabSpots  []tabSpot
+	tabSpots  []ui.TabSpot
 	peeks     []*peek    // the links peeked at, the last on top
 	peekOn    *board.Row // the peek's row, while it's drawn or keyed
 	picSpots  []ui.PicSpot
-	agentPane selectPane // the Agent tab, for the selection
-	picking   *selection // nil: none
-	clicked   struct {   // the last click, and how many there in a row
-		at      time.Time
-		x, y, n int
-	}
+	agentPane ui.SelectPane // the Agent tab, for the selection
+	picking   *ui.Selection // nil: none
+	clicked   ui.Clicks
+
 	showDone    bool // closed tickets, others', those of projects not mine shown (za), else hidden
 	seen        map[string]seenMark
 	seenKept    *files.Kept[seenMark]
@@ -1204,14 +1202,14 @@ func (m *model) click(msg tea.MouseMsg) bool {
 	}
 	x := msg.X - listW - detailInset // a cell of padding
 	for _, s := range m.tabSpots {
-		if line == 0 && x >= s.x && x < s.end {
-			if s.tab != m.shownTab() {
-				m.setTab(s.tab)
-			} else if talkTab(s.tab) { // as its key again
+		if line == 0 && x >= s.X && x < s.End {
+			if s.Tab != m.shownTab() {
+				m.setTab(s.Tab)
+			} else if talkTab(s.Tab) { // as its key again
 				m.showTabKind(tabActivity)
-			} else if codeTab(s.tab) {
+			} else if codeTab(s.Tab) {
 				m.showTabKind(tabDiff)
-			} else if agentSide(s.tab) {
+			} else if agentSide(s.Tab) {
 				m.showTabKind(tabAgent)
 			}
 			return true
@@ -1643,7 +1641,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.gen--
 			}
 			if m.dragging() {
-				m.picking.scrolled = true
+				m.picking.Scrolled = true
 			}
 			m.wheelSeq++
 			seq := m.wheelSeq
@@ -1660,7 +1658,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
-	case edgeMsg:
+	case ui.EdgeMsg:
 		return m, m.atEdge()
 	case tea.KeyMsg:
 		m.picking = nil
@@ -1680,14 +1678,14 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The focused input's own (the clipboard ctrl+v read): back to it
 		var cmd tea.Cmd
 		switch p := m.peekShown(); {
-		case p != nil && p.search.typing:
+		case p != nil && p.search.Typing:
 			m.inPeek(p, func() { cmd = m.searchInput(msg) })
 		case m.ask != nil:
 			cmd = m.ask.update(msg)
 		case m.filtering:
 			m.filter, cmd = m.filter.Update(msg)
 			m.typed()
-		case m.search.typing:
+		case m.search.Typing:
 			cmd = m.searchInput(msg)
 		}
 		return m, cmd
@@ -1746,7 +1744,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
-	if m.search.typing {
+	if m.search.Typing {
 		return m.searchKey(msg)
 	}
 
@@ -1855,8 +1853,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 		return m.quit()
 	case "esc": // the search's lit matches first; never quits (q does)
-		if m.search.query != "" {
-			m.search.query = ""
+		if m.search.Query != "" {
+			m.search.Query = ""
 		} else if m.filter.Value() != "" {
 			m.filter.SetValue("")
 			m.refilter()

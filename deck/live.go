@@ -322,7 +322,7 @@ func withLive(turn, live []string) []string {
 	}
 	apart := ""
 	if promptAlone(turn) {
-		apart = cardRule
+		apart = ui.CardRule
 	}
 	return append(append(slices.Clone(turn), apart), live...)
 }

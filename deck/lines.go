@@ -23,7 +23,7 @@ type codeRow struct {
 	path        string
 	split, file bool
 	left, right lineRef
-	texts       []rowText
+	texts       []ui.RowText
 }
 
 func (c codeRow) ref(right bool) lineRef {
@@ -172,8 +172,8 @@ func (m *model) enterLines(r *board.Row, other bool) tea.Cmd {
 	if h := m.hunkShown(m.paneFrom, m.paneTo); h >= 0 {
 		from = h + m.paneDrop
 	}
-	if s := &m.search; s.query != "" && s.at >= 0 && s.at < len(s.hits) {
-		if at := s.hits[s.at].spans[0].line; at >= m.paneFrom && at < m.paneTo {
+	if s := &m.search; s.Query != "" && s.At >= 0 && s.At < len(s.Hits) {
+		if at := s.Hits[s.At].Spans[0].Line; at >= m.paneFrom && at < m.paneTo {
 			from = at + m.paneDrop
 		}
 	}

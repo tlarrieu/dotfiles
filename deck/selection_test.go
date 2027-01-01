@@ -45,8 +45,8 @@ func TestCopiedText(t *testing.T) {
 					t.Errorf("%d wide: line %d: %d: %q", width, i, ui.Width(l), ansi.Strip(l))
 				}
 			}
-			p := selectPane{lines: card}
-			got := p.text(spot{1, 0}, spot{len(card) - 2, math.MaxInt32})
+			p := ui.SelectPane{Lines: card}
+			got := p.Text(ui.Spot{Line: 1, Col: 0}, ui.Spot{Line: len(card) - 2, Col: math.MaxInt32})
 			got = strings.Replace(got, ruleOf(got), "---", 1)
 			if want := "Why does it fail, and since when does it? Look\n  at the logs    first\n\n" + copiedPlain; got != want {
 				t.Errorf("%d wide:\n%s\nwant:\n%s", width, got, want)
@@ -111,7 +111,7 @@ func pointer(m *model, action tea.MouseAction, x, y int) {
 }
 
 func dragOver(m *model, x, y, toX, toY int) {
-	m.clicked.at = time.Time{} // not a double click
+	m.clicked.At = time.Time{} // not a double click
 	pointer(m, tea.MouseActionPress, x, y)
 	pointer(m, tea.MouseActionMotion, toX, toY)
 	pointer(m, tea.MouseActionRelease, toX, toY)
@@ -168,7 +168,7 @@ func TestSelect(t *testing.T) {
 	if len(*clip) != n || m.picking != nil {
 		t.Errorf("a click: copied, or lit: %q", (*clip)[n:])
 	}
-	m.clicked.at = time.Time{}
+	m.clicked.At = time.Time{}
 	for i, want := range []string{"", "beta", "Alpha beta gamma"} {
 		pointer(m, tea.MouseActionPress, x+1, y)
 		pointer(m, tea.MouseActionRelease, x+1, y)
@@ -190,15 +190,15 @@ func TestSelectURL(t *testing.T) {
 	const url = "https://example.com/a/path/that/is/really/long/enough/to/be/broken/over/lines.html"
 	m, _ := selecting(t, 30, said2("Where?", "See "+url+".")...)
 	x, y := textAt(t, m, "really")
-	from, to, ok := m.wordAt(mustSpot(t, m, x, y))
-	if got := m.agentPane.text((&selection{from: from, to: to}).ends()); !ok || got != url {
+	from, to, ok := m.agentPane.WordAt(mustSpot(t, m, x, y))
+	if got := m.agentPane.Text((&ui.Selection{From: from, To: to}).Ends()); !ok || got != url {
 		t.Errorf("%q", got)
 	}
 }
 
-func mustSpot(t *testing.T, m *model, x, y int) spot {
+func mustSpot(t *testing.T, m *model, x, y int) ui.Spot {
 	t.Helper()
-	s, ok := m.spotAt(tea.MouseMsg{X: x, Y: y})
+	s, ok := m.agentPane.SpotAt(x-m.detailLeft(), y)
 	if !ok {
 		t.Fatalf("no line at %d, %d", x, y)
 	}
@@ -214,15 +214,15 @@ func TestSelectScrolls(t *testing.T) {
 	}
 	m, clip := selecting(t, 24, append(said2("Before", "Nothing"), said2("Count", strings.Join(all, "\n"))...)...)
 	x, y := textAt(t, m, "line 59")
-	m.clicked.at = time.Time{}
+	m.clicked.At = time.Time{}
 	pointer(m, tea.MouseActionPress, x+6, y)
 	pointer(m, tea.MouseActionMotion, 1, 0)
-	if m.picking.edge != -1 || !m.picking.ticking {
-		t.Fatalf("held over the top: edge %d", m.picking.edge)
+	if m.picking.Edge != -1 || !m.picking.Ticking {
+		t.Fatalf("held over the top: edge %d", m.picking.Edge)
 	}
 	n := 0
-	for ; m.picking.ticking && n < 300; n++ {
-		m.Update(edgeMsg{})
+	for ; m.picking.Ticking && n < 300; n++ {
+		m.Update(ui.EdgeMsg{})
 		m.View()
 	}
 	pointer(m, tea.MouseActionRelease, 1, 0)
@@ -248,7 +248,7 @@ func TestSelectHeld(t *testing.T) {
 	m, clip := selecting(t, 20, said2("Go", strings.Repeat("a word\n", 30)+"the end")...)
 	session := m.selected().Session
 	x, y := textAt(t, m, "the end")
-	m.clicked.at = time.Time{}
+	m.clicked.At = time.Time{}
 	pointer(m, tea.MouseActionPress, x, y)
 	pointer(m, tea.MouseActionMotion, x+2, y)
 	log := m.logs[session]
@@ -271,21 +271,21 @@ func TestCopiedTools(t *testing.T) {
 		transcript.Entry{Kind: transcript.Result, Text: "a result far too long for the width it is given, by far"})
 	for _, open := range []bool{false, true} {
 		_, _, card := renderTurns(entries, 50, turnsView{open: open})
-		p := selectPane{lines: card}
+		p := ui.SelectPane{Lines: card}
 		for i, l := range card {
 			switch c := ui.CopiedOf(l); {
 			case strings.Contains(l, "grep"):
-				if got := p.text(spot{i, 0}, spot{i, 50}); got != "Bash "+command {
+				if got := p.Text(ui.Spot{Line: i, Col: 0}, ui.Spot{Line: i, Col: 50}); got != "Bash "+command {
 					t.Errorf("open %v, all: %q", open, got)
 				}
-				if got := p.text(spot{i, c.At + 5}, spot{i, 50}); got != command[5:] {
+				if got := p.Text(ui.Spot{Line: i, Col: c.At + 5}, ui.Spot{Line: i, Col: 50}); got != command[5:] {
 					t.Errorf("open %v, from its middle: %q", open, got)
 				}
-				if got := p.text(spot{i, 0}, spot{i, c.At + 4}); got != "Bash grep" {
+				if got := p.Text(ui.Spot{Line: i, Col: 0}, ui.Spot{Line: i, Col: c.At + 4}); got != "Bash grep" {
 					t.Errorf("open %v, its start: %q", open, got)
 				}
 			case strings.Contains(l, "a result"):
-				if got := p.text(spot{i, 0}, spot{i, 50}); got != entries[3].Text {
+				if got := p.Text(ui.Spot{Line: i, Col: 0}, ui.Spot{Line: i, Col: 50}); got != entries[3].Text {
 					t.Errorf("open %v, its result: %q", open, got)
 				}
 			}

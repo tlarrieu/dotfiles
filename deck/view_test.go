@@ -190,7 +190,7 @@ func TestTabsFitNarrowPane(t *testing.T) {
 		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
 	}
 	for _, s := range m.tabSpots {
-		if s.end > m.width-1-detailInset {
+		if s.End > m.width-1-detailInset {
 			t.Errorf("a tab past the pane: %+v", s)
 		}
 	}

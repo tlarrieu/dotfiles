@@ -64,14 +64,14 @@ func searchDiffModel(t *testing.T, width int, full bool) *model {
 // lit: the match I'm on's text, as drawn ("": out of the window)
 func (s *search) lit(m *model) string {
 	m.View()
-	if s.at < 0 {
+	if s.At < 0 {
 		return ""
 	}
-	at := s.hits[s.at].spans[0]
-	if at.line < m.paneFrom || at.line >= m.paneTo {
+	at := s.Hits[s.At].Spans[0]
+	if at.Line < m.paneFrom || at.Line >= m.paneTo {
 		return ""
 	}
-	return string(s.lines[at.line].text[at.from:at.to])
+	return string(s.Lines[at.Line].Text[at.From:at.To])
 }
 
 // A diff's every match gone to, in sight, once each, there and back: beside the
@@ -88,8 +88,8 @@ func TestSearchDiff(t *testing.T) {
 				press(m, "é")
 				typed(m, "needle")
 				press(m, "enter")
-				if m.View(); len(s.hits) != inDiff || s.at != 0 || s.noisy != 2 {
-					t.Fatalf("%d of %d, %d in noise:\n%s", s.at+1, len(s.hits), s.noisy, screen(m))
+				if m.View(); len(s.Hits) != inDiff || s.At != 0 || s.noisy != 2 {
+					t.Fatalf("%d of %d, %d in noise:\n%s", s.At+1, len(s.Hits), s.noisy, screen(m))
 				}
 				if !strings.Contains(bottomLine(m), "1/11 · 2 in noise") {
 					t.Errorf("not told: %q", bottomLine(m))
@@ -100,8 +100,8 @@ func TestSearchDiff(t *testing.T) {
 						key, at = "N", (2*inDiff-i)%inDiff
 					}
 					press(m, key)
-					if got := s.lit(m); !strings.EqualFold(got, "needle") || s.at != at || len(s.hits) != inDiff {
-						t.Fatalf("%s, %d: on %q, %d of %d, not %d:\n%s", key, i, got, s.at+1, len(s.hits), at+1, screen(m))
+					if got := s.lit(m); !strings.EqualFold(got, "needle") || s.At != at || len(s.Hits) != inDiff {
+						t.Fatalf("%s, %d: on %q, %d of %d, not %d:\n%s", key, i, got, s.At+1, len(s.Hits), at+1, screen(m))
 					}
 					want := "a.rb"
 					if at == inA {
@@ -109,10 +109,10 @@ func TestSearchDiff(t *testing.T) {
 					} else if at > inA {
 						want = "b_spec.rb"
 					}
-					if s.hits[at].file != want || full && shownFile(t, m) != want {
-						t.Errorf("%s, %d: in %s, not %s", key, i, s.hits[at].file, want)
+					if s.Hits[at].File != want || full && shownFile(t, m) != want {
+						t.Errorf("%s, %d: in %s, not %s", key, i, s.Hits[at].File, want)
 					}
-					if strings.Contains(m.View(), foldMark) {
+					if strings.Contains(m.View(), ui.FoldMark) {
 						t.Fatal("a mark shown")
 					}
 				}
@@ -127,16 +127,16 @@ func TestSearchDiffCodeAlone(t *testing.T) {
 	for q, want := range map[string]int{"12": 2, "81": 0, "+": 0, "│": 0, "def needle_in": 1, "_spec.rb": 1, "Needle": 1, "zzz": 0} {
 		press(m, "é")
 		typed(m, q)
-		if m.View(); len(m.search.hits) != want {
-			t.Errorf("%q: %d, not %d", q, len(m.search.hits), want)
+		if m.View(); len(m.search.Hits) != want {
+			t.Errorf("%q: %d, not %d", q, len(m.search.Hits), want)
 		}
 		press(m, "esc")
 	}
 	press(m, "h") // the noise shown: searched as the rest
 	press(m, "é")
 	typed(m, "needle")
-	if m.View(); len(m.search.hits) != inDiff+2 || m.search.noisy != 0 {
-		t.Errorf("the noise shown: %d, %d in it", len(m.search.hits), m.search.noisy)
+	if m.View(); len(m.search.Hits) != inDiff+2 || m.search.noisy != 0 {
+		t.Errorf("the noise shown: %d, %d in it", len(m.search.Hits), m.search.noisy)
 	}
 }
 
@@ -176,19 +176,19 @@ func TestSearchDiffSwitch(t *testing.T) {
 	press(m, "enter")
 	for i := range inDiff {
 		m.View()
-		if s.at != i {
-			t.Fatalf("n: %d, not %d", s.at, i)
+		if s.At != i {
+			t.Fatalf("n: %d, not %d", s.At, i)
 		}
 		for range 2 {
 			press(m, "tab")
-			if got := s.lit(m); !strings.EqualFold(got, "needle") || s.at != i {
-				t.Errorf("%d: full %v: on %q, %d", i, m.full(), got, s.at)
+			if got := s.lit(m); !strings.EqualFold(got, "needle") || s.At != i {
+				t.Errorf("%d: full %v: on %q, %d", i, m.full(), got, s.At)
 			}
 		}
 		press(m, "n")
 	}
 	drawn(m, "g", "g", "ctrl+n", "ctrl+n")
-	if m.View(); s.at >= 0 && s.hits[s.at].shut {
+	if m.View(); s.At >= 0 && s.Hits[s.At].Shut {
 		t.Error("on a match in a file not shown")
 	}
 	if got := shownFile(t, m); got != "c.rb" {
@@ -241,8 +241,8 @@ func TestSearchLineMode(t *testing.T) {
 		if f, _, _, l := m.lineRange(); m.lines.anchor < 0 || l != (lineRef{"RIGHT", 3}) || f == m.lines.at {
 			t.Errorf("%d: a range: %+v from row %d, %+v", width, l, f, m.lines)
 		}
-		if len(s.hits) != 1 {
-			t.Errorf("%d: %d", width, len(s.hits))
+		if len(s.Hits) != 1 {
+			t.Errorf("%d: %d", width, len(s.Hits))
 		}
 	}
 }
@@ -334,13 +334,13 @@ func TestSearchNotes(t *testing.T) {
 	typed(m, "needle")
 	press(m, "enter")
 	m.View()
-	total := len(m.search.hits)
+	total := len(m.search.Hits)
 	if want := inDiff - 2 + 2 + 3; total != want { // no thread; its noise as any file; three in notes.
 		t.Errorf("%d, not %d", total, want)
 	}
 	for i := range total {
-		if got := m.search.lit(m); !strings.EqualFold(got, "needle") || m.search.at != i || len(m.search.hits) != total {
-			t.Fatalf("%d: on %q, %d of %d, in %s", i, got, m.search.at, len(m.search.hits), shownFile(t, m))
+		if got := m.search.lit(m); !strings.EqualFold(got, "needle") || m.search.At != i || len(m.search.Hits) != total {
+			t.Fatalf("%d: on %q, %d of %d, in %s", i, got, m.search.At, len(m.search.Hits), shownFile(t, m))
 		}
 		press(m, "n")
 	}
@@ -375,13 +375,13 @@ func TestOccurrences(t *testing.T) {
 		text, q string
 		want    []int
 	}{{"été, Été", "été", []int{0, 5}}, {"aaaa", "aa", []int{0, 2}}, {"日本 a日本", "日本", []int{0, 4}}, {"a", "", nil}, {"Éa", "É", []int{0}}} {
-		if got := occurrences(c.text, c.q); !slices.Equal(got, c.want) {
+		if got := ui.Occurrences(c.text, c.q); !slices.Equal(got, c.want) {
 			t.Errorf("%q in %q: %v, want %v", c.q, c.text, got, c.want)
 		}
 	}
 	// where they're lit, wide characters before them
-	hits, _ := textHits(newSearchLine("  日本ab日本ab", 80), 0, []rowText{{text: "日本ab日本ab", col: 2, room: 20}}, "ab", "")
-	if len(hits) != 2 || hits[0].spans[0] != (hitSpan{0, 4, 6}) || hits[1].spans[0] != (hitSpan{0, 8, 10}) {
+	hits, _ := ui.TextHits(ui.NewSearchLine("  日本ab日本ab", 80), 0, []ui.RowText{{Text: "日本ab日本ab", Col: 2, Room: 20}}, "ab", "")
+	if len(hits) != 2 || hits[0].Spans[0] != (ui.HitSpan{Line: 0, From: 4, To: 6}) || hits[1].Spans[0] != (ui.HitSpan{Line: 0, From: 8, To: 10}) {
 		t.Errorf("lit: %+v", hits)
 	}
 }

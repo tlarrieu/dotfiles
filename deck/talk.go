@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"deck/board"
-	"deck/theme"
 	"deck/ui"
 	"slices"
 	"strconv"
@@ -594,26 +593,12 @@ func framed(lines []string, s stop) {
 		if l < 0 || r <= l {
 			continue
 		}
-		if i < s.from || i == s.to || isRule(ansi.Cut(lines[i], l, r+1)) { // a rule in it too: its head's, say
-			lines[i] = accentCols(lines[i], l, r+1)
+		if i < s.from || i == s.to || ui.IsRule(ansi.Cut(lines[i], l, r+1)) { // a rule in it too: its head's, say
+			lines[i] = ui.AccentCols(lines[i], l, r+1)
 			continue
 		}
-		lines[i] = accentCols(accentCols(lines[i], l, l+1), r, r+1)
+		lines[i] = ui.AccentCols(ui.AccentCols(lines[i], l, l+1), r, r+1)
 	}
-}
-
-func isRule(cols string) bool {
-	plain := ansi.Strip(cols)
-	return strings.HasPrefix(plain, "├") && strings.HasSuffix(plain, "┤") && strings.Trim(plain, "├─┄┤") == "" // ┄: a draft's, not sent
-}
-
-func accentCols(line string, from, to int) string {
-	width := ui.Width(line)
-	to = min(to, width)
-	if from >= to {
-		return line
-	}
-	return ui.CutCols(line, 0, from) + "\x1b[0m" + theme.FrameLit.Render(ansi.Strip(ui.CutCols(line, from, to))) + ui.CutCols(line, to, width)
 }
 
 // talkScroll: the scroll centering s, its top kept in sight if taller than

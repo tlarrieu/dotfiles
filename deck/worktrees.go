@@ -283,5 +283,5 @@ func (m *model) overPool(frame string) string {
 	box := m.viewPool(m.width)
 	wide := lipgloss.Width(box[0])
 	top := max((strings.Count(frame, "\n")+1-len(box))/2, 0)
-	return overlay(frame, box, max((m.width-wide)/2, 0), top)
+	return ui.Overlay(frame, box, max((m.width-wide)/2, 0), top)
 }

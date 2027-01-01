@@ -167,7 +167,7 @@ func TestPickerTitle(t *testing.T) {
 	if strings.TrimSpace(small[0]+small[2]) != "" || !strings.Contains(small[1], "INV-31") || !strings.Contains(small[3], "High") {
 		t.Errorf("no filter: no blank line around it:\n%s", strings.Join(small, "\n"))
 	}
-	got := dimmed(theme.Bold.Render("INV-31") + ": priority")
+	got := ui.Dimmed(theme.Bold.Render("INV-31") + ": priority")
 	if !strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[0m\x1b[2m: priority") || !strings.HasPrefix(got, "\x1b[2m") {
 		t.Errorf("not dimmed, its bold kept: %q", got)
 	}

@@ -178,7 +178,7 @@ func (m *model) headPane(r *board.Row, width, height int) string {
 	d := m.projects[r.Key]
 	talk := "Activity"
 	if d != nil && d.has() {
-		talk += pillCount(len(d.Comments))
+		talk += ui.PillCount(len(d.Comments))
 	}
 	return m.pane(r, []paneTab{
 		{tabMain, "Project", func() []string {
@@ -207,7 +207,7 @@ func (m *model) projectTab(r *board.Row, d *projectDetail, width int) []string {
 	card := m.projectFacts(r, d, inner)
 	part := func(lines []string) {
 		if len(lines) > 0 {
-			card = append(append(card, cardRule), lines...)
+			card = append(append(card, ui.CardRule), lines...)
 		}
 	}
 	var state []string
@@ -260,7 +260,7 @@ func (m *model) projectTab(r *board.Row, d *projectDetail, width int) []string {
 		}
 		part(desc)
 	}
-	return append(cardBox(card, width), state...)
+	return append(ui.CardBox(card, width), state...)
 }
 
 // titled: lines under their name; nil: none
@@ -333,7 +333,7 @@ func (m *model) projectFacts(r *board.Row, d *projectDetail, inner int) []string
 }
 
 func (m *model) teamTab(r *board.Row, width int) []string {
-	return cardBox(m.countTickets(r.Space, max(width-4, 1)), width)
+	return ui.CardBox(m.countTickets(r.Space, max(width-4, 1)), width)
 }
 
 // countTickets: a space's by status, a line each, folded or not; those closed:

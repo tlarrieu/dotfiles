@@ -306,10 +306,10 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			}
 		}
 		if len(prs) > 0 {
-			out = append(append(out, cardRule), prs...)
+			out = append(append(out, ui.CardRule), prs...)
 		}
 		if tied := relationLines(d, r.URL, inner); len(tied) > 0 {
-			out = append(append(out, cardRule), tied...)
+			out = append(append(out, ui.CardRule), tied...)
 		}
 	}
 	card := out
@@ -319,9 +319,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		if s := strings.TrimSpace(d.Issue.Description); s != "" {
 			desc = ui.Markdown(s, inner, theme.Plain())
 		}
-		card = append(append(card, cardRule), desc...)
+		card = append(append(card, ui.CardRule), desc...)
 	}
-	out = cardBox(card, width)
+	out = ui.CardBox(card, width)
 
 	return append(out, ticketState(d, width, spin)...)
 }
@@ -375,7 +375,7 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 	inner := max(width-4, 1)
 	cards := eventCards(d, prs, page, inner, now)
 	if len(cards) == 0 && len(d.Comments) == 0 {
-		return emptyCard(glyphs.Comment, "No activity", width), nil
+		return ui.EmptyCard(glyphs.Comment, "No activity", width), nil
 	}
 	known := map[string]bool{}
 	for _, c := range d.Comments {
@@ -400,7 +400,7 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 			lines = append([]string{theme.Dim.Render(glyphs.Sending + " sending…")}, allDimmed(lines[1:])...)
 		}
 		if len(lines) > 1 { // its head ruled off, as a review thread's
-			lines = slices.Insert(lines, 1, cardRule)
+			lines = slices.Insert(lines, 1, ui.CardRule)
 		}
 		return lines
 	}
@@ -415,7 +415,7 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 		}
 		at := []stop{ticketStop(c, reply, page, 0, len(lines))}
 		for _, r := range replies[c.ID] {
-			lines = append(lines, cardRule)
+			lines = append(lines, ui.CardRule)
 			from := len(lines)
 			lines = append(lines, told(r)...)
 			at = append(at, ticketStop(r, reply, page, from, len(lines)))

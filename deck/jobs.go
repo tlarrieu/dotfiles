@@ -170,7 +170,7 @@ func (m *model) agentName(r *board.Row) string {
 	return name
 }
 
-func (m *model) jobsCount(r *board.Row) string { return pillCount(m.jobsRunning(r)) }
+func (m *model) jobsCount(r *board.Row) string { return ui.PillCount(m.jobsRunning(r)) }
 
 func (m *model) jobsRunning(r *board.Row) int {
 	n := b2i(m.verifyRuns(r))
@@ -201,11 +201,11 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 	for _, j := range over {
 		lines = append(lines, j.line(how, long, max(width-4, 1)))
 	}
-	card, hint := cardBox(lines, width), ""
+	card, hint := ui.CardBox(lines, width), ""
 	if len(running) == 0 {
 		hint = " · x: clear"
 	}
-	card[0] = cardLabel(ui.Cut("Over · "+strings.Join(stateCounts(count), ", ")+hint, max(width-5, 1)), width)
+	card[0] = ui.CardLabel(ui.Cut("Over · "+strings.Join(stateCounts(count), ", ")+hint, max(width-5, 1)), width)
 	return append(out, card...)
 }
 
@@ -238,7 +238,7 @@ func (j job) card(width int) []string {
 	for i, l := range j.lines {
 		lines[i] = ui.Cut(l, inner)
 	}
-	card := cardBox(lines, width)
+	card := ui.CardBox(lines, width)
 	room := width - ui.Width(right) - 11 // the border's own cells: "╭─ g ", " ─ ", " ─╮"
 	end := " " + theme.Dim.Render(right) + theme.CardLine.Render(" ─╮")
 	if room < 8 {
@@ -247,7 +247,7 @@ func (j job) card(width int) []string {
 	top := theme.CardLine.Render("╭─ ") + glyph + " " + theme.Bold.Render(ui.Cut(j.about, max(room, 1))) + " "
 	card[0] = top + theme.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-ui.Width(end), 0))) + end
 	if j.more > 0 {
-		card[len(card)-1] = cardFoot(theme.Dim.Render("… "+itoa(j.more)+" more"), width)
+		card[len(card)-1] = ui.CardFoot(theme.Dim.Render("… "+itoa(j.more)+" more"), width)
 	}
 	return card
 }

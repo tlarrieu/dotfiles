@@ -167,13 +167,13 @@ func TestPeekFade(t *testing.T) {
 	if got := theme.Fade("\x1b[48;2;200;100;0mInbox\x1b[0m"); strings.Contains(got, "48;2") || ansi.Strip(got) != "Inbox" {
 		t.Errorf("no theme: %q", got)
 	}
-	if got := unlinked(ui.Hyperlink("PR", "https://github.com/acme/api/pull/1") + " x"); got != "PR x" {
+	if got := ui.Unlinked(ui.Hyperlink("PR", "https://github.com/acme/api/pull/1") + " x"); got != "PR x" {
 		t.Errorf("link kept: %q", got)
 	}
-	if got := unlinked("a\U0010EEEE\u0305\u030d b"); ansi.Strip(got) != "a  b" {
+	if got := ui.Unlinked("a\U0010EEEE\u0305\u030d b"); ansi.Strip(got) != "a  b" {
 		t.Errorf("image kept: %q", got)
 	}
-	if got := unlinked("\x1b[2mAde\u0300le\x1b[0m \U0010EEEE\u0305\u030d\U0010EEEE|"); got != "\x1b[2mAde\u0300le\x1b[0m   |" {
+	if got := ui.Unlinked("\x1b[2mAde\u0300le\x1b[0m \U0010EEEE\u0305\u030d\U0010EEEE|"); got != "\x1b[2mAde\u0300le\x1b[0m   |" {
 		t.Errorf("styles, accents beside an image: %q", got)
 	}
 
@@ -190,7 +190,7 @@ func TestPeekSearch(t *testing.T) {
 	typed(m, "clamp")
 	press(m, "enter")
 	m.View()
-	at, n, scroll := m.search.at, len(m.search.hits), m.scroll
+	at, n, scroll := m.search.At, len(m.search.Hits), m.scroll
 	if at < 0 || n == 0 {
 		t.Fatalf("nothing found under it: %d of %d", at, n)
 	}
@@ -198,8 +198,8 @@ func TestPeekSearch(t *testing.T) {
 	press(m, "3")
 	m.View()
 	p := m.peekShown()
-	if len(p.search.hits) != 0 || p.search.query != "" {
-		t.Errorf("deck's search in it: %q", p.search.query)
+	if len(p.search.Hits) != 0 || p.search.Query != "" {
+		t.Errorf("deck's search in it: %q", p.search.Query)
 	}
 	press(m, "é")
 	if m.View(); m.barModeOf() != theme.ModeInsert {
@@ -222,20 +222,20 @@ func TestPeekSearch(t *testing.T) {
 	}
 	press(m, "enter")
 	m.View()
-	total := len(p.search.hits)
-	if total < 8 || p.search.at != 0 {
-		t.Fatalf("on %d of %d", p.search.at, total)
+	total := len(p.search.Hits)
+	if total < 8 || p.search.At != 0 {
+		t.Fatalf("on %d of %d", p.search.At, total)
 	}
 	files := map[string]bool{}
 	for i := range total {
 		v := m.View()
-		if p.search.at != i || len(p.search.hits) != total {
-			t.Fatalf("n: %d of %d, not %d of %d", p.search.at, len(p.search.hits), i, total)
+		if p.search.At != i || len(p.search.Hits) != total {
+			t.Fatalf("n: %d of %d, not %d of %d", p.search.At, len(p.search.Hits), i, total)
 		}
-		if strings.Contains(v, foldMark) {
+		if strings.Contains(v, ui.FoldMark) {
 			t.Fatal("a mark shown")
 		}
-		files[p.search.hits[i].file] = true
+		files[p.search.Hits[i].File] = true
 		if last := ansi.Strip(v[strings.LastIndex(v, "\n")+1:]); !strings.Contains(last, "round "+itoa(i+1)+"/"+itoa(total)) || ui.Width(last) > m.width {
 			t.Errorf("not told: %q", last)
 		}
@@ -244,21 +244,21 @@ func TestPeekSearch(t *testing.T) {
 	if len(files) < 4 {
 		t.Errorf("files gone through: %v", files)
 	}
-	if m.search.query != "clamp" || m.search.at != at || len(m.search.hits) != n || m.scroll != scroll {
-		t.Errorf("deck's changed under it: %q, %d of %d, at %d", m.search.query, m.search.at, len(m.search.hits), m.scroll)
+	if m.search.Query != "clamp" || m.search.At != at || len(m.search.Hits) != n || m.scroll != scroll {
+		t.Errorf("deck's changed under it: %q, %d of %d, at %d", m.search.Query, m.search.At, len(m.search.Hits), m.scroll)
 	}
 	press(m, "esc")
-	if m.View(); m.peekShown() == nil || p.search.query != "" {
+	if m.View(); m.peekShown() == nil || p.search.Query != "" {
 		t.Fatal("esc: not its search alone cleared")
 	}
 	press(m, "esc")
-	if m.View(); m.peekShown() != nil || m.search.query != "clamp" {
-		t.Errorf("esc: not back to deck, its search kept: %q", m.search.query)
+	if m.View(); m.peekShown() != nil || m.search.Query != "clamp" {
+		t.Errorf("esc: not back to deck, its search kept: %q", m.search.Query)
 	}
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
 	press(m, "é", "enter")
-	if m.View(); m.peekShown().search.query != "clamp" {
-		t.Errorf("the last one: %q", m.peekShown().search.query)
+	if m.View(); m.peekShown().search.Query != "clamp" {
+		t.Errorf("the last one: %q", m.peekShown().search.Query)
 	}
 }
 
@@ -271,8 +271,8 @@ func TestPeekOverTyping(t *testing.T) {
 	typed(m, "clamp")
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
 	m.View()
-	if m.search.typing || m.search.query != "clamp" || ui.CursorAt.Load() != nil {
-		t.Errorf("typed still under it: %v, %q", m.search.typing, m.search.query)
+	if m.search.Typing || m.search.Query != "clamp" || ui.CursorAt.Load() != nil {
+		t.Errorf("typed still under it: %v, %q", m.search.Typing, m.search.Query)
 	}
 }
 
@@ -294,8 +294,8 @@ func TestPeekSearchAgent(t *testing.T) {
 	typed(m, "needle")
 	press(m, "enter")
 	m.View()
-	if len(p.search.hits) != 1 || p.search.at != 0 {
-		t.Errorf("on %d of %d", p.search.at, len(p.search.hits))
+	if len(p.search.Hits) != 1 || p.search.At != 0 {
+		t.Errorf("on %d of %d", p.search.At, len(p.search.Hits))
 	}
 	if got := m.searchersOf(session); len(got) != 1 || got[0] != &p.search {
 		t.Errorf("searched by %v", got)
@@ -315,14 +315,14 @@ func TestDemoSearch(t *testing.T) {
 	press(m, "é")
 	typed(m, "round")
 	press(m, "enter")
-	if m.View(); len(m.search.hits) < 8 || m.search.noisy != 1 {
-		t.Errorf("%d found, %d in noise", len(m.search.hits), m.search.noisy)
+	if m.View(); len(m.search.Hits) < 8 || m.search.noisy != 1 {
+		t.Errorf("%d found, %d in noise", len(m.search.Hits), m.search.noisy)
 	}
 	press(m, "é")
 	typed(m, "2k rows")
 	press(m, "enter")
-	if m.View(); len(m.search.hits) != 1 || m.search.open != "t2" {
-		t.Errorf("its resolved thread: %d found, %q unfolded", len(m.search.hits), m.search.open)
+	if m.View(); len(m.search.Hits) != 1 || m.search.open != "t2" {
+		t.Errorf("its resolved thread: %d found, %q unfolded", len(m.search.Hits), m.search.open)
 	}
 }
 

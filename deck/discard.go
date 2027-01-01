@@ -28,7 +28,7 @@ type discarded struct {
 
 // boxOpen: ctrl+c closes it first
 func (m *model) boxOpen() bool {
-	return m.confirm != nil || m.answer != nil || m.ask != nil || m.picker != nil || m.filtering || m.search.typing
+	return m.confirm != nil || m.answer != nil || m.ask != nil || m.picker != nil || m.filtering || m.search.Typing
 }
 
 // cancelKey: false when nothing was open to cancel.
@@ -44,7 +44,7 @@ func (m *model) cancelKey() (tea.Cmd, bool) {
 		return nil, true
 	case m.picker != nil:
 		return m.pickerKey(esc), true
-	case m.filtering || m.search.typing:
+	case m.filtering || m.search.Typing:
 		return m.key(esc), true
 	}
 	return nil, false

@@ -77,7 +77,7 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 	// from it.
 	texts := ui.LineTexts(lines)
 	colored := ui.CodeColored(file, strings.Join(texts, "\n"))
-	texted := make([][]rowText, len(rows))
+	texted := make([][]ui.RowText, len(rows))
 	side := func(right bool) []string {
 		ls := make([]ui.DiffLine, len(rows))
 		ms := make([]lipgloss.Style, len(rows))
@@ -113,8 +113,8 @@ func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thre
 			if at < 0 {
 				continue
 			}
-			t := rowText{text: ts[k], col: from + lead, room: max(width-lead, 1), line: at, slides: true, right: right, again: !right && r.left == r.right}
-			t.skip = ls[k].SlidTo(t.text, t.room)
+			t := ui.RowText{Text: ts[k], Col: from + lead, Room: max(width-lead, 1), Line: at, Slides: true, Right: right, Again: !right && r.left == r.right}
+			t.Skip = ls[k].SlidTo(t.Text, t.Room)
 			texted[k] = append(texted[k], t)
 		}
 		out := ui.DiffLinesIn(ls, ts, cs, width, theme.Plain(), true, ms)

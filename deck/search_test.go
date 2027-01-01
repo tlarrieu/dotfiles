@@ -2,7 +2,6 @@ package main
 
 import (
 	"deck/glyphs"
-	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
 	"fmt"
@@ -11,45 +10,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 )
-
-func searched(width int, lines ...string) []searchLine {
-	var out []searchLine
-	for _, l := range lines {
-		out = append(out, newSearchLine(l, width))
-	}
-	return out
-}
-
-// Smart case, matches across wrapped lines; a card's borders never match.
-func TestFindAll(t *testing.T) {
-	card := cardBox(ui.Wrap("The quick brown fox jumps over the lazy dog, the end", 20, theme.Plain()), 24)
-	short := cardBox([]string{"one quick", "brown bread"}, 40)
-	word := cardBox(ui.Wrap(strings.Repeat("x", 18)+"needle", 20, theme.Plain()), 24)
-	for _, c := range []struct {
-		name  string
-		lines []string
-		q     string
-		want  int
-	}{
-		{"any case", card, "the", 3},
-		{"its case, a capital in it", card, "The", 1},
-		{"several words", card, "quick brown", 1},
-		{"wrapped", card, "brown fox jumps over", 1},
-		{"all of it", card, "The quick brown fox jumps over the lazy dog, the end", 1},
-		{"two lines, not one wrapped", short, "quick brown", 0},
-		{"a word cut", word, "needle", 1},
-		{"a border", card, "│", 0},
-		{"none over another", []string{"aaaa"}, "aa", 2},
-		{"accents", []string{"L'ÉTÉ dernier"}, "été", 1},
-		{"styled", []string{theme.Bold.Render("ne") + theme.Dim.Render("edle")}, "needle", 1},
-		{"nothing", card, "zzz", 0},
-		{"no query", card, "", 0},
-	} {
-		if got := findAll(searched(24, c.lines...), c.q); len(got) != c.want {
-			t.Errorf("%s: %d, not %d: %v\n%s", c.name, len(got), c.want, got, plainText(c.lines))
-		}
-	}
-}
 
 // searchModel: a row's Agent tab, full screen, 200 lines, a needle on some.
 func searchModel(t *testing.T, needles ...int) *model {
@@ -80,11 +40,11 @@ func searchModel(t *testing.T, needles ...int) *model {
 // on: the line the needle is on, in sight; "": none.
 func (s *search) on(m *model) string {
 	m.View()
-	if s.at < 0 || s.hits[s.at].spans[0].line < m.paneFrom || s.hits[s.at].spans[0].line >= m.paneTo {
+	if s.At < 0 || s.Hits[s.At].Spans[0].Line < m.paneFrom || s.Hits[s.At].Spans[0].Line >= m.paneTo {
 		return ""
 	}
-	l := s.lines[s.hits[s.at].spans[0].line]
-	return strings.Fields(string(l.text[l.from:l.to]))[2]
+	l := s.Lines[s.Hits[s.At].Spans[0].Line]
+	return strings.Fields(string(l.Text[l.From:l.To]))[2]
 }
 
 func bottomLine(m *model) string {
@@ -113,11 +73,11 @@ func TestTypedBox(t *testing.T) {
 		if from != 31 || to != 34 {
 			t.Errorf("%s: rows %d to %d", k, from, to)
 		}
-		left := (m.width - typedWide - 2) / 2
+		left := (m.width - ui.TypedWide - 2) / 2
 		for i := range before[:len(before)-1] {
 			was, now := before[i], after[i]
 			if i >= from && i < to {
-				was, now = ansi.Cut(was, 0, left)+ansi.Cut(was, left+typedWide+2, m.width), ansi.Cut(now, 0, left)+ansi.Cut(now, left+typedWide+2, m.width)
+				was, now = ansi.Cut(was, 0, left)+ansi.Cut(was, left+ui.TypedWide+2, m.width), ansi.Cut(now, 0, left)+ansi.Cut(now, left+ui.TypedWide+2, m.width)
 			}
 			if was != now {
 				t.Errorf("%s: line %d moved:\n%s\n%s", k, i, before[i], after[i])
@@ -170,7 +130,7 @@ func TestSearchBesideBox(t *testing.T) {
 func TestKeptSlants(t *testing.T) {
 	m := searchModel(t, 10)
 	m.filter.SetValue("4127")
-	m.search.query = "needle"
+	m.search.Query = "needle"
 	filter, search := glyphs.Filter+" 4127", glyphs.Search+" needle"
 	if got, want := ansi.Strip(m.barStrip(80, true)), " "+glyphs.SepThin+" "+filter+" "+glyphs.SepThin+" "+search; !strings.HasPrefix(got, want) {
 		t.Errorf("after the lines: %q, not %q", got, want)
@@ -179,7 +139,7 @@ func TestKeptSlants(t *testing.T) {
 		t.Errorf("first: %q, not %q", got, want)
 	}
 	m.filter.SetValue("")
-	m.search.query = ""
+	m.search.Query = ""
 	if got := m.barStrip(80, true); strings.Contains(got, glyphs.SepThin) {
 		t.Errorf("nothing kept: %q", got)
 	}
@@ -249,14 +209,14 @@ func TestSearchEsc(t *testing.T) {
 	press(m, "backspace", "backspace")
 	m.View()
 	press(m, "esc")
-	if m.View(); m.paneFrom != from || m.search.query != "" {
-		t.Errorf("esc: at %d, not %d; %q", m.paneFrom, from, m.search.query)
+	if m.View(); m.paneFrom != from || m.search.Query != "" {
+		t.Errorf("esc: at %d, not %d; %q", m.paneFrom, from, m.search.Query)
 	}
 	press(m, "?")
 	typed(m, "needle")
 	press(m, "ctrl+c")
-	if m.View(); m.search.typing || m.paneFrom != from {
-		t.Errorf("ctrl+c: typing %v, at %d", m.search.typing, m.paneFrom)
+	if m.View(); m.search.Typing || m.paneFrom != from {
+		t.Errorf("ctrl+c: typing %v, at %d", m.search.Typing, m.paneFrom)
 	}
 }
 
@@ -270,8 +230,8 @@ func TestSearchAgain(t *testing.T) {
 	press(m, "?")
 	typed(m, "needle")
 	press(m, "enter", "esc")
-	if m.search.query != "" || m.filter.Value() == "" {
-		t.Fatalf("esc: %q, filter %q", m.search.query, m.filter.Value())
+	if m.search.Query != "" || m.filter.Value() == "" {
+		t.Fatalf("esc: %q, filter %q", m.search.Query, m.filter.Value())
 	}
 	press(m, "esc")
 	if m.filter.Value() != "" {
@@ -304,8 +264,8 @@ func TestSearchHolds(t *testing.T) {
 	log := m.logs[m.selected().Session]
 	log.entries = append(log.entries, transcript.Entry{Kind: transcript.Text, Text: "A needle more"})
 	log.width = 0
-	if got := m.search.on(m); got != "90" || len(m.search.hits) != 4 {
-		t.Errorf("more said: on %q of %d", got, len(m.search.hits))
+	if got := m.search.on(m); got != "90" || len(m.search.Hits) != 4 {
+		t.Errorf("more said: on %q of %d", got, len(m.search.Hits))
 	}
 	m.width -= 17
 	if got := m.search.on(m); got != "90" {
@@ -313,8 +273,8 @@ func TestSearchHolds(t *testing.T) {
 	}
 	m.move(0)
 	m.View()
-	if m.search.query != "needle" || m.search.at >= 0 {
-		t.Errorf("another row: %q, on %d", m.search.query, m.search.at)
+	if m.search.Query != "needle" || m.search.At >= 0 {
+		t.Errorf("another row: %q, on %d", m.search.Query, m.search.At)
 	}
 }
 
@@ -325,8 +285,8 @@ func TestSearchTyped(t *testing.T) {
 	at := m.cursor
 	press(m, "é")
 	typed(m, "jqn?é")
-	if m.cursor != at || m.search.input.Value() != "jqn?é" {
-		t.Errorf("row %d, typed %q", m.cursor, m.search.input.Value())
+	if m.cursor != at || m.search.Input.Value() != "jqn?é" {
+		t.Errorf("row %d, typed %q", m.cursor, m.search.Input.Value())
 	}
 	press(m, "esc")
 	m.width = 60
@@ -334,7 +294,7 @@ func TestSearchTyped(t *testing.T) {
 		t.Fatal("details shown")
 	}
 	press(m, "é")
-	if m.search.typing {
+	if m.search.Typing {
 		t.Error("nothing shown to search: typing")
 	}
 }

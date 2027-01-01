@@ -442,13 +442,13 @@ func (m *model) verifyCard(v *verify, width int) []string {
 			lines = append(lines, problemLines(p, inner, m.toolsOpen)...)
 		}
 	}
-	card := cardBox(lines, width)
+	card := ui.CardBox(lines, width)
 	top := theme.CardLine.Render("╭─ ") + glyph.Render(gVerify+" ") + theme.Bold.Render(ui.Cut(title, max(width-8, 1))) + " "
-	if keys = fitting(keys, width-ui.Width(top)-6); keys != "" && ui.Width(top)+ui.Width(keys)+6 <= width {
+	if keys = ui.Fitting(keys, width-ui.Width(top)-6); keys != "" && ui.Width(top)+ui.Width(keys)+6 <= width {
 		top += theme.Dim.Render("· "+keys) + " "
 	}
 	card[0] = top + theme.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-1, 0))+"╮")
-	card[len(card)-1] = cardFoot(theme.Dim.Render(fitting(took, width-5)), width)
+	card[len(card)-1] = ui.CardFoot(theme.Dim.Render(ui.Fitting(took, width-5)), width)
 	return card
 }
 

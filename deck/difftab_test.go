@@ -370,11 +370,11 @@ func TestStickyFileHead(t *testing.T) {
 	for _, n := range []int{6, 8, 10} {
 		for start := 1; start+n <= len(full); start++ {
 			for _, down := range []bool{true, false} {
-				at := snapSticky(full, start, n, down)
+				at := ui.SnapSticky(full, start, n, down)
 				if at+n > len(full) {
 					continue
 				}
-				if again := snapSticky(full, at, n, down); again != at {
+				if again := ui.SnapSticky(full, at, n, down); again != at {
 					t.Errorf("n %d start %d down %v: snapped to %d, then %d", n, start, down, at, again)
 				}
 				if at != start {
@@ -387,8 +387,8 @@ func TestStickyFileHead(t *testing.T) {
 					}
 				}
 				end := at + n
-				lines := stickyHead(full, at, torn(full[at:end], at, len(full)-end, width), width)
-				top, bottom, inside := stickyCard(full, at)
+				lines := stickyHead(full, at, ui.Torn(full[at:end], at, len(full)-end, width), width)
+				top, bottom, inside := ui.StickyCard(full, at)
 				content := false
 				for i, l := range lines {
 					if a := at + i; inside && a > top+1 && a < bottom && l == full[a] {

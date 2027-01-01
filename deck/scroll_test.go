@@ -274,8 +274,8 @@ func TestClick(t *testing.T) {
 	m.View()
 	listW, _ := m.panes()
 	for _, s := range m.tabSpots {
-		if s.tab == tabActivity {
-			click(listW+2+s.x, 0)
+		if s.Tab == tabActivity {
+			click(listW+2+s.X, 0)
 		}
 	}
 	if m.shownTab() != tabActivity {
@@ -287,8 +287,8 @@ func TestClick(t *testing.T) {
 	m.details["pr:acme/api#4127"].Comments[0].Acked = false // news: clicked again, the tab goes to it
 	_ = m.View()
 	for _, s := range m.tabSpots {
-		if s.tab == tabActivity {
-			click(listW+2+s.x, 0)
+		if s.Tab == tabActivity {
+			click(listW+2+s.X, 0)
 		}
 	}
 	if m.shownTab() != tabNews {
@@ -690,10 +690,10 @@ func TestScrollCardLine(t *testing.T) {
 // Dashed, with how many (the edge's line one of them); out of a card, a
 // centered line
 func TestTorn(t *testing.T) {
-	card := cardBox([]string{"a", "b", "c", "d", "e"}, 20)
+	card := ui.CardBox([]string{"a", "b", "c", "d", "e"}, 20)
 	got := func(lines []string, above, below int) []string {
 		var out []string
-		for _, l := range torn(lines, above, below, 20) {
+		for _, l := range ui.Torn(lines, above, below, 20) {
 			out = append(out, ansi.Strip(l))
 		}
 		return out

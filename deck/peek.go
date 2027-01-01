@@ -165,19 +165,19 @@ func (m *model) openPeek(url string) tea.Cmd {
 	p.search = newSearch()
 	enter := tea.KeyMsg{Type: tea.KeyEnter}
 	if under := m.peekShown(); under != nil {
-		if under.search.typing {
+		if under.search.Typing {
 			m.inPeek(under, func() { m.searchKey(enter) })
 		}
-		p.search.last = cmp.Or(under.search.query, under.search.last)
+		p.search.Last = cmp.Or(under.search.Query, under.search.Last)
 	} else {
-		if m.search.typing {
+		if m.search.Typing {
 			m.searchKey(enter)
 		}
 		if m.filtering {
 			m.filtering = false
 			m.filter.Blur()
 		}
-		p.search.last = cmp.Or(m.search.query, m.search.last)
+		p.search.Last = cmp.Or(m.search.Query, m.search.Last)
 	}
 	m.peeks = append(m.peeks, p)
 	if p.comment != "" {
@@ -297,9 +297,9 @@ func (m *model) closePeek() tea.Cmd {
 
 func (m *model) typingSearch() bool {
 	if p := m.peekShown(); p != nil && m.peekOn == nil {
-		return p.search.typing
+		return p.search.Typing
 	}
-	return m.search.typing
+	return m.search.Typing
 }
 
 func (m *model) searchersOf(session string) []*search {
@@ -451,22 +451,6 @@ func (m *model) peekTicket(p *peek) {
 	m.editAgain(r)
 }
 
-// unlinked: l with its hyperlinks (OSC 8) and images (kitty's placeholders)
-// gone: under a peek, nothing to click there. Its styles kept: the list's rows
-// are on the same lines
-func unlinked(l string) string {
-	return picCell.ReplaceAllString(oscSeq.ReplaceAllString(l, ""), " ")
-}
-
-// placeholder: the character kitty draws an image's cells over
-const placeholder = '\U0010EEEE'
-
-var (
-	oscSeq = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-	// an image's cell, its row and column as combining marks
-	picCell = regexp.MustCompile(string(placeholder) + `\p{Mn}*`)
-)
-
 // peekDialog: a dialog opened from the peek (or since) over it, keyed first
 func (m *model) peekDialog() bool {
 	return m.confirm != nil || m.picker != nil || m.ask != nil && !m.ask.pane && m.ask.talk == nil
@@ -548,7 +532,7 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
 	p.moved = p.found
 	k := msg.String()
-	if p.search.typing {
+	if p.search.Typing {
 		if k == "ctrl+c" { // as esc
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		}
@@ -558,8 +542,8 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch k {
 	case "esc", "q", "à":
-		if k == "esc" && p.search.query != "" {
-			p.search.query, m.chord = "", ""
+		if k == "esc" && p.search.Query != "" {
+			p.search.Query, m.chord = "", ""
 			return nil
 		}
 		return m.closePeek()
@@ -663,7 +647,7 @@ func (m *model) viewPeek(frame string) string {
 	box = append(box, theme.CardLine.Render("╰"+strings.Repeat("─", inner)+"╯"))
 	lines := strings.Split(frame, "\n")
 	for i, l := range lines {
-		l = unlinked(l)
+		l = ui.Unlinked(l)
 		if i < py || i >= py+len(box) {
 			lines[i] = theme.Fade(l)
 			continue
@@ -674,7 +658,7 @@ func (m *model) viewPeek(frame string) string {
 		lines[i] = theme.Fade(left) + box[i-py] + theme.Fade(right)
 	}
 	esc := "close"
-	if found != "" || p.search.typing {
+	if found != "" || p.search.Typing {
 		esc = "clear the search"
 	}
 	keys := append([][2]string{{"esc", esc}, {"o", "open in the browser"}}, m.peekHints(m.peekRow(p))...)

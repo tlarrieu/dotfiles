@@ -24,7 +24,7 @@ func TestJobsTab(t *testing.T) {
 	if m.shownTab() != tabAgent || slices.Contains(m.tabPriority(r), tabJobs) {
 		t.Fatalf("landed on %d of %v", m.shownTab(), m.tabPriority(r))
 	}
-	if v := screen(m); !strings.Contains(v, " Agent"+glyphs.CapRight+pillCount(4)+glyphs.CapRight) {
+	if v := screen(m); !strings.Contains(v, " Agent"+glyphs.CapRight+ui.PillCount(4)+glyphs.CapRight) {
 		t.Errorf("its jobs not counted on the card alone:\n%s", v)
 	}
 	for _, c := range []struct {
@@ -44,14 +44,14 @@ func TestJobsTab(t *testing.T) {
 	for _, want := range []int{tabJobs, tabAgent, tabJobs} { // its pill, clicked again
 		_ = m.View()
 		listW, _ := m.panes()
-		i := slices.IndexFunc(m.tabSpots, func(s tabSpot) bool { return agentSide(s.tab) })
-		m.Update(tea.MouseMsg{X: listW + detailInset + m.tabSpots[i].x, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		i := slices.IndexFunc(m.tabSpots, func(s ui.TabSpot) bool { return agentSide(s.Tab) })
+		m.Update(tea.MouseMsg{X: listW + detailInset + m.tabSpots[i].X, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if m.shownTab() != want {
 			t.Fatalf("clicked: on %d, want %d", m.shownTab(), want)
 		}
 	}
 	v := screen(m)
-	wantIn(t, v, " Agent"+glyphs.CapRight+pillCount(4)+glyphs.CapRight, "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
+	wantIn(t, v, " Agent"+glyphs.CapRight+ui.PillCount(4)+glyphs.CapRight, "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
 		"monitor · 18m left ─╮", "start -> running (ticks=481)", "╰─ … 3 more ─", gAgentRunning+" Rounding review", "subagent · 2m10 · 61k", "Grep round(", "╰─ … 11 more ─",
 		"╭─ Over · 2 done, 1 failed ─", "│ "+glyphs.Failure+" Run the slow specs", "exit 1")
 	for _, width := range []int{20, 34, 60, 120} {

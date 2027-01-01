@@ -409,7 +409,7 @@ func TestActivity(t *testing.T) {
 	}
 	quiet(m, "pr:acme/api#4127")
 	showTab(m, tabActivity)
-	if want := glyphs.DraftComment + " Activity │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
+	if want := glyphs.DraftComment + " Activity │" + ui.PillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	var long []string
@@ -720,7 +720,7 @@ func TestOverviewTab(t *testing.T) {
 	if lines := strings.Split(none, "\n"); len(lines) != 6 || !strings.Contains(lines[2], "No checks") || !strings.Contains(lines[4], "No description") {
 		t.Errorf("none:\n%s", none)
 	}
-	ruled := plainText(cardBox(descriptionLines(&detail{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}, 36), 40))
+	ruled := plainText(ui.CardBox(descriptionLines(&detail{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}, 36), 40))
 	if want := []string{"╭", "│ above", "├", "│ below", "╰"}; strings.Count(ruled, "\n") != len(want)-1 {
 		t.Errorf("a break: not a rule across it, no blank line around:\n%s", ruled)
 	} else {
@@ -1115,7 +1115,7 @@ func TestStickyPrompt(t *testing.T) {
 			e(transcript.Prompt, second), e(transcript.Text, answer)}, width)
 		pins := map[string]int{}
 		for start := 0; start+room <= len(full); start++ {
-			window := torn(full[start:start+room:start+room], start, len(full)-start-room, width)
+			window := ui.Torn(full[start:start+room:start+room], start, len(full)-start-room, width)
 			got, _ := stickyPrompt(full, start, window, width)
 			if len(got) != room {
 				t.Fatalf("at %d: %d lines", start, len(got))
@@ -1151,7 +1151,7 @@ func TestStickyPrompt(t *testing.T) {
 			t.Errorf("at its end, not pinned: %q", ansi.Strip(lines[1]))
 		}
 	}
-	card := cardBox(append(append(cancelledAfter(ui.Wrap(gPrompt+strings.Repeat(" word", 40), width-4, theme.Bold), width-4, theme.Bold), cardRule),
+	card := ui.CardBox(append(append(cancelledAfter(ui.Wrap(gPrompt+strings.Repeat(" word", 40), width-4, theme.Bold), width-4, theme.Bold), ui.CardRule),
 		strings.Split(strings.Repeat("x\n", 20), "\n")...), width)
 	if got, _ := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || ui.Width(got[3]) != width {
 		t.Errorf("cancelled not told: %q", ansi.Strip(got[3]))
@@ -1232,7 +1232,7 @@ func TestActivityApproval(t *testing.T) {
 				t.Errorf("hidden %q: its border: %q", why, l)
 			}
 		}
-		if edge := torn(append(got, got...), 3, 3, 80); !strings.HasPrefix(edge[0], ui.SGR(line)) || !strings.HasPrefix(edge[len(edge)-1], ui.SGR(line)) {
+		if edge := ui.Torn(append(got, got...), 3, 3, 80); !strings.HasPrefix(edge[0], ui.SGR(line)) || !strings.HasPrefix(edge[len(edge)-1], ui.SGR(line)) {
 			t.Errorf("hidden %q: its edges, torn: %q", why, edge)
 		}
 	}

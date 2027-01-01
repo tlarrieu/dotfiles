@@ -1095,9 +1095,9 @@ func (m *model) viewConfirm(width int) string {
 	for _, s := range c.said {
 		said := saidLines(s, inner-4, m.now, confirmBodyLines)
 		if len(said) > 1 {
-			said = slices.Insert(said, 1, cardRule)
+			said = slices.Insert(said, 1, ui.CardRule)
 		}
-		lines = append(lines, cardBox(said, inner)...)
+		lines = append(lines, ui.CardBox(said, inner)...)
 	}
 	if question != "" {
 		lines = append(lines, "", question)
@@ -1124,7 +1124,7 @@ func (m *model) viewAsk(width, height int) string {
 		listed = a.skillLines(inner - 4)
 	}
 	if len(listed) > 0 {
-		listed = cardBox(listed, inner)
+		listed = ui.CardBox(listed, inner)
 	}
 	// Lists under the input: their room is kept, so the box stays centered.
 	room := 0
@@ -1136,9 +1136,9 @@ func (m *model) viewAsk(width, height int) string {
 	}
 	a.styleCursor()
 	heading := a.lead + theme.Bold.Render(a.heading)
-	head := cardBox([]string{ui.Cut(heading, max(inner-4, 1))}, inner)[:2]
+	head := ui.CardBox([]string{ui.Cut(heading, max(inner-4, 1))}, inner)[:2]
 	rule := theme.CardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
-	input := cardBox(a.inputLines(), inner)[1:]
+	input := ui.CardBox(a.inputLines(), inner)[1:]
 	lines := append(append(head, rule), input...)
 	under := len(lines)
 	lines = append(lines, listed...)

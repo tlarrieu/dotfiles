@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/transcript"
+	"deck/ui"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"deck/transcript"
 )
 
 // foldRun: tools run one after another, a needle deep in what one returned, one
@@ -45,11 +45,11 @@ func foldedModel(t *testing.T) *model {
 // here: the line of the match I'm on, as it's shown
 func (s *search) here(m *model) string {
 	m.View()
-	if s.at < 0 {
+	if s.At < 0 {
 		return ""
 	}
-	l := s.lines[s.hits[s.at].spans[0].line]
-	return strings.TrimSpace(string(l.text[l.from:l.to]))
+	l := s.Lines[s.Hits[s.At].Spans[0].Line]
+	return strings.TrimSpace(string(l.Text[l.From:l.To]))
 }
 
 // Folded tools: their matches counted; gone to, that run alone unfolded, whole;
@@ -60,30 +60,30 @@ func TestSearchFolds(t *testing.T) {
 	press(m, "g", "g", "é")
 	typed(m, "needle")
 	press(m, "enter")
-	if got := s.here(m); got != "\uf5ee first needle" || len(s.hits) != 8 {
-		t.Fatalf("on %q, of %d", got, len(s.hits))
+	if got := s.here(m); got != "\uf5ee first needle" || len(s.Hits) != 8 {
+		t.Fatalf("on %q, of %d", got, len(s.Hits))
 	}
 	if s.open != "" {
 		t.Fatalf("unfolded with nothing in it gone to: %q", s.open)
 	}
-	folded := len(s.lines)
+	folded := len(s.Lines)
 	for i, want := range []string{"row 40 needle", "row 50 far", "+ needle := 2", "+ needles(needle)", "+ needles(needle)", "\uf5ee second needle", "needle", "\uf5ee first needle"} {
 		press(m, "n")
 		got := s.here(m)
 		if !strings.HasPrefix(got, want) && !(i == 1 && strings.Contains(got, "needle")) {
 			t.Fatalf("n, %d: on %q, not %q", i+1, got, want)
 		}
-		if s.at != (i+1)%8 || len(s.hits) != 8 {
-			t.Errorf("n, %d: %d of %d", i+1, s.at+1, len(s.hits))
+		if s.At != (i+1)%8 || len(s.Hits) != 8 {
+			t.Errorf("n, %d: %d of %d", i+1, s.At+1, len(s.Hits))
 		}
-		line := s.hits[s.at].spans[0].line
+		line := s.Hits[s.At].Spans[0].Line
 		if line < m.paneFrom || line >= m.paneTo {
 			t.Errorf("n, %d: out of sight", i+1)
 		}
-		if tools := i < 5; tools != (s.open == runID(2)) || !tools && i != 6 && len(s.lines) != folded {
-			t.Errorf("n, %d: unfolded %q, %d lines (folded: %d)", i+1, s.open, len(s.lines), folded)
+		if tools := i < 5; tools != (s.open == runID(2)) || !tools && i != 6 && len(s.Lines) != folded {
+			t.Errorf("n, %d: unfolded %q, %d lines (folded: %d)", i+1, s.open, len(s.Lines), folded)
 		}
-		if strings.Contains(m.View(), foldMark) {
+		if strings.Contains(m.View(), ui.FoldMark) {
 			t.Fatal("a fold's mark shown")
 		}
 	}
@@ -92,8 +92,8 @@ func TestSearchFolds(t *testing.T) {
 		t.Errorf("NN: on %q", got)
 	}
 	press(m, "N")
-	if got := s.here(m); got != "+ needles(needle)" || s.at != 5 {
-		t.Errorf("N into the run: on %q, %d", got, s.at)
+	if got := s.here(m); got != "+ needles(needle)" || s.At != 5 {
+		t.Errorf("N into the run: on %q, %d", got, s.At)
 	}
 	// esc: left as it is, to read; another row: folded again
 	from := m.paneFrom
@@ -151,11 +151,11 @@ func TestFoldCounts(t *testing.T) {
 	for _, q := range []string{"needle", "Needle", "row 4", "far far", "make    all", "Build it", "a.go", "- x", "Bash", "zzz", "ok"} {
 		n := log.runMatches(0, len(run), q)
 		for _, width := range []int{24, 61, 80, 200} {
-			var lines []searchLine
+			var lines []ui.SearchLine
 			for _, l := range runWhole(run, width) {
-				lines = append(lines, newSearchLine(l, width))
+				lines = append(lines, ui.NewSearchLine(l, width))
 			}
-			if got := len(findAll(lines, q)); got != n {
+			if got := len(ui.FindAll(lines, q)); got != n {
 				t.Errorf("%q, %d wide: %d, folded %d", q, width, got, n)
 			}
 		}
@@ -307,8 +307,8 @@ func TestSearchResolved(t *testing.T) {
 		got = append(got, s.open+": "+s.here(m))
 		press(m, "n")
 	}
-	if len(s.hits) != 4 {
-		t.Fatalf("%d matches: %q", len(s.hits), got)
+	if len(s.Hits) != 4 {
+		t.Fatalf("%d matches: %q", len(s.Hits), got)
 	}
 	for i, want := range []string{"needle", "needle", "needle", "needle"} {
 		if !strings.Contains(got[i], want) {

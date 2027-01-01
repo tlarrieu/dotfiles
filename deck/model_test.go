@@ -1188,7 +1188,7 @@ func TestTranscriptPastFaint(t *testing.T) {
 		t.Fatalf("%d turns, want 2", len(turns))
 	}
 	for _, l := range append(turns[0], turns[1]...) {
-		if l == cardRule {
+		if l == ui.CardRule {
 			continue
 		}
 		plain := ansi.Strip(l)
@@ -1219,7 +1219,7 @@ func TestPastSaid(t *testing.T) {
 	}, 60, false)
 	for _, l := range append(turns[0], turns[1]...) {
 		p := ansi.Strip(l)
-		if p == "" || l == cardRule {
+		if p == "" || l == ui.CardRule {
 			continue
 		}
 		said, past := strings.Contains(p, "ask") || strings.Contains(p, "answer"), !strings.Contains(p, "new")
@@ -1490,7 +1490,7 @@ func TestRowDot(t *testing.T) {
 	if got := dot(false); !strings.HasSuffix(got, ui.SGR(theme.Cyan)+glyphs.BulletTie) {
 		t.Errorf("just changed: %q", got)
 	}
-	if got := dot(true); !strings.Contains(got, ui.SGR(pillInk())) || pillInk().GetForeground() != theme.Band.GetForeground() {
+	if got := dot(true); !strings.Contains(got, ui.SGR(ui.PillInk())) || ui.PillInk().GetForeground() != theme.Band.GetForeground() {
 		t.Errorf("selected: %q", got)
 	}
 }
@@ -2284,7 +2284,7 @@ func TestCountOpenTickets(t *testing.T) {
 }
 
 func TestCardBox(t *testing.T) {
-	got := cardBox([]string{"ab", "c"}, 8)
+	got := ui.CardBox([]string{"ab", "c"}, 8)
 	want := []string{"╭──────╮", "│ ab   │", "│ c    │", "╰──────╯"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("box %q, want %q", got, want)

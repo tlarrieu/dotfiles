@@ -276,13 +276,13 @@ func unspawnedTab(why string, width int) []string {
 // are thousands, asked for each word it writes
 func (log *agentLog) box(turn []string, width int) []string {
 	n := len(log.last)
-	if n == 0 || len(turn) < n || len(log.lastCard) != n+2 || strings.Contains(log.last[n-1], cardCell) {
-		return cardBox(turn, width)
+	if n == 0 || len(turn) < n || len(log.lastCard) != n+2 || strings.Contains(log.last[n-1], ui.CardCell) {
+		return ui.CardBox(turn, width)
 	}
 	if len(turn) == n {
 		return slices.Clone(log.lastCard)
 	}
-	return append(slices.Clone(log.lastCard[:n+1]), cardBox(slices.Clone(turn[n:]), width)[1:]...)
+	return append(slices.Clone(log.lastCard[:n+1]), ui.CardBox(slices.Clone(turn[n:]), width)[1:]...)
 }
 
 // agentTab: oldest first.
@@ -295,19 +295,19 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	case log.err != "":
 		return underCard(ui.Wrap(log.err, width-4, theme.Red), width)
 	case len(log.entries) == 0 && len(live) > 0 && !running: // why its turn failed, say
-		return cardBox(live, width)
+		return ui.CardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
 		return m.workingCard(live, m.thinkingLabel(log.asked, log.spent.Tokens), width)
 	case log.waiting, len(log.entries) == 0:
 		if typing { // the prompt's card alone
 			return nil
 		}
-		return emptyCard(gAgentSilent, "Nothing said yet", width)
+		return ui.EmptyCard(gAgentSilent, "Nothing said yet", width)
 	}
 	view := turnsView{open: m.toolsOpen, first: log.first, asked: log.asked}
 	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent {
 		view.midway = r.Agent == "attention"
-		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
+		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.Searching() != ""
 	}
 	if log.width != width || log.view != view || log.paints != m.paints {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, view)
@@ -398,32 +398,20 @@ const cancelHint = " · ctrl+c to cancel"
 // workingCard: its label on the bottom left, all that glows; too
 // narrow for it all: its tokens, then its time left out.
 func (m *model) workingCard(lines []string, label string, width int) []string {
-	return m.working(cardBox(lines, width), label, width)
+	return m.working(ui.CardBox(lines, width), label, width)
 }
 
 // working: card's foot replaced
 func (m *model) working(card []string, label string, width int) []string {
 	room := width - 5
-	label = fitting(label, room)
+	label = ui.Fitting(label, room)
 	hint := ""
 	if m.canInterrupt() && !m.boxOpen() && ui.Width(label+cancelHint) <= room {
 		hint = cancelHint
 	}
 	m.pulse = pulse{label, hint, m.pulsed(label, hint)}
-	card[len(card)-1] = cardFoot(m.pulse.drawn, width)
+	card[len(card)-1] = ui.CardFoot(m.pulse.drawn, width)
 	return card
-}
-
-// fitting: label without its last parts, as long as it's too wide
-func fitting(label string, room int) string {
-	for i := strings.LastIndex(label, " · "); i > 0 && ui.Width(label) > room; i = strings.LastIndex(label, " · ") {
-		label = label[:i]
-	}
-	return label
-}
-
-func cardFoot(label string, width int) string {
-	return theme.CardLine.Render("╰─ ") + label + theme.CardLine.Render(" "+strings.Repeat("─", max(width-5-ui.Width(label), 0))+"╯")
 }
 
 func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
@@ -434,11 +422,11 @@ func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, 
 	}
 	for i, turn := range turns {
 		if i == len(turns)-1 {
-			last = slices.Clone(turn) // cardBox pads them in place
+			last = slices.Clone(turn) // ui.CardBox pads them in place
 		}
-		card := cardBox(turn, width)
-		if label := fitting(took[i], width-5); label != "" && ui.Width(label) <= width-5 {
-			card[len(card)-1] = cardFoot(theme.Dim.Render(label), width)
+		card := ui.CardBox(turn, width)
+		if label := ui.Fitting(took[i], width-5); label != "" && ui.Width(label) <= width-5 {
+			card[len(card)-1] = ui.CardFoot(theme.Dim.Render(label), width)
 		}
 		if i == len(turns)-1 {
 			return cards, last, card
@@ -555,7 +543,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 				said = cancelledAfter(said, width-2, theme.Bold)
 			}
 			hang(theme.Bold.Render(gPrompt+" "), "  ", said)
-			out = append(out, cardRule)
+			out = append(out, ui.CardRule)
 		case transcript.Text:
 			hang(theme.Plain().Render(glyphs.Bullet+" "), "  ", ui.MarkdownCopied(e.Text, width-2, theme.Plain()))
 			out = append(out, "")
@@ -631,7 +619,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 	drawn(kept, func(s string) string { return s })
 	for j := range out {
 		switch {
-		case out[j] == "" || out[j] == cardRule:
+		case out[j] == "" || out[j] == ui.CardRule:
 		case draw[j] != nil:
 			out[j] = draw[j](out[j])
 		default:
@@ -646,7 +634,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			for j := r[1]; j < end; j++ {
 				if out[j] != "" {
-					out[j] = markFold(runID(view.first+r[0]), out[j])
+					out[j] = ui.MarkFold(runID(view.first+r[0]), out[j])
 				}
 			}
 		}
@@ -659,11 +647,11 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			to = starts[k+1]
 		}
 		turn := ui.TrimBlank(out[from:to:to])
-		if len(turn) > 0 && turn[len(turn)-1] == cardRule {
+		if len(turn) > 0 && turn[len(turn)-1] == ui.CardRule {
 			turn = turn[:len(turn)-1]
 		}
 		for j := 0; j+1 < len(turn); j++ {
-			if turn[j] == cardRule && turn[j+1] == "" {
+			if turn[j] == ui.CardRule && turn[j+1] == "" {
 				turn = append(turn[:j+1:j+1], ui.TrimBlank(turn[j+1:])...)
 				break
 			}
@@ -697,7 +685,7 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 }
 
 func promptAlone(turn []string) bool {
-	return len(turn) > 0 && strings.HasPrefix(ansi.Strip(turn[0]), gPrompt+" ") && !slices.Contains(turn, cardRule)
+	return len(turn) > 0 && strings.HasPrefix(ansi.Strip(turn[0]), gPrompt+" ") && !slices.Contains(turn, ui.CardRule)
 }
 
 // faint: a styled line, faint again after each reset.
@@ -870,7 +858,7 @@ const pinnedPromptLines = 3
 //
 // pinned: which lines its first rows are of (-1: none's)
 func stickyPrompt(full []string, start int, lines []string, width int) (out []string, pinned []int) {
-	top, bottom, ok := stickyCard(full, start)
+	top, bottom, ok := ui.StickyCard(full, start)
 	if !ok || !opensPrompt(full[top+1]) {
 		return lines, nil
 	}
@@ -904,7 +892,7 @@ func stickyPrompt(full []string, start int, lines []string, width int) (out []st
 	if start+head >= bottom || len(lines)-b2i(start+len(lines) < len(full)) <= head {
 		return lines, nil
 	}
-	out = append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)
+	out = append([]string{ui.Dashed("╭", "╮", ui.Hidden("↑", start), width)}, prompt...)
 	return append(append(out, full[rule]), lines[head:]...), append(pinned[:len(prompt)+1:len(prompt)+1], -1)
 }
 

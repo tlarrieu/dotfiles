@@ -377,7 +377,7 @@ func TestLiveBox(t *testing.T) {
 		for _, live := range [][]string{nil, {"One"}, {"One", "", "Two"}} {
 			turn := withLive(log.last, live)
 			got := log.box(turn, 60)
-			if want := cardBox(slices.Clone(turn), 60); !slices.Equal(got, want) {
+			if want := ui.CardBox(slices.Clone(turn), 60); !slices.Equal(got, want) {
 				t.Errorf("%q: %q, want %q", live, got, want)
 			}
 			got[len(got)-1] = "Thinking"

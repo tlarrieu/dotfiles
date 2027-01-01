@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -262,7 +261,7 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 	if !ok || code.at < 0 || code.at >= len(content)-1 {
 		return boxSplice{}, false
 	}
-	ref := unmarked(content[code.at : code.at+1])[0]
+	ref := ui.Unmarked(content[code.at : code.at+1])[0]
 	width := ui.Width(ref)
 	inner := width - 4
 	if inner < 12 {
@@ -286,7 +285,7 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 		left += lw + splitSepW
 	}
 	var lines []string
-	for _, l := range dashedCard(body, cardW, threadBar(thread{ToAgent: b.note})) {
+	for _, l := range ui.DashedCard(body, cardW, threadBar(thread{ToAgent: b.note})) {
 		switch side {
 		case -1:
 			l = ui.Pad(ui.Cut(l, lw), lw) + splitSep() + ui.Pad("", rw)
@@ -298,25 +297,6 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 		lines = append(lines, before+l+after)
 	}
 	return boxSplice{at: code.at + 1, lines: lines, first: 1, box: len(lines) - 2, left: left + 3, right: right + 1, group: -1}, true
-}
-
-func dashedCard(body func(inner int) []string, width int, bar lipgloss.Style) []string {
-	card := max(width-2, 6)
-	inner := card - 4
-	lead := bar.Render("▎") + " "
-	rule := lead + theme.Dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
-	row := func(l string) string {
-		return lead + theme.Dim.Render("┆") + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + theme.Dim.Render("┆")
-	}
-	out := []string{lead + theme.Dim.Render("╭"+strings.Repeat("┄", card-2)+"╮")}
-	for _, l := range body(inner) {
-		if l == cardRule {
-			out = append(out, rule)
-			continue
-		}
-		out = append(out, row(l))
-	}
-	return append(out, lead+theme.Dim.Render("╰"+strings.Repeat("┄", card-2)+"╯"))
 }
 
 // unsentStop: c on a draft left: back in its box, as it was opened.
@@ -422,14 +402,14 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 	rule := ansi.Cut(ref, 0, el) + theme.CardLine.Render("├"+strings.Repeat("─", er-el-1)+"┤") + ansi.Cut(ref, er+1, width)
 	var box []string
 	for _, l := range lines(inner) {
-		if l == cardRule {
+		if l == ui.CardRule {
 			box = append(box, rule)
 			continue
 		}
 		box = append(box, before+ui.Pad(ui.Cut(l, inner), inner)+after)
 	}
 	sp := boxSplice{at: s.to, lines: append([]string{rule}, box...), grow: grow, first: 1, box: len(box), left: s.left, right: s.right, group: s.group}
-	if b.edit && s.to-s.from > 2 && isRule(ansi.Cut(content[s.from+1], el, er+1)) { // its head kept, ruled off; the input is its text alone.
+	if b.edit && s.to-s.from > 2 && ui.IsRule(ansi.Cut(content[s.from+1], el, er+1)) { // its head kept, ruled off; the input is its text alone.
 		sp.at, sp.drop, sp.lines, sp.above = s.from+2, s.to-s.from-2, box, 2
 		return sp, true
 	}
@@ -450,7 +430,7 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 func (m *model) talkBoxLines(a *ask, width int) []string {
 	var lines []string
 	for _, l := range m.talkInputLines(a, max(width-2, 1)) {
-		if l != cardRule {
+		if l != ui.CardRule {
 			l = " " + l
 		}
 		lines = append(lines, l)
@@ -470,7 +450,7 @@ func (m *model) talkInputLines(a *ask, width int) []string {
 		listed = a.emojiLines(picks, width)[1:]
 	}
 	if len(listed) > 0 {
-		lines = append(append(lines, cardRule), listed...)
+		lines = append(append(lines, ui.CardRule), listed...)
 	}
 	return lines
 }
@@ -509,14 +489,7 @@ func (m *model) newBoxOn() *ask {
 
 // newBoxFoot: no label: where it is says what it is.
 func (m *model) newBoxFoot(a *ask, width int) []string {
-	return footCard(m.talkBoxLines(a, max(width-2, 1)), width)
-}
-
-func footCard(lines []string, width int) []string {
-	for i, l := range lines {
-		lines[i] = strings.TrimPrefix(l, " ") // cardBox's own margin
-	}
-	return cardBox(lines, width)
+	return ui.FootCard(m.talkBoxLines(a, max(width-2, 1)), width)
 }
 
 func (m *model) newDraftOn() (talkDraft, bool) {
@@ -529,9 +502,9 @@ func (m *model) newDraftOn() (talkDraft, bool) {
 }
 
 func newDraftFoot(d talkDraft, width int) []string {
-	box := footCard(draftBoxLines(d, max(width-2, 1)), width)
+	box := ui.FootCard(draftBoxLines(d, max(width-2, 1)), width)
 	for i := range box {
-		box[i] = dimmed(box[i])
+		box[i] = ui.Dimmed(box[i])
 	}
 	return box
 }

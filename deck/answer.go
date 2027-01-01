@@ -479,7 +479,7 @@ func (m *model) requestCard(session string, width int) []string {
 	if q != nil && q.MultiSelect {
 		several = " " + ui.PickSeveral(edge) + " "
 	}
-	lines = append(lines, cardRule+several)
+	lines = append(lines, ui.CardRule+several)
 	for i, c := range cs {
 		on := a != nil && i == a.sel
 		multi, taken, note := false, false, ""
@@ -529,7 +529,7 @@ func (m *model) requestCard(session string, width int) []string {
 		}
 		lines[0] = ui.Cut(lines[0]+theme.Dim.Render(hint), inner)
 	}
-	return cardBoxIn(lines, width, edge)
+	return ui.CardBoxIn(lines, width, edge)
 }
 
 // fieldRoom: the least cells to type in after a choice's label

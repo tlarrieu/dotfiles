@@ -172,7 +172,7 @@ func (m *model) withNew(r *board.Row, order []int) []int {
 // codeCount: tab's files; "": not there yet
 func (m *model) codeCount(r *board.Row, tab int) string {
 	if d := m.tabDiffOf(r, tab); d != nil && (tab == tabNew || !d.at.IsZero()) {
-		return pillCount(len(d.files) + d.left)
+		return ui.PillCount(len(d.files) + d.left)
 	}
 	return ""
 }

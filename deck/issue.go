@@ -110,7 +110,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if module != "" && ui.Width(name) < inner {
 		class = theme.Dim.Render(ui.CutLeft(module, inner-ui.Width(name))) + class
 	}
-	title := []string{class, cardRule}
+	title := []string{class, ui.CardRule}
 	var said []string
 	if msg := is.Said(); msg != "" {
 		lines := ui.Wrap(msg, inner, theme.Plain())
@@ -173,14 +173,14 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	// pull requests linking it: a line each, its glyph dimmed (Sentry tells
 	// no state)
 	if len(is.PRs) > 0 {
-		out = append(out, cardRule)
+		out = append(out, ui.CardRule)
 		for _, pr := range is.PRs {
 			repo, n, _ := strings.Cut(pr, "#")
 			out = append(out, prGlyph("")+" "+ui.Hyperlink(ui.Cut("#"+n, max(inner-2, 1)), "https://github.com/"+repo+"/pull/"+n))
 		}
 	}
 	if len(said) > 0 {
-		out = append(append(out, cardRule), said...)
+		out = append(append(out, ui.CardRule), said...)
 	}
 	card := append(title, out...)
 
@@ -232,7 +232,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		}
 		// Its causes, two at most
 		for _, e := range ev.Exceptions[1:min(len(ev.Exceptions), 3)] {
-			frames = append(frames, cardRule)
+			frames = append(frames, ui.CardRule)
 			frames = append(frames, ui.Wrap("Caused by "+board.LastName(e.Type)+": "+e.Value, inner, theme.Dim)...)
 			if len(e.Frames) > 0 {
 				shown(e.Frames[0], false)
@@ -240,9 +240,9 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		}
 	}
 	if len(frames) > 0 {
-		card = append(append(card, cardRule), frames...)
+		card = append(append(card, ui.CardRule), frames...)
 	}
-	return append(cardBox(card, width), after...)
+	return append(ui.CardBox(card, width), after...)
 }
 
 // codeLines: the code around a frame; none known: none.

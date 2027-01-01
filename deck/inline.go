@@ -290,12 +290,12 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	inner := max(width-4, 1)
 	faint := theme.Dim.Faint(true)
 	if r.Agent == "" {
-		return cardBox([]string{faint.Render(gAgents+"  ") + theme.Dim.Render("its agent's gone: nothing to send it")}, width)
+		return ui.CardBox([]string{faint.Render(gAgents+"  ") + theme.Dim.Render("its agent's gone: nothing to send it")}, width)
 	}
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, theme.CardLine, theme.Muted)
+		return m.contextEdge(ui.CardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, theme.CardLine, theme.Muted)
 	}
 	glyph, edge := gAgents+"  ", theme.CardLine
 	if cmd, bash := strings.CutPrefix(text, "!"); bash {
@@ -311,7 +311,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 			lines = append(lines, faint.Render(lead)+strings.TrimRight(part, " "))
 		}
 	}
-	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge, theme.Muted)
+	return m.contextEdge(ui.CardBoxIn(lines, width, edge), r.Session, width, edge, theme.Muted)
 }
 
 func (m *model) promptCard(a *ask, width int) []string {
@@ -322,7 +322,7 @@ func (m *model) promptCard(a *ask, width int) []string {
 	if a.bash {
 		edge = theme.BoxLit
 	}
-	return m.contextEdge(cardBoxIn(a.inputLines(), width, edge), a.session, width, edge, theme.CardLine) // the border lit: the gauge a gap in it
+	return m.contextEdge(ui.CardBoxIn(a.inputLines(), width, edge), a.session, width, edge, theme.CardLine) // the border lit: the gauge a gap in it
 }
 
 // promptPop: the skills listed, over the transcript above.
@@ -331,22 +331,7 @@ func (m *model) promptPop(a *ask, width int) []string {
 	if len(lines) == 0 {
 		return nil
 	}
-	return cardBox(lines, width)
-}
-
-// overPop: pop over content's last lines; short content gets blank lines
-// over it.
-func overPop(content, pop []string, room int) []string {
-	if len(pop) == 0 {
-		return content
-	}
-	out := append([]string{}, content...)
-	for len(out) < min(len(pop), room) {
-		out = append(out, "")
-	}
-	at := max(len(out)-len(pop), 0)
-	copy(out[at:], pop[max(len(pop)-(len(out)-at), 0):])
-	return out
+	return ui.CardBox(lines, width)
 }
 
 // sending: index of the last pending prompt sent, not queued; -1: none.
@@ -379,21 +364,16 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 			lead = gPromptQueued + " "
 		}
 		lines := ui.Wrap(lead+p.text, inner, faint)
-		card := cardBox(lines, width)
+		card := ui.CardBox(lines, width)
 		if i == on {
 			card = m.workingCard(lines, m.thinkingLabel(p.at, 0), width)
 		}
 		if !p.queued {
-			card[0] = cardLabel("sending", width)
+			card[0] = ui.CardLabel("sending", width)
 		}
 		out = append(out, card...)
 	}
 	return out
-}
-
-func cardLabel(label string, width int) string {
-	label = " " + label + " "
-	return theme.CardLine.Render("╭─") + theme.Dim.Render(label) + theme.CardLine.Render(strings.Repeat("─", max(width-3-ui.Width(label), 0))+"╮")
 }
 
 func (m *model) drafted(r *board.Row) bool {

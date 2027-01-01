@@ -3,65 +3,18 @@ package main
 import (
 	"deck/board"
 	"deck/ui"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // Searched as the diff has it: no numbers, no signs, a split line found
 // once. A line too long is found past where it's cut. Noise hidden: counted,
 // not gone to.
 
-// rowText: a text of a row, as searched: its column in its card, how many
-// runes are left out before what's shown.
-type rowText struct {
-	text       string
-	col, room  int
-	skip       int
-	hunk, line int
-	slides     bool
-	again      bool
-	right      bool
-}
-
-// slid: a line shown from further on; path "": none.
-type slid struct {
-	path           string
-	hunk, line, at int
-}
-
-func (s slid) id() string { return fmt.Sprintf("cut:%d:%d:%d", s.hunk, s.line, s.at) }
-
-func slidOf(path, id string) slid {
-	s := slid{path: path}
-	if n, _ := fmt.Sscanf(id, "cut:%d:%d:%d", &s.hunk, &s.line, &s.at); n != 3 || path == "" {
-		return slid{}
-	}
-	return s
-}
-
-const textMark = "text"
-
-func (m *diffMarks) markTexts(row string, texts ...rowText) string {
+func (m *diffMarks) markTexts(row string, texts ...ui.RowText) string {
 	m.texts = append(m.texts, texts)
-	return markFold(textMark+strconv.Itoa(len(m.texts)-1), row)
-}
-
-func tailSkip(s string, room int) int {
-	r := []rune(s)
-	if ui.Width(s) <= room {
-		return 0
-	}
-	skip, wide := len(r), 0
-	for skip > 0 && wide+ui.Width(string(r[skip-1])) <= room-1 {
-		skip--
-		wide += ui.Width(string(r[skip]))
-	}
-	return skip
+	return ui.MarkFold(ui.TextMark+strconv.Itoa(len(m.texts)-1), row)
 }
 
 // headText: a file's head as searched; a rename's from-path too.
@@ -70,79 +23,6 @@ func (f diffFile) headText() string {
 		return f.from + " → " + f.path
 	}
 	return f.path
-}
-
-// occurrences: by runes; matches don't overlap.
-func occurrences(text, q string) []int {
-	if !smartCase(q) {
-		text, q = lowerRunes(text), lowerRunes(q)
-	}
-	var at []int
-	runes := 0 // before from
-	for from := 0; q != ""; {
-		i := strings.Index(text[from:], q)
-		if i < 0 {
-			break
-		}
-		runes += utf8.RuneCountInString(text[from : from+i])
-		at = append(at, runes)
-		runes += utf8.RuneCountInString(q)
-		from += i + len(q)
-	}
-	return at
-}
-
-// textHits: q's matches in a line's texts: those in sight, and those cut
-// (folded).
-func textHits(l searchLine, line int, texts []rowText, q string, shown string) (hits, glow []hit) {
-	size := len([]rune(q))
-	rune_ := func(col int) int {
-		at := 0
-		for i, r := range l.text {
-			if at >= col {
-				return i
-			}
-			at += ansi.StringWidth(string(r))
-		}
-		return len(l.text)
-	}
-	for _, t := range texts {
-		r := []rune(t.text)
-		lead := b2i(t.skip > 0)
-		seen := t.room
-		if lead+ui.Width(string(r[t.skip:])) > t.room {
-			seen--
-		}
-		upTo, cells := t.skip, lead // measured so far; past what's seen: no further
-		for _, o := range occurrences(t.text, q) {
-			h := hit{spans: []hitSpan{{line: line}}, right: t.right}
-			id := ""
-			if t.slides {
-				id = slid{hunk: t.hunk, line: t.line, at: o}.id()
-			}
-			in := false
-			if o >= t.skip && cells <= seen {
-				cells += ui.Width(string(r[upTo:o]))
-				upTo = o
-				from := cells
-				to := from + ui.Width(string(r[o:o+size]))
-				if in = to <= seen; in {
-					h.spans[0].from, h.spans[0].to = rune_(t.col+from), rune_(t.col+to)
-				}
-			}
-			switch {
-			case t.again:
-				if in {
-					glow = append(glow, h)
-				}
-				continue
-			case id != "" && (!in || id == shown):
-				h.fold, h.closed = id, !in
-			}
-			hits = append(hits, h)
-		}
-	}
-	return hits, glow
 }
 
 func (m *model) diffShown() (*board.Row, *rowDiff) {
@@ -155,7 +35,7 @@ func (m *model) diffShown() (*board.Row, *rowDiff) {
 
 func (m *model) searchesDiff() bool {
 	t := m.shownTab()
-	return m.search.searching() != "" && codeTab(t)
+	return m.search.Searching() != "" && codeTab(t)
 }
 
 // searchFile: the file the search opened beside the list; "" none.
@@ -169,7 +49,7 @@ func (m *model) searchFile() string {
 func (m *model) searchView(view codeView) codeView {
 	view.marked = m.searchesDiff()
 	view.open = m.searchFile()
-	view.slid = slidOf(m.search.slidIn, m.searchOpen())
+	view.slid = ui.SlidOf(m.search.slidIn, m.searchOpen())
 	return view
 }
 
@@ -181,7 +61,7 @@ func (m *model) focusPath() string {
 }
 
 // diffFolds: the resolved threads, on their stops' lines.
-func (m *model) diffFolds(q string) []fold {
+func (m *model) diffFolds(q string) []ui.Fold {
 	if !codeTab(m.shownTab()) {
 		return nil
 	}
@@ -191,47 +71,34 @@ func (m *model) diffFolds(q string) []fold {
 			byID[t.ID] = t
 		}
 	}
-	var folds []fold
+	var folds []ui.Fold
 	open := m.talkOpen()
 	for _, st := range m.paneStops {
 		t, ok := byID[st.fold]
 		if !ok {
 			continue
 		}
-		if n := len(folds); n > 0 && folds[n-1].id == st.fold {
-			folds[n-1].to = st.to - m.paneDrop
+		if n := len(folds); n > 0 && folds[n-1].Id == st.fold {
+			folds[n-1].To = st.to - m.paneDrop
 			continue
 		}
-		folds = append(folds, fold{id: st.fold, from: st.from - m.paneDrop, to: st.to - m.paneDrop, n: m.threadMatches(t, q), open: st.fold == open})
+		folds = append(folds, ui.Fold{Id: st.fold, From: st.from - m.paneDrop, To: st.to - m.paneDrop, N: m.threadMatches(t, q), Open: st.fold == open})
 	}
 	return folds
 }
 
 func (m *model) threadMatches(t thread, q string) int {
 	t.Unfolded = true
-	lines, _ := threadInlineStops(t, wide, m.now, time.Time{})
-	return matchesIn(lines, q)
-}
-
-const wide = 100 // wrapped or not, found the same
-
-// matchesIn: lines: wide ones
-func matchesIn(lines []string, q string) int { return len(findAll(searchLines(lines, wide), q)) }
-
-func searchLines(lines []string, width int) []searchLine {
-	out := make([]searchLine, len(lines))
-	for i, l := range lines {
-		out[i] = newSearchLine(l, width)
-	}
-	return out
+	lines, _ := threadInlineStops(t, ui.Wide, m.now, time.Time{})
+	return ui.MatchesIn(lines, q)
 }
 
 func codeMatches(f diffFile, q string) int {
-	n := len(occurrences(f.headText(), q))
+	n := len(ui.Occurrences(f.headText(), q))
 	for _, h := range f.hunks {
-		n += len(occurrences(h.in, q))
+		n += len(ui.Occurrences(h.in, q))
 		for _, l := range ui.LineTexts(h.lines) {
-			n += len(occurrences(l, q))
+			n += len(ui.Occurrences(l, q))
 		}
 	}
 	return n
@@ -252,8 +119,8 @@ func (m *model) talkMatches(f diffFile, threads []thread, q string) int {
 		switch {
 		case t.MarkOnly:
 		case t.Note > 0 && t.Outdated:
-			lines, _ := threadWithCodeStops(t, wide, m.now, time.Time{})
-			n += matchesIn(lines, q)
+			lines, _ := threadWithCodeStops(t, ui.Wide, m.now, time.Time{})
+			n += ui.MatchesIn(lines, q)
 		case onFile(t):
 			n += m.threadMatches(t, q)
 		}
@@ -297,15 +164,15 @@ const (
 	lineAfter  = 1 << 30
 )
 
-func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string) (hits, glow []hit) {
+func (m *model) diffHits(r *board.Row, d *rowDiff, lines []ui.SearchLine, q string) (hits, glow []ui.Hit) {
 	s := &m.search
 	counts := m.diffCounts(r, d, q)
 	texts := m.tabCache.marks.texts
-	drawn := findAll(lines, q)
-	var all []hit
+	drawn := ui.FindAll(lines, q)
+	var all []ui.Hit
 	at := 0
 	for i, l := range lines {
-		k, ok := strings.CutPrefix(l.fold, textMark)
+		k, ok := strings.CutPrefix(l.Fold, ui.TextMark)
 		if !ok {
 			continue
 		}
@@ -313,25 +180,25 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string)
 		if err != nil || n >= len(texts) {
 			continue
 		}
-		for at < len(drawn) && drawn[at].spans[0].line < i {
+		for at < len(drawn) && drawn[at].Spans[0].Line < i {
 			all = append(all, drawn[at])
 			at++
 		}
-		h, g := textHits(l, i, texts[n], q, m.searchOpen())
+		h, g := ui.TextHits(l, i, texts[n], q, m.searchOpen())
 		all, glow = append(all, h...), append(glow, g...)
 	}
 	all = append(all, drawn[at:]...)
 	folds := m.diffFolds(q)
-	all, more := withFolds(all, folds)
+	all, more := ui.WithFolds(all, folds)
 	glow = append(glow, more...)
 	for i := range all { // a cut line's: found again as folds are
-		if all[i].fold == "" {
-			all[i].k = 0
+		if all[i].Fold == "" {
+			all[i].K = 0
 		}
 	}
 	closed := func(path string, line int) {
 		for range counts[path] {
-			hits = append(hits, hit{spans: []hitSpan{{line: line}}, file: path, closed: true, shut: true})
+			hits = append(hits, ui.Hit{Spans: []ui.HitSpan{{Line: line}}, File: path, Closed: true, Shut: true})
 		}
 	}
 	hidden := m.drawnNoise
@@ -345,10 +212,10 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string)
 			case f.path == here:
 				past = true
 				for _, h := range all {
-					if len(m.paneFiles) > 0 && h.spans[0].line > m.paneFiles[0].bottom {
+					if len(m.paneFiles) > 0 && h.Spans[0].Line > m.paneFiles[0].bottom {
 						break
 					}
-					h.file = here
+					h.File = here
 					hits = append(hits, h)
 				}
 			case ranged:
@@ -361,17 +228,17 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string)
 	} else {
 		k := 0
 		for _, f := range m.paneFiles {
-			for k < len(all) && all[k].spans[0].line < f.top {
+			for k < len(all) && all[k].Spans[0].Line < f.top {
 				k++
 			}
 			if f.line {
 				closed(f.path, f.top+1)
 			}
-			for ; k < len(all) && all[k].spans[0].line <= f.bottom; k++ {
+			for ; k < len(all) && all[k].Spans[0].Line <= f.bottom; k++ {
 				if h := all[k]; f.line {
 					glow = append(glow, h)
 				} else {
-					h.file = f.path
+					h.File = f.path
 					hits = append(hits, h)
 				}
 			}
@@ -386,20 +253,20 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string)
 
 // openFile: opens h's file, full screen or beside the list. Reports whether
 // anything changed.
-func (m *model) openFile(h hit, folding bool) bool {
+func (m *model) openFile(h ui.Hit, folding bool) bool {
 	s := &m.search
 	if m.focused() {
-		if h.file == "" || h.file == m.focusPath() {
+		if h.File == "" || h.File == m.focusPath() {
 			return false
 		}
-		m.focusOnFile(h.file)
+		m.focusOnFile(h.File)
 		return true
 	}
 	was := m.searchFile()
 	switch {
-	case h.shut:
-		s.openFile = h.file
-	case folding && was != "" && h.file != was:
+	case h.Shut:
+		s.openFile = h.File
+	case folding && was != "" && h.File != was:
 		s.openFile = ""
 	default:
 		return false
@@ -447,8 +314,8 @@ func (m *model) searchFromHere() {
 }
 
 // cursorTo: reports whether the cursor moved, so the tab is drawn again.
-func (m *model) cursorTo(h hit) bool {
-	line := h.spans[0].line + m.paneDrop
+func (m *model) cursorTo(h ui.Hit) bool {
+	line := h.Spans[0].Line + m.paneDrop
 	onStop := func() (stop, int) {
 		for i, st := range m.paneStops {
 			if st.key != "" && line >= st.from && line < st.to {
@@ -473,7 +340,7 @@ func (m *model) cursorTo(h hit) bool {
 				if code.at >= line && !(code.file && c.anchor >= 0) {
 					c.at, c.stop = k, ""
 					if code.split && code.at == line {
-						c.right = h.right
+						c.right = h.Right
 					}
 					break
 				}
