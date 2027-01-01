@@ -266,30 +266,57 @@ func (m *model) baseMark(r *board.Row) string {
 	return glyphs.Stack + " "
 }
 
-func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
-	// The selection shows by its mark alone. A blinking row glows, all but
-	// its mark, with the theme's colors; without them, it fades every other
-	// second. In the focus view, others' work to review fades too, mine lit.
-	fade := r.Faded || r.Blink && !theme.Glows() && m.now.Unix()%2 == 1 || m.mode == nextMode && r.Group == board.Review ||
-		m.mode != archiveMode && m.mode != projectsMode && m.put(r) || // for a row under it
-		m.held != nil && m.held.stray && m.underHeld(r) // held where it no longer belongs, the rows under it too.
-	g := m.shippedGlow(r)
-	paint := func(s lipgloss.Style, t string) string {
-		s = theme.Glowed(s, g)
-		if fade {
-			s = s.Faint(true)
-		}
-		return s.Render(t)
-	}
-	// A face: its glyph, drawn over two cells
-	named := func(name string) string {
-		f, ok := faces[name]
-		return paintFace(paint, f, ok)
-	}
+// ink: what a row's drawn in, over each part's own style
+type ink struct {
+	glow  theme.Glow
+	faint bool
+}
 
-	// Its dot: the active pill's color on the selected row, else lit on rows
-	// needing me, as faint as its lines on the others; cyan on rows a reload
-	// just changed
+func (k ink) paint(s lipgloss.Style, t string) string {
+	s = theme.Glowed(s, k.glow)
+	if k.faint {
+		s = s.Faint(true)
+	}
+	return s.Render(t)
+}
+
+// named: a face: its glyph, drawn over two cells
+func (k ink) named(name string) string {
+	f, ok := faces[name]
+	return paintFace(k.paint, f, ok)
+}
+
+// inkOf: the selection shows by its mark alone. A blinking row glows, all but
+// its mark, with the theme's colors; without them, it fades every other
+// second. In the focus view, others' work to review fades too, mine lit.
+func (m *model) inkOf(r *board.Row) ink {
+	return ink{glow: m.shippedGlow(r), faint: r.Faded || r.Blink && !theme.Glows() && m.now.Unix()%2 == 1 || m.mode == nextMode && r.Group == board.Review ||
+		m.mode != archiveMode && m.mode != projectsMode && m.put(r) || // for a row under it
+		m.held != nil && m.held.stray && m.underHeld(r)} // held where it no longer belongs, the rows under it too.
+}
+
+func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
+	k := m.inkOf(r)
+	pin := m.rowPins(r, k)
+	// Two glyphs need no space between: each is drawn over two cells
+	gap := " "
+	if faced(r) && pin != "" {
+		gap = ""
+	}
+	left := " " + m.rowTree(r, selected) + " " + m.rowFace(r, k, c.lead) + gap
+	right := "  " + ui.PadLeft(k.paint(theme.Dim, m.baseMark(r))+m.marks(r, k.faint, m.pulsing, k.glow), c.ind) + " " + ui.PadLeft(m.rowTime(r, k), c.time)
+	titleW := max(width-ui.Width(left)-ui.Width(right)-1, 8)
+	line := left + ui.Pad(pin+m.rowTitle(r, k, titleW-ui.Width(pin)), titleW) + right
+	if selected {
+		line = ui.Shade(line, width, theme.CursorRow)
+	}
+	return line
+}
+
+// rowTree: its branch, and its dot: the active pill's color on the selected
+// row, else lit on rows needing me, as faint as its lines on the others; cyan
+// on rows a reload just changed
+func (m *model) rowTree(r *board.Row, selected bool) string {
 	branch, dot := m.treeMark(r)
 	switch {
 	case selected:
@@ -302,107 +329,105 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if branch != "" { // as faint on a faded row: a line runs through several
 		branch = theme.CardLine.Render(branch)
 	}
+	return branch + dot
+}
 
-	size := ""
+// rowFace: what it is and how it does, in lead cells
+func (m *model) rowFace(r *board.Row, k ink, lead int) string {
+	switch {
+	case m.syncing[syncKey(r)] > 0 && !m.pushing(r): // refreshed alone
+		return ui.Pad(m.spin.View(), lead)
+	case r.Issue != nil:
+		f, ok := issueFace(r)
+		return ui.Pad(paintFace(k.paint, f, ok), lead)
+	case r.Ticket != nil:
+		return ui.Pad(k.named(r.CI), lead)
+	case r.Child && !prRow(r):
+		return strings.Repeat(" ", lead)
+	case r.Number != 0:
+		f, ok := prFace(r)
+		lit := k.paint
+		if checksRunning(r) { // on a faded row too, where a faint blue reads as grey
+			lit = func(s lipgloss.Style, t string) string { return m.pulsing(s).Render(t) }
+		}
+		return ui.Pad(paintFace(lit, f, ok), lead)
+	}
+	return ui.Pad(k.paint(theme.Dim, m.projectMark(r)), lead)
+}
+
+// rowPins: the glyphs before its title
+func (m *model) rowPins(r *board.Row, k ink) string {
+	pin := ""
 	if r.Sized {
 		s := board.PrSize(r.Add, r.Del)
 		st := sizeStyles[s]
 		if r.PlainSize {
 			st = theme.Plain()
 		}
-		size = paint(st, glyphs.Sizes[s]+" ")
+		pin = k.paint(st, glyphs.Sizes[s]+" ")
 	}
-
-	var num string
-	switch {
-	case m.syncing[syncKey(r)] > 0 && !m.pushing(r): // refreshed alone
-		num = ui.Pad(m.spin.View(), c.lead)
-	case r.Issue != nil:
-		f, ok := issueFace(r)
-		num = ui.Pad(paintFace(paint, f, ok), c.lead)
-	case r.Ticket != nil:
-		num = ui.Pad(named(r.CI), c.lead)
-	case r.Child && !prRow(r):
-		num = strings.Repeat(" ", c.lead)
-	case r.Number != 0:
-		f, ok := prFace(r)
-		lit := paint
-		if checksRunning(r) { // on a faded row too, where a faint blue reads as grey
-			lit = func(s lipgloss.Style, t string) string { return m.pulsing(s).Render(t) }
-		}
-		num = ui.Pad(paintFace(lit, f, ok), c.lead)
-	default:
-		num = ui.Pad(paint(theme.Dim, m.projectMark(r)), c.lead)
-	}
-	title := r.Title
-	if r.Child && r.Issue == nil && r.Ticket == nil && !prRow(r) {
-		title = r.Project + " — " + title
-	}
-
-	pin := size
 	if r.Ticket != nil && r.Review != "" && r.Review != "NO_PRIORITY" {
-		pin = named(r.Review)
+		pin = k.named(r.Review)
 	}
 	if m.noteOf(r) != "" {
-		pin = paint(theme.Dim, gAnnotation+" ") + pin
+		pin = k.paint(theme.Dim, gAnnotation+" ") + pin
 	}
 	if r.Main {
-		pin += paint(theme.Dim, glyphs.Main+" ")
+		pin += k.paint(theme.Dim, glyphs.Main+" ")
 	}
 	if r.Bot {
-		pin += paint(theme.Dim, gAppUser+" ")
+		pin += k.paint(theme.Dim, gAppUser+" ")
 	}
 	// A ticket's delegate, an agent: its glyph alone (its name in the Ticket
 	// tab), in its session's color
 	if t := r.Ticket; t != nil && t.Delegate != "" {
-		pin += paint(sessionStyle(t.Session), gAppUser+" ")
+		pin += k.paint(sessionStyle(t.Session), gAppUser+" ")
 	}
-	// Two glyphs need no space between: each is drawn over two cells
-	gap := " "
-	if faced(r) && pin != "" {
-		gap = ""
+	return pin
+}
+
+func (m *model) rowTime(r *board.Row, k ink) string {
+	if r.Leaving > 0 { // lit on its faded row while it runs
+		if m.cursorOn(r) {
+			return theme.Dim.Render(gPaused + " " + timeLeft(r.Leaving))
+		}
+		return theme.Yellow.Render(gLeaving + " " + timeLeft(r.Leaving))
 	}
-	left := " " + branch + dot + " " + num + gap
 	since := m.timeOf(r)
-	if m.mode == nextMode && r.Leaving == 0 {
+	if m.mode == nextMode {
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
 	waited, late := tints[r.Tint] // a review kept waiting
 	if !late {
 		waited = theme.Dim
 	}
-	since = paint(waited, since)
-	if r.Leaving > 0 { // lit on its faded row while it runs
-		since = theme.Yellow.Render(gLeaving + " " + timeLeft(r.Leaving))
-		if m.cursorOn(r) {
-			since = theme.Dim.Render(gPaused + " " + timeLeft(r.Leaving))
-		}
+	return k.paint(waited, since)
+}
+
+// rowTitle: room: the cells it and its author have
+func (m *model) rowTitle(r *board.Row, k ink, room int) string {
+	title := r.Title
+	if r.Child && r.Issue == nil && r.Ticket == nil && !prRow(r) {
+		title = r.Project + " — " + title
 	}
-	right := "  " + ui.PadLeft(paint(theme.Dim, m.baseMark(r))+m.marks(r, fade, m.pulsing, g), c.ind) + " " + ui.PadLeft(since, c.time)
-	titleW := max(width-ui.Width(left)-ui.Width(right)-1, 8)
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
-	ts := theme.Plain()
+	style := theme.Plain()
 	own := ownRow(r)
 	if f, ok := agentFace(own); ok && own.Agent != "idle" {
-		ts = f.style
+		style = f.style
 	} else if m.eggFor(own) == eggFailed {
-		ts = theme.Red
+		style = theme.Red
 	}
 	if r.Italic {
-		ts = ts.Italic(true)
+		style = style.Italic(true)
 	}
 	by := ""
-	if r.Author != "" && titleW-ui.Width(pin)-ui.Width(r.Author)-3 >= 8 {
-		by = " " + paint(theme.Dim, "("+r.Author+")")
+	if r.Author != "" && room-ui.Width(r.Author)-3 >= 8 {
+		by = " " + k.paint(theme.Dim, "("+r.Author+")")
 	}
-	room := titleW - ui.Width(pin) - ui.Width(by)
-	title = ui.Slide(title, m.filterWords(), room)
-	line := left + ui.Pad(pin+paint(ts, ui.Cut(title, room))+by, titleW) + right
-	if selected {
-		line = ui.Shade(line, width, theme.CursorRow)
-	}
-	return line
+	room -= ui.Width(by)
+	return k.paint(style, ui.Cut(ui.Slide(title, m.filterWords(), room), room)) + by
 }
 
 // prFace: a pull request's face: what matters most about it as the glyph (its
