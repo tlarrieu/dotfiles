@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
+	"deck/glyphs"
 )
 
 // checkedOut: the selected row, in a directory of its own, a.rb in it
@@ -343,5 +346,185 @@ func TestNvimGitOverAgent(t *testing.T) {
 				t.Error("closed")
 			}
 		})
+	}
+}
+
+// jobsModel: neovim's jobs stubbed: those run, each suspended at once, or
+// over (over)
+func jobsModel(t *testing.T) (m *model, s *stubs, ran *[]*nvimJob, over *bool) {
+	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	m, s = demoModel(t)
+	ran, over = new([]*nvimJob), new(bool)
+	m.job = func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
+		*ran = append(*ran, j)
+		return func() tea.Msg { return done(!*over, nil) }
+	}
+	return m, s, ran, over
+}
+
+// ready: neovim told to run in dir, on what open opens
+func ready(m *model, dir string, open ...string) {
+	_, cmd := m.Update(nvimReady{running: running{Dir: dir, Line: []string{"fish", "-c", "nvim $argv", "--"}, Open: open}})
+	drain(m, cmd)
+}
+
+// t gets the same one back, on the file asked; once it's over, a new one
+func TestNvimSuspended(t *testing.T) {
+	m, _, ran, over := jobsModel(t)
+	ready(m, "/w/one", "drop a.rb")
+	if m.nvimUp || len(m.nvims) != 1 || !strings.Contains(m.note, "suspended in one") {
+		t.Fatalf("up %v, %d kept, told %q", m.nvimUp, len(m.nvims), m.note)
+	}
+	first := (*ran)[0]
+	if args := first.cmd.Args; args[len(args)-2] != "--listen" || args[len(args)-1] != first.sock {
+		t.Errorf("not listening: %q", args)
+	}
+	ready(m, "/w/two")
+	if len(m.nvims) != 2 || (*ran)[1] == first {
+		t.Fatalf("elsewhere: %d kept", len(m.nvims))
+	}
+	opened := ""
+	run := m.job
+	m.job = func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
+		opened = strings.Join(j.open, "|")
+		return run(j, done)
+	}
+	ready(m, "/w/one", "drop +3 b.rb")
+	if (*ran)[2] != first || opened != "drop +3 b.rb" || len(m.nvims) != 2 {
+		t.Errorf("back: the same %v, on %q, %d kept", (*ran)[2] == first, opened, len(m.nvims))
+	}
+	press(m, "ctrl+z") // a box discarded brought back alone
+	if len(*ran) != 3 {
+		t.Error("ctrl+z in deck: neovim run")
+	}
+	*over = true
+	ready(m, "/w/one")
+	if opened != "" {
+		t.Errorf("back on no file: on %q", opened)
+	}
+	if len(m.nvims) != 1 || m.nvims[0].dir != "/w/two" {
+		t.Errorf("over: %d kept", len(m.nvims))
+	}
+	ready(m, "/w/one")
+	if (*ran)[4] == first {
+		t.Error("over, run again")
+	}
+}
+
+// One a row: ctrl+s in the one suspended there shows fugitive's status over
+// what it has
+func TestNvimSuspendedGit(t *testing.T) {
+	m, s, ran, _ := jobsModel(t)
+	var opened []string
+	run := m.job
+	m.job = func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
+		opened = j.open
+		return run(j, done)
+	}
+	sh := m.sh
+	m.sh = func(fn string, args ...string) (string, error) {
+		if fn != "nvim_at" {
+			return sh(fn, args...)
+		}
+		_, _ = sh(fn, args...)
+		r, err := nvimAt(args)
+		out, _ := json.Marshal(r)
+		return string(out), err
+	}
+	pickKey(t, m, "agent:1")
+	m.selected().Dir = t.TempDir()
+	for _, keys := range [][2]string{{"t", "ctrl+s"}, {"ctrl+s", "t"}} {
+		*ran, m.nvims = nil, nil
+		press(m, keys[0])
+		press(m, keys[1])
+		if len(*ran) != 2 || (*ran)[0] != (*ran)[1] || len(m.nvims) != 1 {
+			t.Errorf("%s then %s: %d run, %d kept", keys[0], keys[1], len(*ran), len(m.nvims))
+		}
+		if git := len(opened) > 0 && opened[0] == "below Git"; git != (keys[1] == "ctrl+s") {
+			t.Errorf("%s then %s: on %q", keys[0], keys[1], opened)
+		}
+	}
+	*ran, m.nvims = nil, nil
+	pickKey(t, m, "pr:acme/api#4127")
+	m.selected().Dir, m.selected().Session = "", ""
+	own := t.TempDir()
+	_, cmd := m.Update(nvimReady{running: running{Dir: own, Line: []string{"fish"}, PR: "acme/api#4127"}})
+	drain(m, cmd)
+	press(m, "ctrl+s")
+	press(m, "t")
+	if len(*ran) != 3 || (*ran)[2] != (*ran)[0] || (*ran)[1] != (*ran)[0] || !strings.HasSuffix(s.lastOf("nvim_at"), " "+own) {
+		t.Errorf("the pull request's own: %d run, last %q", len(*ran), s.lastOf("nvim_at"))
+	}
+}
+
+// q, with neovims suspended, is told first.
+func TestNvimSuspendedQuit(t *testing.T) {
+	m, _, _, _ := jobsModel(t)
+	ready(m, "/w/one")
+	quits := func() bool {
+		cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+		if cmd == nil {
+			return false
+		}
+		_, ok := cmd().(tea.QuitMsg)
+		return ok
+	}
+	if quits() || !strings.Contains(m.note, "suspended in one") {
+		t.Errorf("q: quit, or told %q", m.note)
+	}
+	if !quits() {
+		t.Error("q again: not quit")
+	}
+	m.quitBy = time.Now().Add(-time.Second)
+	if quits() {
+		t.Error("q long after: quit untold")
+	}
+}
+
+// In the list, on the rows t goes back to one from: its checkout's, the pull
+// request its worktree was taken for
+func TestNvimSuspendedRows(t *testing.T) {
+	m, _, _, over := jobsModel(t)
+	marked := func() (out []string) {
+		for i, r := range m.visible {
+			line := strings.Split(ansi.Strip(m.row(r, m.measure(), 120, i == m.cursor)), "\n")[0]
+			if strings.Contains(line, glyphs.Nvim) {
+				out = append(out, r.Key)
+			}
+		}
+		return out
+	}
+	pickKey(t, m, "agent:1")
+	dir := t.TempDir()
+	m.selected().Dir = dir
+	if got := marked(); len(got) != 0 {
+		t.Fatalf("none suspended: on %q", got)
+	}
+	ready(m, dir)
+	if got := marked(); !slices.Equal(got, []string{"agent:1"}) {
+		t.Errorf("its checkout's: on %q", got)
+	}
+	*over = true
+	ready(m, dir)
+	if got := marked(); len(got) != 0 {
+		t.Errorf("over: on %q", got)
+	}
+	*over = false
+	m.nvims = nil
+	pickKey(t, m, "pr:acme/api#4127")
+	m.selected().Dir, m.selected().Session = "", ""
+	_, cmd := m.Update(nvimReady{running: running{Dir: t.TempDir(), Line: []string{"fish"}, PR: "acme/api#4127"}})
+	drain(m, cmd)
+	// the checkout under it too: not on this machine, t there the pull
+	// request's
+	if got := marked(); !slices.Equal(got, []string{"pr:acme/api#4127", "place:1"}) {
+		t.Errorf("the pull request's own: on %q", got)
+	}
+}
+
+func TestVimExecute(t *testing.T) {
+	if got, want := vimExecute([]string{"a", "drop it's"}), "execute(['a','drop it''s'])"; got != want {
+		t.Errorf("%s, want %s", got, want)
 	}
 }

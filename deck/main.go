@@ -232,7 +232,7 @@ func main() {
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
 	if !*demo {
 		give := lender(p, out)
-		m.exec, m.job = lend(give), jobRunner(give)
+		m.exec, m.job = lend(give), nvimRunner(give)
 		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
 	}
 	ui.Pics.Wake = func() { p.Send(ui.PicsWantedMsg{}) }

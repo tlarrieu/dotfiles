@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/glyphs"
 	"deck/source"
+	"deck/theme"
 )
 
 // t: neovim where the row's checked out, in deck's own terminal, whatever's
@@ -158,6 +161,141 @@ func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {
 		m.failed("nvim: %v", msg.err)
 	}
 	return tea.EnableMouseCellMotion
+}
+
+// A neovim suspended (ctrl+z in it) is kept as a shell's job: t goes back to
+// it, ctrl+s shows fugitive's status over what it had; ctrl+, to the settings'
+// own. Deck quitting: they go too, once told (my nvim keeps no swap file:
+// what's unsaved is lost)
+
+// nvimJob: a neovim of deck's, with what runs it (fish, deck agent hold)
+type nvimJob struct {
+	suspendable
+	dir  string
+	pr   string   // the pull request its worktree was taken for
+	sock string   // its server's, to tell it what to open ("": none)
+	open []string // the Ex commands it's told on its way back
+
+	settings bool // on deck's settings (ctrl+,): no row's, dir ""
+}
+
+// where: what it's told as, and the key back to it
+func (j *nvimJob) where() (name, key string) {
+	if j.settings {
+		return "deck's settings", "ctrl+,"
+	}
+	return filepath.Base(j.dir), "t there"
+}
+
+// newJob: r's neovim, not started yet, listening on a socket of its own
+func newJob(r running) *nvimJob {
+	j := &nvimJob{dir: r.Dir, pr: r.PR}
+	line := r.Line
+	if run := os.Getenv("XDG_RUNTIME_DIR"); run != "" {
+		j.sock = filepath.Join(run, fmt.Sprintf("deck-nvim-%d-%d", os.Getpid(), time.Now().UnixNano()))
+		line = append(line[:len(line):len(line)], "--listen", j.sock) // its arguments last, held or not
+	}
+	j.suspendable = newSuspendable(r.Dir, line)
+	j.resumed = j.tell
+	return j
+}
+
+// tell: its server told what to open, the files an agent wrote meanwhile
+// read anew first. Nothing answering (a prompt up): left as it is
+func (j *nvimJob) tell() {
+	if j.sock == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "nvim", "--server", j.sock, "--remote-expr", vimExecute(append([]string{"silent! checktime"}, j.open...))).Run()
+}
+
+func vimExecute(cmds []string) string {
+	quoted := make([]string, len(cmds))
+	for i, c := range cmds {
+		quoted[i] = "'" + strings.ReplaceAll(c, "'", "''") + "'"
+	}
+	return "execute([" + strings.Join(quoted, ",") + "])"
+}
+
+type nvimStopped struct{ job *nvimJob }
+
+// suspendedIn: the neovim suspended in dir (nil: none)
+func (m *model) suspendedIn(dir string) *nvimJob {
+	for _, j := range m.nvims {
+		if !j.settings && j.dir == dir {
+			return j
+		}
+	}
+	return nil
+}
+
+// suspendedOn: the neovim that t and ctrl+s on r go back to, one a row: its
+// checkout or pull request's worktree. The last one suspended (nil: none)
+func (m *model) suspendedOn(r *board.Row) *nvimJob {
+	if r == nil || len(m.nvims) == 0 {
+		return nil
+	}
+	dirs, pr := []string{m.checkoutOf(r)}, ""
+	if dir := nvimDir(r); dirExists(dir) {
+		dirs = append(dirs, dir)
+	} else if p := detailRow(r); r.Issue == nil && r.Ticket == nil && p != nil && prRow(p) {
+		pr = prName(p)
+	}
+	for _, j := range slices.Backward(m.nvims) {
+		if j.settings { // (a row checked out nowhere: dir "" too)
+			continue
+		}
+		if slices.Contains(dirs, j.dir) || pr != "" && j.pr == pr {
+			return j
+		}
+	}
+	return nil
+}
+
+func (m *model) runJob(j *nvimJob) tea.Cmd {
+	var left []*nvimJob
+	for _, o := range m.nvims {
+		if o != j {
+			left = append(left, o)
+		}
+	}
+	m.nvims = left
+	m.nvimUp, m.nvimSince, m.title = true, time.Now(), nvimTitle
+	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.job(j, func(stopped bool, err error) tea.Msg {
+		if stopped {
+			return nvimStopped{j}
+		}
+		return nvimOver{err}
+	}))
+}
+
+func (m *model) gotNvimStopped(msg nvimStopped) tea.Cmd {
+	cmd := m.gotNvimOver(nvimOver{})
+	msg.job.open = nil
+	m.nvims = append(m.nvims, msg.job)
+	name, key := msg.job.where()
+	m.say("Neovim suspended in %s · %s: back to it", name, key)
+	return cmd
+}
+
+// jobsMark: the neovims suspended, on the bottom line ("": none)
+func (m *model) jobsMark() string {
+	switch n := len(m.nvims); n {
+	case 0:
+		return ""
+	case 1:
+		return theme.Green.Render(glyphs.Nvim)
+	default:
+		return theme.Green.Render(glyphs.Nvim + " " + itoa(n))
+	}
+}
+
+// nvimRunner: what m.job is
+func nvimRunner(give func(func() error) error) func(*nvimJob, func(bool, error) tea.Msg) tea.Cmd {
+	run := suspendRunner(give)
+	return func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd { return run(&j.suspendable, done) }
 }
 
 // nvimSpot: where t opens a file: its path at line (the new code's), its old
