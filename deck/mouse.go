@@ -150,3 +150,37 @@ func (m *model) boxMouse(msg tea.MouseMsg) bool {
 	s, in := m.inBox()
 	return s != nil && s.Mouse(in, m.boxAt, msg, wheelLines)
 }
+
+func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
+	if m.boxMouse(msg) {
+		return nil
+	}
+	if m.peekShown() != nil && !m.peekDialog() {
+		return m.peekMouse(msg)
+	}
+	if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) {
+		return m.pickerMouse(msg)
+	}
+	if cmd, handled := m.selectMouse(msg); handled {
+		return cmd
+	}
+	if open := m.clickPic(msg); open != nil {
+		return open
+	}
+	m.scrolled = false
+	if m.wheel(msg) { // fetched once it rests
+		if m.scrolled {
+			m.gen--
+		}
+		if m.dragging() {
+			m.picking.Scrolled = true
+		}
+		m.wheelSeq++
+		seq := m.wheelSeq
+		return tea.Tick(wheelRest, func(time.Time) tea.Msg { return wheelRestMsg(seq) })
+	}
+	if !m.click(msg) {
+		return nil
+	}
+	return tea.Batch(m.pollTranscript(), m.fetchDetails())
+}

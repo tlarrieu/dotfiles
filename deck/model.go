@@ -750,16 +750,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case touchedMsg:
 		return m, m.gotTouched(msg)
 	case settingsMsg:
-		s := settings.Load() // mine, edited: at once
-		m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
-		if time.Since(m.ownSettings) < 2*time.Second { // deck's own: applied already
-			return m, nil
-		}
-		if m.refreshing { // its trackers may have read them before: run again once over
-			m.refreshAgain = true
-			return m, m.reload
-		}
-		return m, tea.Batch(m.reload, m.refreshAll())
+		return m, m.gotSettings()
 	case signedInMsg:
 		return m, m.signedIn(msg.err)
 	case refreshedMsg:
@@ -769,17 +760,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.refreshAll()
 		}
 	case syncedMsg:
-		if len(msg.failed) > 0 { // its last known state kept: said, as the status line does after r
-			m.failed("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
-		}
-		if !msg.edit {
-			if msg.held {
-				m.editListed(msg.key)
-			}
-			m.release(msg.key) // listed now (its row reloads from the caches refreshed)
-			return m, m.staleRow(msg.key)
-		}
-		m.editListed(msg.key) // the edit, no longer
+		return m, m.gotSynced(msg)
 	case described:
 		return m, m.gotDescribed(msg)
 	case nvimReady:
@@ -796,55 +777,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.unspawned = m.readUnspawned()
 	case doneMsg:
-		m.untouch(msg.touched)
-		if msg.failed && msg.undo != nil {
-			msg.undo()
-		}
-		if !msg.failed && msg.saved != nil {
-			msg.saved()
-		}
-		if msg.failed {
-			m.failed("%s", msg.note)
-		} else if msg.nothing {
-			m.say("%s", msg.note)
-		} else if msg.note != "" {
-			m.told("%s", msg.note)
-		}
-		if !msg.failed && msg.reviewed != "" {
-			m.linger(msg.reviewed)
-		}
-		var marked tea.Cmd
-		if !msg.failed {
-			marked = m.markCode(msg.seen)
-		} else if msg.back != nil {
-			marked = msg.back()
-		}
-		if !msg.failed && msg.edit != nil && !msg.shown { // on its row at once, until listed
-			m.awaitTrackers(msg.key)
-			m.editRows(msg.key, msg.edit)
-		}
-		// a saved edit is held until its trackers have caught up
-		if msg.failed || len(msg.rerun) == 0 {
-			if !msg.failed && msg.edit != nil {
-				m.editListed(msg.key)
-			}
-			m.release(msg.key)
-			return m, marked
-		}
-		rerun, key := m.refresh(msg.rerun...), msg.key
-		synced := func(edit bool) tea.Cmd {
-			return func() tea.Msg {
-				done, _ := rerun().(refreshedMsg)
-				return syncedMsg{key: key, edit: edit, held: msg.held, failed: done.failed}
-			}
-		}
-		if msg.edit != nil && !msg.held { // saved: its details too, as they are now
-			m.release(key)
-			return m, tea.Batch(synced(true), m.staleRow(key), marked)
-		}
-		// Before its trackers are over, to show at once, and after: what
-		// they tell may change them (a merge group's commit, say)
-		return m, tea.Batch(m.startSpinner(), synced(false), m.staleRow(key), marked)
+		return m, m.gotDone(msg)
 	case listMsg:
 		m.gotList(msg)
 	case reviewersMsg:
@@ -902,37 +835,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case peekHeadMsg:
 		m.gotPeekHead(msg)
 	case tea.MouseMsg:
-		if m.boxMouse(msg) {
-			return m, nil
-		}
-		if m.peekShown() != nil && !m.peekDialog() {
-			return m, m.peekMouse(msg)
-		}
-		if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) {
-			return m, m.pickerMouse(msg)
-		}
-		if cmd, handled := m.selectMouse(msg); handled {
-			return m, cmd
-		}
-		if open := m.clickPic(msg); open != nil {
-			return m, open
-		}
-		m.scrolled = false
-		if m.wheel(msg) { // fetched once it rests
-			if m.scrolled {
-				m.gen--
-			}
-			if m.dragging() {
-				m.picking.Scrolled = true
-			}
-			m.wheelSeq++
-			seq := m.wheelSeq
-			return m, tea.Tick(wheelRest, func(time.Time) tea.Msg { return wheelRestMsg(seq) })
-		}
-		if !m.click(msg) {
-			return m, nil
-		}
-		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
+		return m, m.mouse(msg)
 	case commentedMsg:
 		return m, m.gotCommented(msg)
 	case wheelRestMsg:
@@ -957,20 +860,104 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	default:
-		// The focused input's own (the clipboard ctrl+v read): back to it
-		var cmd tea.Cmd
-		switch p := m.peekShown(); {
-		case p != nil && p.search.Typing:
-			m.inPeek(p, func() { cmd = m.searchInput(msg) })
-		case m.ask != nil:
-			cmd = m.ask.Update(msg)
-		case m.filtering:
-			m.filter, cmd = m.filter.Update(msg)
-			m.typed()
-		case m.search.Typing:
-			cmd = m.searchInput(msg)
-		}
-		return m, cmd
+		return m, m.toInput(msg)
 	}
 	return m, nil
+}
+
+func (m *model) gotSettings() tea.Cmd {
+	s := settings.Load() // mine, edited: at once
+	m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
+	if time.Since(m.ownSettings) < 2*time.Second { // deck's own: applied already
+		return nil
+	}
+	if m.refreshing { // its trackers may have read them before: run again once over
+		m.refreshAgain = true
+		return m.reload
+	}
+	return tea.Batch(m.reload, m.refreshAll())
+}
+
+func (m *model) gotSynced(msg syncedMsg) tea.Cmd {
+	if len(msg.failed) > 0 { // its last known state kept: said, as the status line does after r
+		m.failed("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
+	}
+	if !msg.edit {
+		if msg.held {
+			m.editListed(msg.key)
+		}
+		m.release(msg.key) // listed now (its row reloads from the caches refreshed)
+		return m.staleRow(msg.key)
+	}
+	m.editListed(msg.key) // the edit, no longer
+	return nil
+}
+
+func (m *model) gotDone(msg doneMsg) tea.Cmd {
+	m.untouch(msg.touched)
+	if msg.failed && msg.undo != nil {
+		msg.undo()
+	}
+	if !msg.failed && msg.saved != nil {
+		msg.saved()
+	}
+	if msg.failed {
+		m.failed("%s", msg.note)
+	} else if msg.nothing {
+		m.say("%s", msg.note)
+	} else if msg.note != "" {
+		m.told("%s", msg.note)
+	}
+	if !msg.failed && msg.reviewed != "" {
+		m.linger(msg.reviewed)
+	}
+	var marked tea.Cmd
+	if !msg.failed {
+		marked = m.markCode(msg.seen)
+	} else if msg.back != nil {
+		marked = msg.back()
+	}
+	if !msg.failed && msg.edit != nil && !msg.shown { // on its row at once, until listed
+		m.awaitTrackers(msg.key)
+		m.editRows(msg.key, msg.edit)
+	}
+	// a saved edit is held until its trackers have caught up
+	if msg.failed || len(msg.rerun) == 0 {
+		if !msg.failed && msg.edit != nil {
+			m.editListed(msg.key)
+		}
+		m.release(msg.key)
+		return marked
+	}
+	rerun, key := m.refresh(msg.rerun...), msg.key
+	synced := func(edit bool) tea.Cmd {
+		return func() tea.Msg {
+			done, _ := rerun().(refreshedMsg)
+			return syncedMsg{key: key, edit: edit, held: msg.held, failed: done.failed}
+		}
+	}
+	if msg.edit != nil && !msg.held { // saved: its details too, as they are now
+		m.release(key)
+		return tea.Batch(synced(true), m.staleRow(key), marked)
+	}
+	// Before its trackers are over, to show at once, and after: what
+	// they tell may change them (a merge group's commit, say)
+	return tea.Batch(m.startSpinner(), synced(false), m.staleRow(key), marked)
+}
+
+// toInput: msg: the focused input's own (the clipboard ctrl+v read): back to it
+func (m *model) toInput(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	switch p := m.peekShown(); {
+	case p != nil && p.search.Typing:
+		m.inPeek(p, func() { cmd = m.searchInput(msg) })
+	case m.ask != nil:
+		cmd = m.ask.Update(msg)
+	case m.filtering:
+		m.filter, cmd = m.filter.Update(msg)
+		m.typed()
+	case m.search.Typing:
+		cmd = m.searchInput(msg)
+	}
+	return cmd
 }

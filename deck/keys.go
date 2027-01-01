@@ -175,41 +175,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return cmd
 		}
 	}
-	switch {
-	case m.confirm != nil:
-		return m.confirmKey(msg)
-	case m.answer != nil:
-		return m.answerKey(msg)
-	case m.ask != nil && m.ask.pane && m.inlineOn(m.selected()) == nil: // its row gone from under it: closed, kept
-		m.closeInline()
-		return nil
-	case m.ask != nil:
-		return m.askKey(msg)
-	case m.picker != nil:
-		return m.pickerKey(msg)
-	case m.pool != nil && !m.help:
-		return m.poolKey(k)
-	case m.help:
-		return m.helpKey(k)
-	}
-	if m.filtering {
-		switch k {
-		case "enter", "down", "up", "esc":
-			m.filtering = false
-			m.filter.Blur()
-			if k == "esc" {
-				m.filter.SetValue("")
-				m.refilter()
-				m.goBack(m.filterFrom)
-			}
-			return nil
-		}
-		var cmd tea.Cmd
-		m.filter, cmd = m.filter.Update(msg)
-		m.typed()
+	if cmd, ok := m.dialogKey(msg); ok {
 		return cmd
 	}
-
+	if m.filtering {
+		return m.filterKey(msg)
+	}
 	if m.search.Typing {
 		return m.searchKey(msg)
 	}
@@ -224,88 +195,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	if m.chord != "" {
-		chord := m.chord
-		m.chord = ""
-		switch chord + k {
-		case "yy":
-			if r := m.selected(); r != nil {
-				return m.yank(r)
-			}
-		case "zz":
-			m.center()
-		case "za":
-			m.showDone = !m.showDone
-			m.refilter()
-		case "gg": // the details full: their top
-			if m.talkOn() {
-				m.talkTo(talkFirst(m.paneStops, -1))
-			} else if m.lineOn() {
-				m.lines.at, m.lines.stop, m.lines.follow = 0, "", true
-			} else if m.full() {
-				m.detailEdge(false)
-				m.jumpHunk(-2)
-			} else {
-				m.move(0)
-			}
-		case "g?":
-			m.help, m.helpTop = true, 0
-		case "ge":
-			m.toggleArchive()
-		case "gb", "gu":
-			v := map[string]mode{"b": projectsMode, "u": nextMode}[k]
-			if m.mode == v {
-				v = stagesMode
-			}
-			m.view(v)
-			if v == nextMode { // as super+u: on what needs me the most
-				m.move(0)
-			}
-		case "gp": // wherever, whatever the row
-			return m.pinSpaces()
-		case "gd":
-			return m.toggleDuty()
-		case "gD":
-			return m.pickDuty(nil)
-		case "gs":
-			return m.openIncident()
-		}
-		return nil
+		return m.chordKey(k)
 	}
 
 	half := max(m.listHeight()/2, 1) // a window a few lines high: a line still
-	if m.full() {
-		switch k {
-		case "j", "down":
-			m.scrolled = true
-			m.detailDown()
-			return nil
-		case "k", "up":
-			m.scrolled = true
-			m.detailUp()
-			return nil
-		case "G":
-			m.detailEdge(true)
-			m.jumpHunk(2)
-			return nil
-		case "ctrl+d", "ctrl+u":
-			m.scrolled = true
-			m.detailScroll(k == "ctrl+u", half)
-			return nil
-		case "þ", "ß":
-			dir := map[string]int{"þ": 1, "ß": -1}[k]
-			if m.shownTab() == tabAgent {
-				m.promptJump = dir
-			}
-			m.jumpHunk(dir)
-			return nil
-		case "ctrl+n", "ctrl+p": // a diff a file at a time: file to file; else a row still
-			if m.focused() && len(m.focusSpans) > 0 { // files to show: the last one, none further, stays
-				m.stepFile(map[string]int{"ctrl+n": 1, "ctrl+p": -1}[k])
-				return nil
-			}
-		case "Þ", "ẞ": // the list's sections: not full screen
-			return nil
-		}
+	if m.full() && m.fullKey(k, half) {
+		return nil
 	}
 	if t := tabOfKey(k); t >= 0 { // a tab by its kind, wherever its pill
 		m.showTabKind(t)
@@ -435,4 +330,133 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// dialogKey: a key while something's open over the board; false: nothing is
+func (m *model) dialogKey(msg tea.KeyMsg) (tea.Cmd, bool) {
+	switch {
+	case m.confirm != nil:
+		return m.confirmKey(msg), true
+	case m.answer != nil:
+		return m.answerKey(msg), true
+	case m.ask != nil && m.ask.pane && m.inlineOn(m.selected()) == nil: // its row gone from under it: closed, kept
+		m.closeInline()
+		return nil, true
+	case m.ask != nil:
+		return m.askKey(msg), true
+	case m.picker != nil:
+		return m.pickerKey(msg), true
+	case m.pool != nil && !m.help:
+		return m.poolKey(msg.String()), true
+	case m.help:
+		return m.helpKey(msg.String()), true
+	}
+	return nil, false
+}
+
+// filterKey: while the filter is typed
+func (m *model) filterKey(msg tea.KeyMsg) tea.Cmd {
+	switch k := msg.String(); k {
+	case "enter", "down", "up", "esc":
+		m.filtering = false
+		m.filter.Blur()
+		if k == "esc" {
+			m.filter.SetValue("")
+			m.refilter()
+			m.goBack(m.filterFrom)
+		}
+		return nil
+	}
+	var cmd tea.Cmd
+	m.filter, cmd = m.filter.Update(msg)
+	m.typed()
+	return cmd
+}
+
+// chordKey: k, after the key that began it (m.chord)
+func (m *model) chordKey(k string) tea.Cmd {
+	chord := m.chord
+	m.chord = ""
+	switch chord + k {
+	case "yy":
+		if r := m.selected(); r != nil {
+			return m.yank(r)
+		}
+	case "zz":
+		m.center()
+	case "za":
+		m.showDone = !m.showDone
+		m.refilter()
+	case "gg": // the details full: their top
+		if m.talkOn() {
+			m.talkTo(talkFirst(m.paneStops, -1))
+		} else if m.lineOn() {
+			m.lines.at, m.lines.stop, m.lines.follow = 0, "", true
+		} else if m.full() {
+			m.detailEdge(false)
+			m.jumpHunk(-2)
+		} else {
+			m.move(0)
+		}
+	case "g?":
+		m.help, m.helpTop = true, 0
+	case "ge":
+		m.toggleArchive()
+	case "gb", "gu":
+		v := map[string]mode{"b": projectsMode, "u": nextMode}[k]
+		if m.mode == v {
+			v = stagesMode
+		}
+		m.view(v)
+		if v == nextMode { // as super+u: on what needs me the most
+			m.move(0)
+		}
+	case "gp": // wherever, whatever the row
+		return m.pinSpaces()
+	case "gd":
+		return m.toggleDuty()
+	case "gD":
+		return m.pickDuty(nil)
+	case "gs":
+		return m.openIncident()
+	}
+	return nil
+}
+
+// fullKey: a key on the details full screen; false: as beside the list. half: a
+// window, half its height
+func (m *model) fullKey(k string, half int) bool {
+	switch k {
+	case "j", "down":
+		m.scrolled = true
+		m.detailDown()
+		return true
+	case "k", "up":
+		m.scrolled = true
+		m.detailUp()
+		return true
+	case "G":
+		m.detailEdge(true)
+		m.jumpHunk(2)
+		return true
+	case "ctrl+d", "ctrl+u":
+		m.scrolled = true
+		m.detailScroll(k == "ctrl+u", half)
+		return true
+	case "þ", "ß":
+		dir := map[string]int{"þ": 1, "ß": -1}[k]
+		if m.shownTab() == tabAgent {
+			m.promptJump = dir
+		}
+		m.jumpHunk(dir)
+		return true
+	case "ctrl+n", "ctrl+p": // a diff a file at a time: file to file; else a row still
+		if m.focused() && len(m.focusSpans) > 0 { // files to show: the last one, none further, stays
+			m.stepFile(map[string]int{"ctrl+n": 1, "ctrl+p": -1}[k])
+			return true
+		}
+	case "Þ", "ẞ": // the list's sections: not full screen
+		return true
+	}
+	return false
 }
