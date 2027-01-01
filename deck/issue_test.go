@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"regexp"
 	"strings"
 	"testing"
@@ -110,7 +111,7 @@ func TestIssueKeys(t *testing.T) {
 	if r := m.selected(); !r.Child || r.Parent.Label() != "#4120" {
 		t.Errorf("not under #4120: %+v", r)
 	}
-	if view := screen(m); !strings.Contains(view, gLinkLast) {
+	if view := screen(m); !strings.Contains(view, ui.GlyphLinkLast) {
 		t.Errorf("no mark:\n%s", view)
 	}
 	if m.eggFor(m.selected()) != eggSpawning {

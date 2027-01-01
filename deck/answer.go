@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -11,13 +12,14 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/clean"
 	"deck/files"
 	"deck/source"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // What an agent asks of me (a permission, its questions, a plan to approve),
@@ -48,7 +50,7 @@ type answering struct {
 	replies     []reply
 	typing      bool
 	text        textarea.Model
-	boxScroll
+	ui.BoxScroll
 	back bool // opened in a narrow window: the details full, the list again after
 }
 
@@ -237,7 +239,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		case "enter":
 			return m.take(r, a, cs[a.sel], strings.TrimSpace(a.text.Value()))
 		}
-		a.text.SetHeight(allRows)
+		a.text.SetHeight(ui.AllRows)
 		var cmd tea.Cmd
 		a.text, cmd = a.text.Update(msg)
 		fit(&a.text)
@@ -265,7 +267,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	case "enter":
 		return m.choose(r, a, cs)
 	default:
-		if n := pickDigit(k); n >= 0 && n < len(cs) {
+		if n := ui.PickDigit(k); n >= 0 && n < len(cs) {
 			a.sel = n
 			if q := a.asked(r); q != nil && q.MultiSelect && cs[n].typing == "" {
 				a.tick()
@@ -288,7 +290,7 @@ func (p *reply) tick() {
 func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	c := cs[a.sel]
 	if c.typing != "" {
-		a.typing, a.text, a.boxScroll = true, promptInput(c.typing), boxScroll{}
+		a.typing, a.text, a.BoxScroll = true, promptInput(c.typing), ui.BoxScroll{}
 		a.text.SetValue(a.other)
 		return a.text.Focus()
 	}
@@ -431,8 +433,8 @@ func (m *model) requestCard(session string, width int) []string {
 	case "ExitPlanMode":
 		var in struct{ Plan string }
 		_ = json.Unmarshal(r.Input, &in)
-		lines = append(lines, bold.Render("Ready to code? Its plan"), "")
-		lines = append(lines, markdown(in.Plan, inner, plain())...)
+		lines = append(lines, ui.Bold.Render("Ready to code? Its plan"), "")
+		lines = append(lines, ui.Markdown(in.Plan, inner, ui.Plain())...)
 	case "AskUserQuestion":
 		qs := r.questions()
 		if len(qs) == 0 {
@@ -440,13 +442,13 @@ func (m *model) requestCard(session string, width int) []string {
 		}
 		q := step.asked(r)
 		if q == nil {
-			lines = append(lines, dim.Render("Your answers"))
+			lines = append(lines, ui.Dim.Render("Your answers"))
 			for i, q := range qs {
-				lines = append(lines, wrap(q.Question, inner, bold)...)
+				lines = append(lines, ui.Wrap(q.Question, inner, ui.Bold)...)
 				if answer := step.replies[i].answer(q); answer != "" {
-					lines = append(lines, wrap(answer, inner, plain())...)
+					lines = append(lines, ui.Wrap(answer, inner, ui.Plain())...)
 				} else {
-					lines = append(lines, yellow.Render(cut("not answered yet", inner)))
+					lines = append(lines, ui.Yellow.Render(ui.Cut("not answered yet", inner)))
 				}
 			}
 			break
@@ -455,27 +457,27 @@ func (m *model) requestCard(session string, width int) []string {
 		if len(qs) > 1 {
 			head = fmt.Sprintf("%s · %d/%d", head, step.step+1, len(qs))
 		}
-		lines = append(lines, dim.Render(head))
-		lines = append(lines, wrap(q.Question, inner, bold)...)
+		lines = append(lines, ui.Dim.Render(head))
+		lines = append(lines, ui.Wrap(q.Question, inner, ui.Bold)...)
 	default:
-		lines = append(lines, bold.Render("Wants to use "+r.Tool))
-		lines = append(lines, wrap(toolAsk(r), inner, plain())...)
+		lines = append(lines, ui.Bold.Render("Wants to use "+r.Tool))
+		lines = append(lines, ui.Wrap(toolAsk(r), inner, ui.Plain())...)
 		more, short := restAsked(r, inner, m.toolsOpen)
 		change, cut := changeAsked(r, inner, m.toolsOpen)
 		lines = append(append(lines, more...), change...)
 		if short || cut {
-			lines = append(lines, dim.Render("  h to show it whole"))
+			lines = append(lines, ui.Dim.Render("  h to show it whole"))
 		}
 	}
 	cs := m.choices(r, step)
 	q := step.asked(r)
-	edge := accent.Faint(true) // waiting on me: its border in the accent
+	edge := ui.Accent.Faint(true) // waiting on me: its border in the accent
 	if a != nil {
-		edge = boxLit
+		edge = ui.BoxLit
 	}
 	several := ""
 	if q != nil && q.MultiSelect {
-		several = " " + pickSeveral(edge) + " "
+		several = " " + ui.PickSeveral(edge) + " "
 	}
 	lines = append(lines, cardRule+several)
 	for i, c := range cs {
@@ -493,17 +495,17 @@ func (m *model) requestCard(session string, width int) []string {
 				note = strings.TrimSpace("now  " + note)
 			}
 		}
-		head := pickNumber(i) + pickMark(multi, taken, on)
-		label := cut(c.label, max(inner-w(head), 1))
+		head := ui.PickNumber(i) + ui.PickMark(multi, taken, on)
+		label := ui.Cut(c.label, max(inner-ui.Width(head), 1))
 		if on {
-			label = accent.Render(label)
+			label = ui.Accent.Render(label)
 		}
 		line := head + label
 		if note != "" {
-			line = cut(line+dim.Render("  "+note), inner)
+			line = ui.Cut(line+ui.Dim.Render("  "+note), inner)
 		}
 		if on || multi && taken {
-			line = shade(line, inner, cursorRow)
+			line = ui.Shade(line, inner, ui.CursorRow)
 		}
 		if on && a.typing {
 			lines = append(lines, a.field(head+label, line, inner)...)
@@ -525,7 +527,7 @@ func (m *model) requestCard(session string, width int) []string {
 		if ansi.Strip(lines[0]) != "" {
 			hint = " · " + hint
 		}
-		lines[0] = cut(lines[0]+dim.Render(hint), inner)
+		lines[0] = ui.Cut(lines[0]+ui.Dim.Render(hint), inner)
 	}
 	return cardBoxIn(lines, width, edge)
 }
@@ -537,10 +539,10 @@ const fieldRoom = 20
 // where that leaves too little room
 func (a *answering) field(label, line string, inner int) []string {
 	lead := label + "  "
-	after := inner-w(lead) >= max(fieldRoom, w(a.text.Placeholder)+1)
+	after := inner-ui.Width(lead) >= max(fieldRoom, ui.Width(a.text.Placeholder)+1)
 	indent := 4 // past the number and the hexagon
 	if after {
-		indent = w(lead)
+		indent = ui.Width(lead)
 	}
 	a.text.SetPromptFunc(indent, func(i int) string {
 		if after && i == 0 {
@@ -551,12 +553,12 @@ func (a *answering) field(label, line string, inner int) []string {
 	a.text.SetWidth(max(inner, indent+1))
 	fit(&a.text)
 	styleCursor(&a.text)
-	rows := a.boxScroll.shown(&a.text)
+	rows := a.BoxScroll.Shown(&a.text)
 	if !after {
 		return append([]string{line}, rows...)
 	}
 	for i := range rows {
-		rows[i] = shade(cut(rows[i], inner), inner, cursorRow)
+		rows[i] = ui.Shade(ui.Cut(rows[i], inner), inner, ui.CursorRow)
 	}
 	return rows
 }
@@ -607,20 +609,20 @@ func changeAsked(r *agentRequest, width int, whole bool) (out []string, short bo
 				continue
 			}
 			if i == changeLines && len(lines) > changeLines+1 {
-				out, short = append(out, dim.Render(fmt.Sprintf("  … +%d lines", len(lines)-i))), true
+				out, short = append(out, ui.Dim.Render(fmt.Sprintf("  … +%d lines", len(lines)-i))), true
 				break
 			}
-			short = short || w(sign+" "+l) > width
-			out = append(out, style.Render(cut(sign+" "+l, width)))
+			short = short || ui.Width(sign+" "+l) > width
+			out = append(out, style.Render(ui.Cut(sign+" "+l, width)))
 		}
 	}
 	for _, e := range editsAsked(r) {
 		out = append(out, "")
 		if e.All {
-			out = append(out, yellow.Render("every occurrence:"))
+			out = append(out, ui.Yellow.Render("every occurrence:"))
 		}
-		side(e.Old, "-", red)
-		side(e.New, "+", green)
+		side(e.Old, "-", ui.Red)
+		side(e.New, "+", ui.Green)
 	}
 	return out, short
 }
@@ -685,7 +687,7 @@ func restAsked(r *agentRequest, width int, whole bool) (out []string, short bool
 			lines, short = append(lines[:changeLines:changeLines], fmt.Sprintf("  … +%d lines", len(lines)-changeLines)), true
 		}
 		for _, l := range lines {
-			out = append(out, dim.Render(l))
+			out = append(out, ui.Dim.Render(l))
 		}
 	}
 	return out, short

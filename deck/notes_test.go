@@ -1,12 +1,12 @@
 package main
 
 import (
+	"deck/notes"
+	"deck/ui"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"deck/notes"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
@@ -80,10 +80,10 @@ func TestNoteKey(t *testing.T) {
 // second's style: both dimmed
 func TestNoteGlyphDimmedWhole(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	t.Cleanup(func() { clear(mdCache) })
+	t.Cleanup(func() { clear(ui.MdCache) })
 	for _, glyph := range []string{gMerged, ""} {
 		head := strings.Join(paneHead(glyph, "#1", "Round totals", "", "A note", 60), "\n")
-		if !strings.Contains(head, dim.Render(gAnnotation+" ")) {
+		if !strings.Contains(head, ui.Dim.Render(gAnnotation+" ")) {
 			t.Errorf("glyph %q: its second cell not dimmed with it: %q", glyph, head)
 		}
 	}

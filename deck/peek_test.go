@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
@@ -105,14 +106,14 @@ func TestPeekOwn(t *testing.T) {
 func TestPeekClick(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
-	m.picSpots = []picSpot{{3, 10, 20, "https://github.com/acme/api/pull/4133"}, {4, 10, 20, "https://docs.example.com/x"}}
+	m.picSpots = []ui.PicSpot{{Y: 3, X: 10, End: 20, Url: "https://github.com/acme/api/pull/4133"}, {Y: 4, X: 10, End: 20, Url: "https://docs.example.com/x"}}
 	m.Update(tea.MouseMsg{X: 12, Y: 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if p := m.peekShown(); p == nil || p.id != "acme/api#4133" {
 		t.Fatalf("not peeked at: %+v", p)
 	}
 	m.peeks = nil
 	m.View()
-	m.picSpots = []picSpot{{4, 10, 20, "https://docs.example.com/x"}}
+	m.picSpots = []ui.PicSpot{{Y: 4, X: 10, End: 20, Url: "https://docs.example.com/x"}}
 	_, cmd := m.Update(tea.MouseMsg{X: 12, Y: 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	drain(m, cmd)
 	if m.peekShown() != nil || len(s.focused) == 0 || s.focused[len(s.focused)-1] != "https://docs.example.com/x" {
@@ -142,7 +143,7 @@ func TestPeekMouseAround(t *testing.T) {
 		}
 	}
 	line := ansi.Strip(strings.Split(m.View(), "\n")[y+1])
-	mouse(w(line[:strings.Index(line, "Activity")]), y+1, tea.MouseButtonLeft)
+	mouse(ui.Width(line[:strings.Index(line, "Activity")]), y+1, tea.MouseButtonLeft)
 	if m.peekShown().tab != tabActivity || m.cursor != at {
 		t.Errorf("its Activity tab clicked: tab %d", m.peekShown().tab)
 	}
@@ -151,20 +152,20 @@ func TestPeekMouseAround(t *testing.T) {
 // Under a peek, deck's colors fade into the theme's background; without a
 // theme they're dimmed, and its links and images are gone.
 func TestPeekFade(t *testing.T) {
-	bg, tones := fadeBg, fadeTones
-	defer func() { fadeBg, fadeTones = bg, tones }()
-	fadeBg, fadeTones = "#000000", map[int]string{-1: "#ffffff", 1: "#ff0000", 9: "#ff0000"}
+	bg, tones := ui.FadeBg, ui.FadeTones
+	defer func() { ui.FadeBg, ui.FadeTones = bg, tones }()
+	ui.FadeBg, ui.FadeTones = "#000000", map[int]string{-1: "#ffffff", 1: "#ff0000", 9: "#ff0000"}
 	got := fade("plain \x1b[38;2;100;200;50;48;2;200;100;0mband\x1b[0m \x1b[31;2mred\x1b[m")
 	wantIn(t, got, "\x1b[38;2;102;102;102mplain", "38;2;40;80;20;48;2;80;40;0mband", "\x1b[0;38;2;102;102;102m",
 		"\x1b[38;2;102;0;0;2mred")
 	if ansi.Strip(got) != "plain band red" {
 		t.Errorf("text: %q", ansi.Strip(got))
 	}
-	fadeBg = ""
+	ui.FadeBg = ""
 	if got := fade("\x1b[48;2;200;100;0mInbox\x1b[0m"); strings.Contains(got, "48;2") || ansi.Strip(got) != "Inbox" {
 		t.Errorf("no theme: %q", got)
 	}
-	if got := unlinked(hyperlink("PR", "https://github.com/acme/api/pull/1") + " x"); got != "PR x" {
+	if got := unlinked(ui.Hyperlink("PR", "https://github.com/acme/api/pull/1") + " x"); got != "PR x" {
 		t.Errorf("link kept: %q", got)
 	}
 	if got := unlinked("a\U0010EEEE\u0305\u030d b"); ansi.Strip(got) != "a  b" {
@@ -199,7 +200,7 @@ func TestPeekSearch(t *testing.T) {
 		t.Errorf("deck's search in it: %q", p.search.query)
 	}
 	press(m, "é")
-	if m.View(); m.barModeOf() != modeInsert {
+	if m.View(); m.barModeOf() != ui.ModeInsert {
 		t.Error("not told as typing")
 	}
 	typed(m, "qround") // q, a letter
@@ -233,7 +234,7 @@ func TestPeekSearch(t *testing.T) {
 			t.Fatal("a mark shown")
 		}
 		files[p.search.hits[i].file] = true
-		if last := ansi.Strip(v[strings.LastIndex(v, "\n")+1:]); !strings.Contains(last, "round "+itoa(i+1)+"/"+itoa(total)) || w(last) > m.width {
+		if last := ansi.Strip(v[strings.LastIndex(v, "\n")+1:]); !strings.Contains(last, "round "+itoa(i+1)+"/"+itoa(total)) || ui.Width(last) > m.width {
 			t.Errorf("not told: %q", last)
 		}
 		press(m, "n")
@@ -268,7 +269,7 @@ func TestPeekOverTyping(t *testing.T) {
 	typed(m, "clamp")
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
 	m.View()
-	if m.search.typing || m.search.query != "clamp" || cursorAt.Load() != nil {
+	if m.search.typing || m.search.query != "clamp" || ui.CursorAt.Load() != nil {
 		t.Errorf("typed still under it: %v, %q", m.search.typing, m.search.query)
 	}
 }

@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/ui"
 	"fmt"
 	"math"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-
-	"deck/agentd/wire"
 )
 
 // Usage limits: the account's session (five hours) and week, as its agents'
@@ -32,9 +32,9 @@ func usedPct(l wire.Limit) int { return min(max(int(math.Round(l.Used*100)), 0),
 func limitStyle(pct int) lipgloss.Style {
 	switch {
 	case pct >= 90:
-		return red
+		return ui.Red
 	case pct >= 75:
-		return yellow
+		return ui.Yellow
 	}
 	return lipgloss.NewStyle()
 }
@@ -50,7 +50,7 @@ func (m *model) limitGauges() string {
 		pct := usedPct(lim)
 		return limitStyle(pct).Faint(true).Render(fmt.Sprintf("%s %s %d%%", label, progressMark(pct), pct))
 	}
-	return gauge("session", l.Session) + dim.Render(" · ") + gauge("weekly", l.Week)
+	return gauge("session", l.Session) + ui.Dim.Render(" · ") + gauge("weekly", l.Week)
 }
 
 // gauged: a bar width wide at pct, its cells filled and not. Some used shows
@@ -79,12 +79,12 @@ func (m *model) limitLines() []string {
 		pct := usedPct(c.lim)
 		tone := limitStyle(pct)
 		if pct < 75 {
-			tone = blue
+			tone = ui.Blue
 		}
 		bar := tone.Render(gauged(pct, barWidth))
-		lines = append(lines, "", bold.Render(c.title), bar+"  "+fmt.Sprintf("%d%% used", pct))
+		lines = append(lines, "", ui.Bold.Render(c.title), bar+"  "+fmt.Sprintf("%d%% used", pct))
 		if c.lim.Resets > 0 {
-			lines = append(lines, dim.Render("Resets "+resetsAt(time.Unix(c.lim.Resets, 0), m.now)))
+			lines = append(lines, ui.Dim.Render("Resets "+resetsAt(time.Unix(c.lim.Resets, 0), m.now)))
 		}
 	}
 	return lines

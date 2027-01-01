@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/transcript"
+	"deck/ui"
 	"slices"
 	"strconv"
 	"strings"
@@ -8,8 +10,6 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
-
-	"deck/transcript"
 )
 
 // What the search finds in folded text: tool runs, a command's output, a
@@ -141,22 +141,22 @@ func runLines(entries []transcript.Entry) []runLine {
 			r, what := toolCall(e)
 			for i, l := range untabbed(what) {
 				if i == 0 {
-					out = append(out, runLine{toolLead(toolTied(entries, at)), rest, e.Name + " " + l, dim, len(e.Name)})
+					out = append(out, runLine{toolLead(toolTied(entries, at)), rest, e.Name + " " + l, ui.Dim, len(e.Name)})
 				} else {
-					out = append(out, runLine{rest, rest, l, dim, 0})
+					out = append(out, runLine{rest, rest, l, ui.Dim, 0})
 				}
 			}
 			for _, c := range changesAsked(r) {
-				style := red
+				style := ui.Red
 				if strings.HasPrefix(c, "+") {
-					style = green
+					style = ui.Green
 				}
 				out = append(out, runLine{rest, rest + "  ", c, style, 0})
 			}
 		case transcript.Result:
-			style := dim
+			style := ui.Dim
 			if e.Error {
-				style = red
+				style = ui.Red
 			}
 			lead, rest := resultLead(entries, at)
 			for _, l := range foldLines(e.Text, 0, true) {
@@ -167,7 +167,7 @@ func runLines(entries []transcript.Entry) []runLine {
 			out = append(out, runLine{lead: gap, rest: gap})
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, 0, true) {
-				out = append(out, runLine{"  ", "  ", l, dim, 0})
+				out = append(out, runLine{"  ", "  ", l, ui.Dim, 0})
 			}
 			out = append(out, runLine{})
 		}
@@ -184,19 +184,19 @@ func runWhole(entries []transcript.Entry, width int) []string {
 		}
 		style := l.style
 		if l.name > 0 {
-			style = plain()
+			style = ui.Plain()
 		}
-		for i, part := range wrap(l.text, max(width-max(w(l.lead), w(l.rest)), 1), style) {
+		for i, part := range ui.Wrap(l.text, max(width-max(ui.Width(l.lead), ui.Width(l.rest)), 1), style) {
 			lead := l.rest
 			if i == 0 {
 				lead = l.lead
 				if l.name > 0 {
 					if name, rest, ok := strings.Cut(part, " "); ok && len(name) == l.name {
-						part = bold.Render(name) + dim.Render(" "+rest)
+						part = ui.Bold.Render(name) + ui.Dim.Render(" "+rest)
 					}
 				}
 			} else if l.name > 0 {
-				part = dim.Render(part)
+				part = ui.Dim.Render(part)
 			}
 			out = append(out, lead+part)
 		}

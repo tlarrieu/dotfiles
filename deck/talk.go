@@ -2,15 +2,16 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"deck/board"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // Resolved threads and hidden comments are passed over, unless the cursor is
@@ -409,15 +410,15 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 		}
 		return m.talkChange(r, func(d *detail) { unhide(d, id) }, func(d *detail) { hide(d, id, why) }, "github_hide", id, "")
 	case s.hide != "":
-		var items []pickItem
+		var items []ui.PickItem
 		for _, h := range hideReasons {
-			items = append(items, pickItem{label: h.label, value: h.value, find: h.told})
+			items = append(items, ui.PickItem{Label: h.label, Value: h.value, Find: h.told})
 		}
 		id := s.hide
-		m.picker = newPicker(r, headed("hide comment on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
+		m.picker = newPicker(r, headed("hide comment on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 			told := ""
 			for _, h := range hideReasons {
-				if h.value == chosen[0].value {
+				if h.value == chosen[0].Value {
 					told = h.told
 				}
 			}
@@ -425,8 +426,8 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 				m.talk.open = id
 			}
 			return m.talkChange(r, func(d *detail) { hide(d, id, told) }, func(d *detail) { unhide(d, id) },
-				"github_hide", id, chosen[0].value)
-		}).fixedChoices()
+				"github_hide", id, chosen[0].Value)
+		}).FixedChoices()
 		return nil
 	}
 	m.say("%s", cmp.Or(s.why, "Nothing to resolve or hide there"))
@@ -588,7 +589,7 @@ func (m *model) talkFrame(content []string) (out []string, follow *stop) {
 // its sides along its lines, the rules above and under it.
 func framed(lines []string, s stop) {
 	for i := max(s.from-1, 0); i <= min(s.to, len(lines)-1); i++ {
-		width := w(lines[i])
+		width := ui.Width(lines[i])
 		l, r := s.left-1, width-s.right
 		if l < 0 || r <= l {
 			continue
@@ -607,12 +608,12 @@ func isRule(cols string) bool {
 }
 
 func accentCols(line string, from, to int) string {
-	width := w(line)
+	width := ui.Width(line)
 	to = min(to, width)
 	if from >= to {
 		return line
 	}
-	return cutCols(line, 0, from) + "\x1b[0m" + frameLit.Render(ansi.Strip(cutCols(line, from, to))) + cutCols(line, to, width)
+	return ui.CutCols(line, 0, from) + "\x1b[0m" + ui.FrameLit.Render(ansi.Strip(ui.CutCols(line, from, to))) + ui.CutCols(line, to, width)
 }
 
 // talkScroll: the scroll centering s, its top kept in sight if taller than

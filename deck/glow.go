@@ -2,11 +2,11 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/ui"
 	"math"
 	"slices"
 	"time"
-
-	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -29,7 +29,7 @@ func (m *model) glowing() bool {
 		return true
 	}
 	r := m.selected()
-	if glowTo == "" || glowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil {
+	if ui.GlowTo == "" || ui.GlowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil {
 		return false
 	}
 	if r.Session == "" {
@@ -74,10 +74,10 @@ func (m *model) glowTick() tea.Cmd {
 }
 
 func (m *model) thinkingStyle() lipgloss.Style {
-	if glowTo == "" || glowFrom == "" {
-		return blue.Faint(true)
+	if ui.GlowTo == "" || ui.GlowFrom == "" {
+		return ui.Blue.Faint(true)
 	}
-	return fg(blend(glowTo, glowFrom, glowAt(m.glowNow())))
+	return ui.Fg(ui.Blend(ui.GlowTo, ui.GlowFrom, glowAt(m.glowNow())))
 }
 
 // pulsed: the label in its glow, the hint after it dim, grey, in step.
@@ -87,14 +87,14 @@ func (m *model) pulsed(label, hint string) string {
 		return drawn
 	}
 	g := glow(0) // no glow for the label: none
-	if glowTo != "" && glowFrom != "" {
+	if ui.GlowTo != "" && ui.GlowFrom != "" {
 		g = glow(glowAt(m.glowNow()))
 	}
-	return drawn + glowed(dim, g).Render(hint)
+	return drawn + glowed(ui.Dim, g).Render(hint)
 }
 
 // shippedGlows: false: the row blinks instead.
-func shippedGlows() bool { return glowFrom != "" && glowTones[""] != "" }
+func shippedGlows() bool { return ui.GlowFrom != "" && ui.GlowTones[""] != "" }
 
 // glow: how lit a row is; 0: not glowing.
 type glow float64
@@ -117,14 +117,14 @@ func glowed(s lipgloss.Style, g glow) lipgloss.Style {
 	c := ""
 	switch fg := s.GetForeground().(type) {
 	case lipgloss.Color:
-		c = cmp.Or(glowTones[string(fg)], string(fg))
+		c = cmp.Or(ui.GlowTones[string(fg)], string(fg))
 	case lipgloss.NoColor:
-		c = glowTones[""]
+		c = ui.GlowTones[""]
 	}
 	if s.GetFaint() {
-		c = blend(c, glowFrom, glowFaint)
+		c = ui.Blend(c, ui.GlowFrom, glowFaint)
 	}
-	if c = blend(c, glowFrom, float64(g)); c == "" {
+	if c = ui.Blend(c, ui.GlowFrom, float64(g)); c == "" {
 		return s
 	}
 	return s.UnsetFaint().Foreground(lipgloss.Color(c))

@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
 	"deck/settings"
 	"deck/work"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // ctrl+b: an agent in a project's own checkout, on its default branch
@@ -62,24 +63,24 @@ func (m *model) pickProject() tea.Cmd {
 		m.say("No project to start an agent in: give those in agents.projects a path (ctrl+,: settings)")
 		return nil
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	of := map[string]startProject{}
 	wide := 0 // the names', their notes in line
 	for _, p := range projects {
-		wide = max(wide, w(p.name))
+		wide = max(wide, ui.Width(p.name))
 	}
 	for _, p := range projects {
-		it := pickItem{label: pad(p.name, wide), value: p.dir, glyph: dim.Render(gLocal + " "), note: gAgentSpawning + " new"}
+		it := ui.PickItem{Label: ui.Pad(p.name, wide), Value: p.dir, Glyph: ui.Dim.Render(gLocal + " "), Note: gAgentSpawning + " new"}
 		if !dirExists(p.dir) {
-			it.off, it.note = true, "no such directory: "+p.dir
+			it.Off, it.Note = true, "no such directory: "+p.dir
 		} else if m.agentIn(p.dir) != nil || m.coming[p.dir] != nil {
-			it.note = gAgents + " jump"
+			it.Note = gAgents + " jump"
 		}
 		of[p.dir] = p
 		items = append(items, it)
 	}
-	m.picker = newPicker(nil, headed("agent in ", "a project"), items, false, func(chosen []pickItem) tea.Cmd {
-		p := of[chosen[0].value]
+	m.picker = newPicker(nil, headed("agent in ", "a project"), items, false, func(chosen []ui.PickItem) tea.Cmd {
+		p := of[chosen[0].Value]
 		if r := m.agentIn(p.dir); r != nil { // two would share its files
 			return m.wantAgent(r.Session)
 		} else if m.coming[p.dir] != nil {
@@ -87,7 +88,7 @@ func (m *model) pickProject() tea.Cmd {
 			return nil
 		}
 		return m.askIn(p)
-	}).fixedChoices()
+	}).FixedChoices()
 	return nil
 }
 
@@ -171,7 +172,7 @@ func (m *model) gotProjectReady(msg projectReadyMsg) tea.Cmd {
 		return nil
 	case at != nil:
 		m.confirm = &confirm{title: headed("agent in ", p.name), yes: "Start it there",
-			lines: []string{fmt.Sprintf("It's on %s, not %s, with uncommitted changes (%s): not switched.", cmp.Or(at.Branch, "a detached HEAD"), at.Default, plural(at.Changed, "file"))},
+			lines: []string{fmt.Sprintf("It's on %s, not %s, with uncommitted changes (%s): not switched.", cmp.Or(at.Branch, "a detached HEAD"), at.Default, ui.Plural(at.Changed, "file"))},
 			onYes: func() tea.Cmd { return m.spawnIn(p, msg.text) }, onNo: dropped}
 		return nil
 	}

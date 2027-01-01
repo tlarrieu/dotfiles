@@ -1,4 +1,4 @@
-package main
+package ui
 
 import (
 	"slices"
@@ -9,17 +9,6 @@ import (
 
 // The filter's words (ctrl+f) lit in the rows, any case, as typed; on the
 // band's color
-
-// lit: selected: on the cursor's shade
-func (m *model) lit(line string, selected bool) string {
-	under := ""
-	if selected {
-		under = sgrOf(cursorRow)
-	}
-	return highlight(line, m.filterWords(), under)
-}
-
-func (m *model) filterWords() []string { return parseTerms(m.filter.Value()).lit() }
 
 func matched(text []rune, words []string) []bool {
 	low := make([]rune, len(text))
@@ -43,37 +32,37 @@ func matched(text []rune, words []string) []bool {
 	return marks
 }
 
-// highlight: line (styled), with the words on match's background; after
+// Highlight: line (styled), with the words on match's background; after
 // each, the background back to under (the row's: the cursor's shade, "" the
 // terminal's)
-func highlight(line string, words []string, under string) string {
+func Highlight(line string, words []string, under string) string {
 	if len(words) == 0 {
 		return line
 	}
-	text := shownRunes(line)
-	marks := make([]lighting, len(text))
+	text := ShownRunes(line)
+	marks := make([]Lighting, len(text))
 	for i, ok := range matched(text, words) {
 		if ok {
 			marks[i] = litMatch
 		}
 	}
-	return light(line, marks, under)
+	return Light(line, marks, under)
 }
 
-// lighting: how a rune is lit: the filter's match, the search's, the one I'm
+// Lighting: how a rune is lit: the filter's match, the search's, the one I'm
 // on (as nvim's Search, CurSearch)
-type lighting uint8
+type Lighting uint8
 
 const (
-	litMatch lighting = iota + 1
-	litFound
-	litHere
-	litPicked // selected, to copy
+	litMatch Lighting = iota + 1
+	LitFound
+	LitHere
+	LitPicked // selected, to copy
 )
 
-func shownRunes(line string) (text []rune) {
+func ShownRunes(line string) (text []rune) {
 	for i := 0; i < len(line); {
-		if n := escapeLen(line[i:]); n > 0 {
+		if n := EscapeLen(line[i:]); n > 0 {
 			i += n
 			continue
 		}
@@ -86,32 +75,32 @@ func shownRunes(line string) (text []rune) {
 
 // lightings: the filter's, its background alone; the search's, its text's
 // color too; the selection's, its background. No theme: reversed, the one I'm on underlined
-func lightings() [litPicked + 1]string {
-	on := [...]string{litMatch: sgrOf(match), litFound: sgrOf(found), litHere: sgrOf(foundHere), litPicked: sgrOf(copying)}
-	for l, bare := range [...]string{litMatch: "\x1b[7m", litFound: "\x1b[7m", litHere: "\x1b[7;4m", litPicked: "\x1b[7m"} {
+func lightings() [LitPicked + 1]string {
+	on := [...]string{litMatch: SGR(Match), LitFound: SGR(found), LitHere: SGR(foundHere), LitPicked: SGR(copying)}
+	for l, bare := range [...]string{litMatch: "\x1b[7m", LitFound: "\x1b[7m", LitHere: "\x1b[7;4m", LitPicked: "\x1b[7m"} {
 		if l > 0 && on[l] == "" {
 			on[l] = bare
-		} else if l := lighting(l); l == litFound || l == litHere {
+		} else if l := Lighting(l); l == LitFound || l == LitHere {
 			on[l] = "\x1b[22m" + on[l]
 		}
 	}
 	return on
 }
 
-// light: after the lit runes, its styles back as they were, over under (the
+// Light: after the lit runes, its styles back as they were, over under (the
 // row's background)
-func light(line string, marks []lighting, under string) string {
+func Light(line string, marks []Lighting, under string) string {
 	on := lightings()
 	var b strings.Builder
 	styles := ""
-	k, lit, styled := 0, lighting(0), false
+	k, lit, styled := 0, Lighting(0), false
 	douse := func() {
 		if lit != 0 {
 			b.WriteString("\x1b[0m" + under + styles)
 		}
 	}
 	for i := 0; i < len(line); {
-		if n := escapeLen(line[i:]); n > 0 {
+		if n := EscapeLen(line[i:]); n > 0 {
 			seq := line[i : i+n]
 			b.WriteString(seq)
 			if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
@@ -149,8 +138,8 @@ func light(line string, marks []lighting, under string) string {
 	return b.String()
 }
 
-// escapeLen: the length of the escape sequence s starts with; 0 for none
-func escapeLen(s string) int {
+// EscapeLen: the length of the escape sequence s starts with; 0 for none
+func EscapeLen(s string) int {
 	if len(s) < 2 || s[0] != '\x1b' {
 		return 0
 	}
@@ -174,25 +163,16 @@ func escapeLen(s string) int {
 	return len(s)
 }
 
-// sgrOf: the escape a style sets; "" for none (no colors)
-func sgrOf(style interface{ Render(...string) string }) string {
-	on := style.Render(" ")
-	if i := strings.Index(on, " "); i > 0 {
-		return on[:i]
-	}
-	return ""
-}
-
-// slide: title cut to room cells from a little before its first match ("…"
+// Slide: title cut to room cells from a little before its first match ("…"
 // before it), so the match stays in sight
-func slide(title string, words []string, room int) string {
-	if len(words) == 0 || w(title) <= room {
+func Slide(title string, words []string, room int) string {
+	if len(words) == 0 || Width(title) <= room {
 		return title
 	}
 	text := []rune(title)
 	marks := matched(text, words)
 	first := slices.Index(marks, true)
-	if first < 0 || w(string(text[:first+1])) < room-1 {
+	if first < 0 || Width(string(text[:first+1])) < room-1 {
 		return title
 	}
 	from := max(first-room/3, 0)

@@ -2,12 +2,12 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/ui"
 	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-
-	"deck/board"
 )
 
 const (
@@ -47,7 +47,6 @@ const (
 	gThread         = "" // cod code review: a review thread (on lines of code), apart from comments
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = "" // cod comment: a comment, a review's summary (on no line)
-	gPaperclip      = "󰏢" // md paperclip: a file attached
 	gReply          = "󰼠" // md reply outline: a reply in a review thread
 	gDraftComment   = "" // cod pencil: in my pending review
 	gPromptUnsent   = "󰘎" // md form textbox: text left in its agent's box
@@ -74,22 +73,8 @@ const (
 	gRegressed  = "󰋚" // md history
 	gEscalating = "󰔵" // md trending up
 	gOngoing    = "󰅐" // md clock outline
-	// kitty's own drawings, as its box's: a dot, and those a line joins from
-	// under it, from its left, from both, from over it, from over and under.
-	// Escaped: no font shows them
-	gBullet     = "\uf5ee"
-	gBulletTie  = "\uf5f6"
-	gBulletEnd  = "\uf5f2"
-	gBulletBend = "\uf5fe"
-	gBulletLast = "\uf5f8"
-	gBulletOn   = "\uf5fa"
-	// A row under another it links to (a checkout, a ticket, an issue),
-	// drawn as a tree: gLinkLast ends a unit
-	gLinkFirst = "╭─" // the first of the tickets pull requests share
-	gLinkTee   = "├─"
-	gLinkLast  = "╰─"
-	gEvents    = "󰐰" // md pulse
-	gUsers     = "󰀄" // md account
+	gEvents     = "󰐰" // md pulse
+	gUsers      = "󰀄" // md account
 
 	gTicketTriage     = "󰚇"          // md inbox
 	gTicketBacklog    = "󱥸"          // md dots circle
@@ -116,15 +101,10 @@ const (
 )
 
 const (
-	gCapLeft   = ""
-	gCapRight  = ""
-	gNote      = "" // a callout's: > [!NOTE]
-	gTip       = "" // > [!TIP]
-	gImportant = "" // > [!IMPORTANT]
-	gWarning   = "" // > [!WARNING]
-	gCaution   = "" // > [!CAUTION]
-	gFilter    = "󰈳"
-	gNvim      = "" // linux neovim: a neovim suspended
+	gCapLeft  = ""
+	gCapRight = ""
+	gFilter   = "󰈳"
+	gNvim     = "" // linux neovim: a neovim suspended
 )
 
 // md magnify: the search
@@ -209,18 +189,7 @@ var sizeGlyphs = map[string]string{
 	"XS": "󱎣", "S": "󱎤", "M": "󱎥", "L": "󱎦", "XL": "󱎧",
 }
 
-// The terminal's own palette (kitty's theme), as the rest of the desktop
-func fg(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
-
-func bg(c string) lipgloss.Style { return lipgloss.NewStyle().Background(lipgloss.Color(c)) }
-
-var (
-	red, green, yellow, blue, magenta, cyan = fg("1"), fg("2"), fg("3"), fg("4"), fg("5"), fg("6")
-
-	dim    = lipgloss.NewStyle().Faint(true)
-	bold   = lipgloss.NewStyle().Bold(true)
-	accent = magenta
-)
+var ()
 
 type face struct {
 	glyph string
@@ -229,56 +198,56 @@ type face struct {
 }
 
 var faces = map[string]face{
-	"SUCCESS":            {gSuccess, green, "passing"},
-	"FAILURE":            {gFailure, red, "failing"},
-	"CANCELLED":          {gCanceled, dim, "cancelled"},
-	"PENDING":            {gPending, blue, "running"},
-	"CONFLICT":           {gConflict, red, "conflicts with its base"},
-	"DRAFT":              {gDraft, dim, "draft"},
-	"CHANGES_REQUESTED":  {gChanges, yellow, "changes requested"},
-	"APPROVED":           {gApproved, green, "approved"},
-	"BOT_REVIEWING":      {gBotReviewing, blue, "a bot is reviewing"},
-	"BOT_REVIEW_FAILED":  {gBotFailed, red, "a bot's review failed"},
-	"APPROVED_ELSEWHERE": {gApprovedElse, dim, "approved, by none of my teams"},
-	"REVIEW_REQUIRED":    {gPullRequest, dim, "review required"},
-	"OPEN":               {gPullRequest, dim, "open"},
-	"REVIEW_TEAM":        {gReviewTeam, dim, "requested from my team"},
-	"REVIEW_CHANGED":     {gReviewChanged, yellow, "changed since my review"},
-	"NO_TEAM":            {gNoTeam, yellow, "none of my teams asked"},
-	"NO_REVIEWER":        {gNoReviewer, yellow, "bots only, no human"},
-	"UNKNOWN":            {gUnknown, blue, "mergeability unknown"},
-	"QUEUED":             {gQueued, dim, "in the merge queue"},
-	"NO_PR":              {gNoPR, dim, "no pull request"},
-	"MERGED":             {gMerged, magenta, "merged"},
-	"CLOSED":             {gPullClosed, red, "closed"},
-	"DEPLOYING":          {gDeploying, blue, "deploying"},
-	"DEPLOYED":           {gDeployed, green, "deployed"},
+	"SUCCESS":            {gSuccess, ui.Green, "passing"},
+	"FAILURE":            {gFailure, ui.Red, "failing"},
+	"CANCELLED":          {gCanceled, ui.Dim, "cancelled"},
+	"PENDING":            {gPending, ui.Blue, "running"},
+	"CONFLICT":           {gConflict, ui.Red, "conflicts with its base"},
+	"DRAFT":              {gDraft, ui.Dim, "draft"},
+	"CHANGES_REQUESTED":  {gChanges, ui.Yellow, "changes requested"},
+	"APPROVED":           {gApproved, ui.Green, "approved"},
+	"BOT_REVIEWING":      {gBotReviewing, ui.Blue, "a bot is reviewing"},
+	"BOT_REVIEW_FAILED":  {gBotFailed, ui.Red, "a bot's review failed"},
+	"APPROVED_ELSEWHERE": {gApprovedElse, ui.Dim, "approved, by none of my teams"},
+	"REVIEW_REQUIRED":    {gPullRequest, ui.Dim, "review required"},
+	"OPEN":               {gPullRequest, ui.Dim, "open"},
+	"REVIEW_TEAM":        {gReviewTeam, ui.Dim, "requested from my team"},
+	"REVIEW_CHANGED":     {gReviewChanged, ui.Yellow, "changed since my review"},
+	"NO_TEAM":            {gNoTeam, ui.Yellow, "none of my teams asked"},
+	"NO_REVIEWER":        {gNoReviewer, ui.Yellow, "bots only, no human"},
+	"UNKNOWN":            {gUnknown, ui.Blue, "mergeability unknown"},
+	"QUEUED":             {gQueued, ui.Dim, "in the merge queue"},
+	"NO_PR":              {gNoPR, ui.Dim, "no pull request"},
+	"MERGED":             {gMerged, ui.Magenta, "merged"},
+	"CLOSED":             {gPullClosed, ui.Red, "closed"},
+	"DEPLOYING":          {gDeploying, ui.Blue, "deploying"},
+	"DEPLOYED":           {gDeployed, ui.Green, "deployed"},
 
-	"FATAL":      {gLevel, red.Bold(true), "fatal"},
-	"ERROR":      {gLevel, red, "error"},
-	"WARNING":    {gLevel, yellow, "warning"},
-	"INFO":       {gLevel, blue, "info"},
-	"DEBUG":      {gLevel, dim, "debug"},
-	"NEW":        {gNew, yellow, "new"},
-	"REGRESSED":  {gRegressed, red, "regressed"},
-	"ESCALATING": {gEscalating, red.Bold(true), "escalating"},
-	"ONGOING":    {gOngoing, dim, "ongoing"},
+	"FATAL":      {gLevel, ui.Red.Bold(true), "fatal"},
+	"ERROR":      {gLevel, ui.Red, "error"},
+	"WARNING":    {gLevel, ui.Yellow, "warning"},
+	"INFO":       {gLevel, ui.Blue, "info"},
+	"DEBUG":      {gLevel, ui.Dim, "debug"},
+	"NEW":        {gNew, ui.Yellow, "new"},
+	"REGRESSED":  {gRegressed, ui.Red, "regressed"},
+	"ESCALATING": {gEscalating, ui.Red.Bold(true), "escalating"},
+	"ONGOING":    {gOngoing, ui.Dim, "ongoing"},
 
-	"TICKET_TRIAGE":     {gTicketTriage, magenta, "in triage"},
-	"TICKET_BACKLOG":    {gTicketBacklog, dim, "in the backlog"},
-	"TICKET_UNSTARTED":  {gTicketTodo, plain(), "to do"},
-	"TICKET_STARTED":    {gTicketStarted, yellow, "started"},
-	"TICKET_HOLD":       {gTicketHold, red, "on hold"},
-	"TICKET_REVIEW":     {gTicketReview, green, "in review"},
-	"TICKET_VALIDATION": {gTicketValidation, cyan, "in validation"},
-	"TICKET_COMPLETED":  {gTicketDone, dim, "done"},
-	"TICKET_CANCELED":   {gTicketCanceled, dim, "canceled"},
-	"TICKET_DUPLICATE":  {gTicketDuplicate, dim, "duplicate"},
-	"URGENT":            {gUrgent, red.Bold(true), "urgent"},
-	"HIGH":              {gHigh, red, "high"},
-	"MEDIUM":            {gMedium, yellow, "medium"},
-	"LOW":               {gLow, blue, "low"},
-	"NO_PRIORITY":       {gNoPriority, dim, "no priority"},
+	"TICKET_TRIAGE":     {gTicketTriage, ui.Magenta, "in triage"},
+	"TICKET_BACKLOG":    {gTicketBacklog, ui.Dim, "in the backlog"},
+	"TICKET_UNSTARTED":  {gTicketTodo, ui.Plain(), "to do"},
+	"TICKET_STARTED":    {gTicketStarted, ui.Yellow, "started"},
+	"TICKET_HOLD":       {gTicketHold, ui.Red, "on hold"},
+	"TICKET_REVIEW":     {gTicketReview, ui.Green, "in review"},
+	"TICKET_VALIDATION": {gTicketValidation, ui.Cyan, "in validation"},
+	"TICKET_COMPLETED":  {gTicketDone, ui.Dim, "done"},
+	"TICKET_CANCELED":   {gTicketCanceled, ui.Dim, "canceled"},
+	"TICKET_DUPLICATE":  {gTicketDuplicate, ui.Dim, "duplicate"},
+	"URGENT":            {gUrgent, ui.Red.Bold(true), "urgent"},
+	"HIGH":              {gHigh, ui.Red, "high"},
+	"MEDIUM":            {gMedium, ui.Yellow, "medium"},
+	"LOW":               {gLow, ui.Blue, "low"},
+	"NO_PRIORITY":       {gNoPriority, ui.Dim, "no priority"},
 }
 
 var levelWords = map[board.Level]string{
@@ -292,12 +261,12 @@ var levelWords = map[board.Level]string{
 }
 
 var agentFaces = map[string]face{
-	"running":    {glyph: gAgentRunning, style: blue},
-	"monitoring": {glyph: gAgentRunning, style: cyan},
-	"done":       {glyph: gAgentDone, style: green},
-	"attention":  {glyph: gAgentAttention, style: yellow},
-	"idle":       {glyph: gAgentDone, style: dim},
-	"stuck":      {glyph: gAgentRunning, style: red}, // no state of its own: running, by the row's level
+	"running":    {glyph: gAgentRunning, style: ui.Blue},
+	"monitoring": {glyph: gAgentRunning, style: ui.Cyan},
+	"done":       {glyph: gAgentDone, style: ui.Green},
+	"attention":  {glyph: gAgentAttention, style: ui.Yellow},
+	"idle":       {glyph: gAgentDone, style: ui.Dim},
+	"stuck":      {glyph: gAgentRunning, style: ui.Red}, // no state of its own: running, by the row's level
 }
 
 func agentFace(r *board.Row) (face, bool) {
@@ -432,13 +401,8 @@ var fileKinds = map[string]fileKind{
 	"zathurarc":           {"", "zathurarc"},       // U+E615
 }
 
-// gHexagonOn: the cursor's item; gHexagonChecked: checked, in a multi picker
-const (
-	gHexagon        = "󰋙" // md hexagon outline
-	gHexagonOn      = "󰫈" // md hexagon slice 6
-	gHexagonChecked = "󰁘" // md arrow right bold hexagon outline
-	gTelescope      = "" // fae telescope: a picker's filter
-)
+// ui.GlyphHexagonOn: the cursor's item; ui.GlyphHexagonChecked: checked, in a multi picker
+const ()
 
 // gFile: a file's glyph, its kind not known (fa file lines, as my nvim's)
 const gFile = ""
@@ -466,7 +430,7 @@ func fileKindOf(path string) fileKind {
 // fileIcon: path's glyph, dimmed, a space after it: the glyph spans two
 // cells
 func fileIcon(path string) string {
-	return dim.Render(fileKindOf(path).glyph + " ")
+	return ui.Dim.Render(fileKindOf(path).glyph + " ")
 }
 
 const (

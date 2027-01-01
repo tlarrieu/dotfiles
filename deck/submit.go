@@ -1,12 +1,13 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Submitted at once (v), my drafts counted as deck shows them. On my own
@@ -18,9 +19,9 @@ var verdicts = []struct {
 	label, event, done string
 	glyph              string
 }{
-	{"Approve", "APPROVE", "approved", dim.Render(gApproved + " ")},
-	{"Request changes", "REQUEST_CHANGES", "changes requested", dim.Render(gChanges + " ")},
-	{"Comment", "COMMENT", "commented", dim.Render(gComment + " ")},
+	{"Approve", "APPROVE", "approved", ui.Dim.Render(gApproved + " ")},
+	{"Request changes", "REQUEST_CHANGES", "changes requested", ui.Dim.Render(gChanges + " ")},
+	{"Comment", "COMMENT", "commented", ui.Dim.Render(gComment + " ")},
 }
 
 const discard = "discard"
@@ -42,25 +43,25 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 	if d := m.diffs[diffKey(pr)]; d != nil {
 		read = d.head
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	for _, v := range verdicts {
 		if mine && v.event != "COMMENT" {
 			continue // my own: GitHub refuses them
 		}
-		items = append(items, pickItem{label: v.label, value: v.event, glyph: v.glyph})
+		items = append(items, ui.PickItem{Label: v.label, Value: v.event, Glyph: v.glyph})
 	}
 	count := ""
 	if drafts > 0 {
-		items = append(items, pickItem{label: "Discard", value: discard, glyph: dim.Render(gDiscard + " ")})
-		count = dim.Render(" · " + plural(drafts, "draft"))
+		items = append(items, ui.PickItem{Label: "Discard", Value: discard, Glyph: ui.Dim.Render(gDiscard + " ")})
+		count = ui.Dim.Render(" · " + ui.Plural(drafts, "draft"))
 	}
-	m.picker = newPicker(r, headed("verdict on ", rowRef(r), count), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("verdict on ", rowRef(r), count), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		it := chosen[0]
-		if it.value == discard {
+		if it.Value == discard {
 			return m.confirmDiscard(r, pr, drafts)
 		}
 		return m.writeSummary(r, pr, it, drafts, count, read)
-	}).fixedChoices()
+	}).FixedChoices()
 	return nil
 }
 
@@ -87,16 +88,16 @@ func (m *model) seenDrafts(pr *board.Row) int {
 // writeSummary: optional for an approval or with drafts (Enter on nothing
 // submits); needed otherwise, GitHub refusing an empty review. count: its
 // drafts', told after the verdict; commit: the one I read.
-func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, count, commit string) tea.Cmd {
-	needed := verdict.value != "APPROVE" && drafts == 0
+func (m *model) writeSummary(r, pr *board.Row, verdict ui.PickItem, drafts int, count, commit string) tea.Cmd {
+	needed := verdict.Value != "APPROVE" && drafts == 0
 	placeholder := "a summary, in markdown (optional)"
 	if needed {
 		placeholder = "a summary, in markdown (required: no comments in this review)"
 	}
 	cmd := m.openText(rowRef(r)+count, placeholder, func(text string) tea.Cmd {
-		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text), commit)
+		return m.postReview(r, pr, verdict.Value, strings.TrimSpace(text), commit)
 	})
-	m.ask.lead = dim.Render(lower(verdict.label) + " on ")
+	m.ask.lead = ui.Dim.Render(lower(verdict.Label) + " on ")
 	m.ask.empty = !needed
 	m.ask.glyphPrompt(gComment)
 	m.backTo(reviewKey(pr))
@@ -191,7 +192,7 @@ func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 	if drafts == 1 {
 		gone = " is deleted for good. Only you could see it."
 	}
-	lines := []string{"Its " + plural(drafts, "draft comment") + gone}
+	lines := []string{"Its " + ui.Plural(drafts, "draft comment") + gone}
 	m.confirm = &confirm{about: syncKey(r), title: headed("discard review on ", rowRef(r)), lines: lines, yes: "Discard it",
 		onYes: func() tea.Cmd {
 			repo, n, tracker := pr.Repo, itoa(pr.Number), reviewTracker(pr)

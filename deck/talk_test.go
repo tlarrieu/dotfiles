@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"regexp"
 	"slices"
 	"strings"
@@ -352,7 +353,9 @@ func TestTalkFramed(t *testing.T) {
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	m, _ := demoModel(t)
 	lines, stops := activityStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
-	in := func(s string) bool { return strings.Contains(s, frameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
+	in := func(s string) bool {
+		return strings.Contains(s, ui.FrameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != ""
+	}
 	for _, s := range []stop{stops[0], stops[1]} { // a summary: its card's; a thread's comment: its own card's
 		out := slices.Clone(lines)
 		framed(out, s)
@@ -365,7 +368,7 @@ func TestTalkFramed(t *testing.T) {
 			}
 		}
 		for i := s.from - 1; i <= s.to; i++ { // its rules, over, under, across it: accent across
-			if cols := ansi.Cut(out[i], s.left-1, w(out[i])-s.right+1); strings.Trim(ansi.Strip(cols), "╭╮╰╯├┤─") == "" && !in(cols) {
+			if cols := ansi.Cut(out[i], s.left-1, ui.Width(out[i])-s.right+1); strings.Trim(ansi.Strip(cols), "╭╮╰╯├┤─") == "" && !in(cols) {
 				t.Errorf("a rule of its frame not in the accent: %q", cols)
 			}
 		}
@@ -474,7 +477,7 @@ func TestTalkHide(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	talkOnKey(t, m, "c1")
 	press(m, "x")
-	if m.picker == nil || len(m.picker.items) != len(hideReasons) {
+	if m.picker == nil || len(m.picker.Items) != len(hideReasons) {
 		t.Fatalf("x on a comment: no reasons picked")
 	}
 	press(m, "1")
@@ -560,7 +563,7 @@ func TestTalkReact(t *testing.T) {
 		t.Fatal("its reactions not on its head, after when it was said")
 	}
 	press(m, "+")
-	if m.picker == nil || len(m.picker.items) != 8 || m.picker.items[0].note == "" || m.picker.items[7].note != "" {
+	if m.picker == nil || len(m.picker.Items) != 8 || m.picker.Items[0].Note == "" || m.picker.Items[7].Note != "" {
 		t.Fatalf("+: %v", m.picker)
 	}
 	press(m, "6")

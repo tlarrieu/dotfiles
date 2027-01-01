@@ -1,4 +1,4 @@
-package main
+package ui
 
 // kittyDiacritics: kitty's combining marks for a placeholder's row and
 // column, by index (gen/rowcolumn-diacritics.txt).

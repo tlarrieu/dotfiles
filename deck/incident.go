@@ -1,12 +1,13 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // incidentMark: in the bottom line, the services having some: gs tells more
@@ -57,12 +58,12 @@ func (m *model) openIncident() tea.Cmd {
 	case 1:
 		return m.browse(all[0].URL, all[0].URL)
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	for _, i := range all {
-		items = append(items, pickItem{label: i.Service + ": " + i.Title, value: i.URL, note: board.Span(m.now.Sub(i.Since), true, false)})
+		items = append(items, ui.PickItem{Label: i.Service + ": " + i.Title, Value: i.URL, Note: board.Span(m.now.Sub(i.Since), true, false)})
 	}
-	m.picker = newPicker(nil, dim.Render("open the page of"), items, false, func(chosen []pickItem) tea.Cmd {
-		return m.browse(chosen[0].value, chosen[0].value)
-	}).fixedChoices()
+	m.picker = newPicker(nil, ui.Dim.Render("open the page of"), items, false, func(chosen []ui.PickItem) tea.Cmd {
+		return m.browse(chosen[0].Value, chosen[0].Value)
+	}).FixedChoices()
 	return nil
 }

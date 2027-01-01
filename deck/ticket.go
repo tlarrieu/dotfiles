@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"math"
 	"os/exec"
@@ -12,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-
 	"deck/board"
 	"deck/clean"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 type ticketDetail struct {
@@ -201,24 +202,24 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	return m.paneBody(pills, head, on.join, on.content(), false, codeTab(on.tab), width, height)
 }
 
-type facts []span
+type facts []ui.Span
 
-func (f *facts) add(parts ...span) {
+func (f *facts) add(parts ...ui.Span) {
 	if len(*f) > 0 {
 		*f = append(*f, lab(", "))
 	}
 	*f = append(*f, parts...)
 }
 
-func val(s string) span { return span{s, plain(), ""} }
-func lab(s string) span { return span{s, dim, ""} }
+func val(s string) ui.Span { return ui.Span{Text: s, Style: ui.Plain(), Url: ""} }
+func lab(s string) ui.Span { return ui.Span{Text: s, Style: ui.Dim, Url: ""} }
 
 func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin string) []string {
 	t := r.Ticket
 	var out []string
 	inner := max(width-4, 1)
-	fact := func(parts ...span) { out = append(out, mdWrap(parts, inner, "", "")...) }
-	sep := dim.Render(" · ")
+	fact := func(parts ...ui.Span) { out = append(out, ui.MdWrap(parts, inner, "", "")...) }
+	sep := ui.Dim.Render(" · ")
 
 	var head []string
 	for _, name := range []string{r.CI, r.Review} {
@@ -232,19 +233,19 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	}
 	switch {
 	case t.Unassigned || t.Assignee == "":
-		head = append(head, dim.Render(gUnassigned+" "))
+		head = append(head, ui.Dim.Render(gUnassigned+" "))
 	case t.Assignee == "me":
-		head = append(head, accent.Render(gAssignee+" me"))
+		head = append(head, ui.Accent.Render(gAssignee+" me"))
 	default:
-		head = append(head, dim.Render(gAssignee+" ")+plain().Render(t.Assignee))
+		head = append(head, ui.Dim.Render(gAssignee+" ")+ui.Plain().Render(t.Assignee))
 	}
 	if t.Delegate != "" {
-		head = append(head, sessionStyle(t.Session).Render(gAppUser+" ")+plain().Render(t.Delegate)+sessionSaid(t, now))
+		head = append(head, sessionStyle(t.Session).Render(gAppUser+" ")+ui.Plain().Render(t.Delegate)+sessionSaid(t, now))
 	}
 	if len(t.Labels) > 0 {
-		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(t.Labels, ", ")))
+		head = append(head, ui.Dim.Render(gLabel+" ")+ui.Plain().Render(strings.Join(t.Labels, ", ")))
 	}
-	out = append(out, cut(strings.Join(head, sep), inner))
+	out = append(out, ui.Cut(strings.Join(head, sep), inner))
 
 	var where facts
 	add := where.add
@@ -255,14 +256,14 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		add(lab("project "), val(t.Project))
 	}
 	if t.Parent != "" {
-		add(lab("part of "), span{t.Parent, plain(), issueLink(r.URL, t.Parent)})
+		add(lab("part of "), ui.Span{Text: t.Parent, Style: ui.Plain(), Url: issueLink(r.URL, t.Parent)})
 	}
 	if len(where) > 0 {
 		fact(where...)
 	}
 	where = nil
 	if !t.Due.IsZero() {
-		add(lab("due "), span{t.Due.Format("Jan 2"), dueStyle(t.Due, now, plain()), ""})
+		add(lab("due "), ui.Span{Text: t.Due.Format("Jan 2"), Style: dueStyle(t.Due, now, ui.Plain()), Url: ""})
 	}
 	if t.Estimate != "" {
 		add(lab("estimate "), val(t.Estimate))
@@ -277,7 +278,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		fact(where...)
 	}
 	if t.Subs > 0 {
-		parts := []span{lab("sub-issues "), val(fmt.Sprintf("%d of %d done", t.Done, t.Subs))}
+		parts := []ui.Span{lab("sub-issues "), val(fmt.Sprintf("%d of %d done", t.Done, t.Subs))}
 		if t.Mine > 0 {
 			parts = append(parts, lab(", "), val(fmt.Sprintf("%d yours open", t.Mine)))
 		}
@@ -285,8 +286,8 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	}
 	// Its dates, each warmed by its age. Not known (a cache from before it
 	// was listed): left out
-	date := func(at time.Time) span { return span{ago(at, now), ageStyle(at, now), ""} }
-	var dates []span
+	date := func(at time.Time) ui.Span { return ui.Span{Text: ago(at, now), Style: ageStyle(at, now), Url: ""} }
+	var dates []ui.Span
 	if !t.Created.IsZero() {
 		dates = append(dates, lab("created "), date(t.Created), lab(", "))
 	}
@@ -299,8 +300,8 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		for _, a := range d.Issue.Attachments {
 			if ref, n := pullRef(a.URL); n != "" { // a line each
 				line := prGlyph(t.PRs[ref]) + " #" + n
-				title := dim.Render(cut(a.Title, max(inner-w(line)-1, 1)))
-				prs = append(prs, prGlyph(t.PRs[ref])+" "+hyperlink("#"+n+" "+title, a.URL))
+				title := ui.Dim.Render(ui.Cut(a.Title, max(inner-ui.Width(line)-1, 1)))
+				prs = append(prs, prGlyph(t.PRs[ref])+" "+ui.Hyperlink("#"+n+" "+title, a.URL))
 			}
 		}
 		if len(prs) > 0 {
@@ -313,9 +314,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	card := out
 	fetchedOK := d != nil && d.has()
 	if fetchedOK {
-		desc := []string{dim.Render("No description")}
+		desc := []string{ui.Dim.Render("No description")}
 		if s := strings.TrimSpace(d.Issue.Description); s != "" {
-			desc = markdown(s, inner, plain())
+			desc = ui.Markdown(s, inner, ui.Plain())
 		}
 		card = append(append(card, cardRule), desc...)
 	}
@@ -334,9 +335,9 @@ func relationLines(d *ticketDetail, page string, inner int) []string {
 				said = lower(camelHump.ReplaceAllString(x.Type, " $0")) + " "
 			}
 			glyph := cmp.Or(faceGlyph(board.TicketFace(&board.Ticket{State: x.Status, Type: x.StatusType})), "  ")
-			head := glyph + " " + dim.Render(said)
-			title := dim.Render(cut(x.Title, max(inner-w(head)-w(x.ID)-1, 1)))
-			out = append(out, head+hyperlink(x.ID+" "+title, issueLink(page, x.ID)))
+			head := glyph + " " + ui.Dim.Render(said)
+			title := ui.Dim.Render(ui.Cut(x.Title, max(inner-ui.Width(head)-ui.Width(x.ID)-1, 1)))
+			out = append(out, head+ui.Hyperlink(x.ID+" "+title, issueLink(page, x.ID)))
 		}
 	}
 	rel := d.Issue.Relations
@@ -353,9 +354,9 @@ var camelHump = regexp.MustCompile(`[A-Z]`)
 func ticketState(d *ticketDetail, width int, spin string) []string {
 	switch {
 	case d != nil && d.err != "" && !d.has():
-		return underCard(wrap(d.err, width-4, red), width)
+		return underCard(ui.Wrap(d.err, width-4, ui.Red), width)
 	case d == nil || d.at.IsZero() && !d.static:
-		return underCard([]string{spin + blue.Render("fetching it from Linear")}, width)
+		return underCard([]string{spin + ui.Blue.Render("fetching it from Linear")}, width)
 	}
 	return nil
 }
@@ -388,14 +389,14 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 	told := func(c ticketComment) []string { // said since my previous look: marked new
 		lines := saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
 		if c.Update {
-			lines[0] += dim.Render(" · status update")
+			lines[0] += ui.Dim.Render(" · status update")
 			if said, style := healthSaid(c.Health); said != "" {
-				lines[0] += dim.Render(", ") + style.Render(said)
+				lines[0] += ui.Dim.Render(", ") + style.Render(said)
 			}
 		}
-		lines[0] = cut(ackedHead(lines[0], c.Acked && !c.Mine, inner)+newSince(c.CreatedAt, seen, c.Mine), inner)
+		lines[0] = ui.Cut(ackedHead(lines[0], c.Acked && !c.Mine, inner)+newSince(c.CreatedAt, seen, c.Mine), inner)
 		if c.Sending {
-			lines = append([]string{dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
+			lines = append([]string{ui.Dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
 		}
 		if len(lines) > 1 { // its head ruled off, as a review thread's
 			lines = slices.Insert(lines, 1, cardRule)
@@ -409,7 +410,7 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 		reply := ticketThreadAnswer(d, c)
 		lines := told(c)
 		if c.ResolvedAt != nil {
-			lines[0] = cut(lines[0]+dim.Render(" · "+gChecked+" resolved"), inner)
+			lines[0] = ui.Cut(lines[0]+ui.Dim.Render(" · "+gChecked+" resolved"), inner)
 		}
 		at := []stop{ticketStop(c, reply, page, 0, len(lines))}
 		for _, r := range replies[c.ID] {
@@ -438,7 +439,7 @@ var eventGlyphs = map[string]string{
 	"date_change":        gDue,
 	"content_update":     gChanges,
 	"name_change":        gChanges,
-	"attachment_added":   gPaperclip,
+	"attachment_added":   ui.GlyphPaperclip,
 	"title_change":       gChanges,
 	"description_update": gChanges,
 }
@@ -517,7 +518,7 @@ func saidTogether(was, next []string, first string) []string {
 // eventMark: the glyph of what it was changed to, in its color; url: the pull
 // request it linked
 func eventMark(d *ticketDetail, prs map[string]string, e ticketEvent) (mark, url string) {
-	f := face{glyph: cmp.Or(eventGlyphs[e.Kind], gEvents), style: dim}
+	f := face{glyph: cmp.Or(eventGlyphs[e.Kind], gEvents), style: ui.Dim}
 	switch {
 	case moved(e):
 		to := e.Said[3]
@@ -536,7 +537,7 @@ func eventMark(d *ticketDetail, prs map[string]string, e ticketEvent) (mark, url
 		}
 	}
 	if f.glyph == "" { // a kind, a priority deck doesn't know
-		f = face{glyph: gEvents, style: dim}
+		f = face{glyph: gEvents, style: ui.Dim}
 	}
 	return f.style.Render(f.glyph + " "), ""
 }
@@ -558,10 +559,10 @@ func eventSaid(said []string, link func(string) string) string {
 	var out strings.Builder
 	for i, s := range said {
 		if s = strings.Join(strings.Fields("|"+s+"|"), " "); i%2 == 0 { // on a line, the spaces around it kept
-			out.WriteString(dim.Render(s[1 : len(s)-1]))
+			out.WriteString(ui.Dim.Render(s[1 : len(s)-1]))
 		} else {
 			s = strings.TrimSpace(s[1 : len(s)-1])
-			out.WriteString(hyperlink(past.Render(s), link(s)))
+			out.WriteString(ui.Hyperlink(ui.Past.Render(s), link(s)))
 		}
 	}
 	return out.String()
@@ -570,7 +571,7 @@ func eventSaid(said []string, link func(string) string) string {
 func underCard(lines []string, width int) []string {
 	out := []string{""}
 	for _, l := range lines {
-		out = append(out, strings.Repeat(" ", max((width-w(l))/2, 0))+l)
+		out = append(out, strings.Repeat(" ", max((width-ui.Width(l))/2, 0))+l)
 	}
 	return out
 }
@@ -600,31 +601,31 @@ func prGlyph(state string) string {
 func prStateStyle(state string) lipgloss.Style {
 	switch state {
 	case "MERGED":
-		return magenta
+		return ui.Magenta
 	case "OPEN":
-		return green
+		return ui.Green
 	case "CLOSED":
-		return red
+		return ui.Red
 	}
-	return dim
+	return ui.Dim
 }
 
 func ageStyle(at, now time.Time) lipgloss.Style {
 	switch age := now.Sub(at); {
 	case age > 14*24*time.Hour:
-		return red
+		return ui.Red
 	case age > 7*24*time.Hour:
-		return yellow
+		return ui.Yellow
 	}
-	return plain()
+	return ui.Plain()
 }
 
 func dueStyle(due, now time.Time, far lipgloss.Style) lipgloss.Style {
 	switch left := due.Sub(now); {
 	case left < 0:
-		return red
+		return ui.Red
 	case left < 48*time.Hour:
-		return yellow
+		return ui.Yellow
 	}
 	return far
 }
@@ -754,7 +755,7 @@ func sessionStyle(state string) lipgloss.Style {
 	if f, ok := agentFaces[state]; ok {
 		return f.style
 	}
-	return dim
+	return ui.Dim
 }
 
 // sessionSaid: a Linear agent's session on t, after its name: running
@@ -762,9 +763,9 @@ func sessionStyle(state string) lipgloss.Style {
 func sessionSaid(t *board.Ticket, now time.Time) string {
 	switch t.Session {
 	case "running":
-		return " " + sessionStyle(t.Session).Render("running") + dim.Render(" "+board.Span(now.Sub(t.SessionAt), true, false))
+		return " " + sessionStyle(t.Session).Render("running") + ui.Dim.Render(" "+board.Span(now.Sub(t.SessionAt), true, false))
 	case "done":
-		return " " + sessionStyle(t.Session).Render("done") + dim.Render(" "+board.Span(now.Sub(t.SessionAt), false, false)+" ago")
+		return " " + sessionStyle(t.Session).Render("done") + ui.Dim.Render(" "+board.Span(now.Sub(t.SessionAt), false, false)+" ago")
 	}
 	return ""
 }

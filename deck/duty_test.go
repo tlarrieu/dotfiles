@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/board"
 	"deck/settings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // dutyModel: the demo, its settings written for real, reloaded: the status
@@ -42,26 +43,26 @@ func TestDutyToggled(t *testing.T) {
 	m := dutyModel(t, `{"linear": {}}`)
 	last := m.status.Spaces[len(m.status.Spaces)-1].Name
 	press(m, "g", "d") // none marked: which, first
-	if m.picker == nil || !m.picker.multi {
+	if m.picker == nil || !m.picker.Multi {
 		t.Fatal("no projects to pick")
 	}
-	for i := range m.picker.items {
-		m.picker.items[i].checked = m.picker.items[i].label == last
+	for i := range m.picker.Items {
+		m.picker.Items[i].Checked = m.picker.Items[i].Label == last
 	}
 	press(m, "enter")
-	if m.picker == nil || len(m.picker.items) < 4 || m.status.Duty.On() {
+	if m.picker == nil || len(m.picker.Items) < 4 || m.status.Duty.On() {
 		t.Fatalf("not asked until when: %+v", m.picker)
 	}
-	for i, it := range m.picker.items {
-		if it.value == pickDate {
+	for i, it := range m.picker.Items {
+		if it.Value == pickDate {
 			press(m, itoa(i+1))
 		}
 	}
-	if m.picker == nil || m.picker.cal == nil {
+	if m.picker == nil || m.picker.Cal == nil {
 		t.Fatal("no calendar")
 	}
 	press(m, "j", "enter")
-	if d := m.status.Duty; !d.On() || d.Projects[0] != last || daysTo(m.now, d.Until) < 21 || m.status.Spaces[0].Name != last {
+	if d := m.status.Duty; !d.On() || d.Projects[0] != last || ui.DaysTo(m.now, d.Until) < 21 || m.status.Spaces[0].Name != last {
 		t.Fatalf("not on duty: %+v", d)
 	}
 	if got := ansi.Strip(m.viewBottom()); !strings.Contains(got, gDuty+" "+m.status.Duty.Until.Format("2 Jan")) {
@@ -87,8 +88,8 @@ func TestDutyProjectsUnpicked(t *testing.T) {
 		t.Errorf("no end: %q", got)
 	}
 	press(m, "g", "D")
-	for i := range m.picker.items {
-		m.picker.items[i].checked = false
+	for i := range m.picker.Items {
+		m.picker.Items[i].Checked = false
 	}
 	press(m, "enter")
 	if s := settings.Load().Linear; strings.Join(s.Duty, ",") != "Gone since" || s.DutyUntil != "forever" {
@@ -145,11 +146,11 @@ func TestDutyBar(t *testing.T) {
 	m := dutyModel(t, `{"linear": {}}`)
 	m.status.Duty = settings.Duty{Projects: []string{"E-invoicing"}}
 	bar := func() string { return ansi.Strip(m.viewBottom()) }
-	if got := bar(); !strings.Contains(got, sepLeft+" "+gDuty+" "+sepThinRight+" "+gUpdated) || w(got) != m.width {
+	if got := bar(); !strings.Contains(got, sepLeft+" "+gDuty+" "+sepThinRight+" "+gUpdated) || ui.Width(got) != m.width {
 		t.Errorf("with the age: %q", got)
 	}
 	m.now = m.loadedAt.Add(2 * staleAfter)
-	if got := bar(); !strings.Contains(got, sepLeft+" "+gDuty+" "+sepLeft+" "+gUpdated) || w(got) != m.width {
+	if got := bar(); !strings.Contains(got, sepLeft+" "+gDuty+" "+sepLeft+" "+gUpdated) || ui.Width(got) != m.width {
 		t.Errorf("stale: %q", got)
 	}
 	m.now = m.loadedAt

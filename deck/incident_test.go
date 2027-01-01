@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
 )
 
 func TestIncident(t *testing.T) {
@@ -28,8 +28,8 @@ func TestIncident(t *testing.T) {
 	linear := board.Incident{Service: "Linear", Title: "Slow to connect", URL: "https://b.example", Since: m.now, Serious: true}
 	m.status.Incidents = []board.Incident{github}
 	for m.width = 200; m.width >= 24; m.width-- {
-		if got := bar(); w(got) != m.width {
-			t.Fatalf("%d wide: %d: %q", m.width, w(got), got)
+		if got := bar(); ui.Width(got) != m.width {
+			t.Fatalf("%d wide: %d: %q", m.width, ui.Width(got), got)
 		}
 	}
 	m.width = 160
@@ -38,13 +38,13 @@ func TestIncident(t *testing.T) {
 	}
 	colorsOn(t, termenv.TrueColor)
 	lit := func(tone string) bool {
-		return strings.Contains(m.viewBottom(), barStyle(legible(tone, barTones.ink, barTones.mid), barTones.mid).Render(" "+gIncident+" ")+barStyle(barTones.ink, barTones.mid).Render("GitHub "+sepThinRight+" "+gUpdated+" "+updatedAgo(m.now.Sub(m.loadedAt))+" "))
+		return strings.Contains(m.viewBottom(), barStyle(ui.Legible(tone, ui.BarTones.Ink, ui.BarTones.Mid), ui.BarTones.Mid).Render(" "+gIncident+" ")+barStyle(ui.BarTones.Ink, ui.BarTones.Mid).Render("GitHub "+sepThinRight+" "+gUpdated+" "+updatedAgo(m.now.Sub(m.loadedAt))+" "))
 	}
-	if !lit(barTones.stale) {
+	if !lit(ui.BarTones.Stale) {
 		t.Errorf("not its glyph alone colored: %q", m.viewBottom())
 	}
 	m.status.Incidents[0].Serious = true
-	if !lit(barTones.fail) {
+	if !lit(ui.BarTones.Fail) {
 		t.Errorf("serious: %q", m.viewBottom())
 	}
 	press(m, "g", "s")
@@ -82,8 +82,8 @@ func TestFailingTold(t *testing.T) {
 		t.Errorf("lasting: %q", bar())
 	}
 	for m.width = 200; m.width >= 24; m.width-- {
-		if got := bar(); w(got) != m.width {
-			t.Fatalf("%d wide: %d: %q", m.width, w(got), got)
+		if got := bar(); ui.Width(got) != m.width {
+			t.Fatalf("%d wide: %d: %q", m.width, ui.Width(got), got)
 		}
 	}
 	press(m, "g", "s")
@@ -93,19 +93,5 @@ func TestFailingTold(t *testing.T) {
 	m.width, m.status = 160, board.Status{LinearOut: "not signed in"}
 	if !strings.Contains(bar(), "Linear signed out") {
 		t.Errorf("signed out: %q", bar())
-	}
-}
-
-// Lost on the bar's grey: brought toward its ink, as little as it takes
-func TestLegible(t *testing.T) {
-	for _, c := range [][4]string{
-		{"#b07a12", "#f3ede3", "#7b7772", "#ffd26d"}, // a light ink: lighter
-		{"#e6b45e", "#282828", "#9a9088", "#5d3c00"}, // a dark one: darker
-		{"#e6b45e", "#ebdbb2", "#3f4130", "#e6b45e"}, // seen already
-		{"3", "7", "8", "3"},                         // the terminal's own
-	} {
-		if got := legible(c[0], c[1], c[2]); got != c[3] {
-			t.Errorf("%s on %s: %s, want %s", c[0], c[2], got, c[3])
-		}
 	}
 }

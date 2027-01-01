@@ -5,6 +5,7 @@
 package main
 
 import (
+	"deck/ui"
 	"flag"
 	"fmt"
 	"io"
@@ -13,10 +14,6 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
-
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
 	"deck/agentd"
 	"deck/agents"
@@ -28,6 +25,10 @@ import (
 	"deck/settings"
 	"deck/source"
 	"deck/track"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 // gitRepo: git's env vars naming a repository, which win over the directory.
@@ -191,7 +192,7 @@ func main() {
 				m.tabRow = r.Key
 			}
 		}
-		startCode()
+		ui.StartCode()
 		if read := m.pollTranscript(); read != nil {
 			m.Update(read())
 		}
@@ -215,7 +216,7 @@ func main() {
 		}
 		run(m.fetchDetails())
 		m.View()
-		if fetch := fetchCode(); fetch != nil { // GC runs half as often, a few MB more: each frame is thrown away.
+		if fetch := ui.FetchCode(); fetch != nil { // GC runs half as often, a few MB more: each frame is thrown away.
 			m.Update(fetch())
 		}
 		fmt.Println(m.View())
@@ -226,17 +227,17 @@ func main() {
 		debug.SetGCPercent(200)
 	}
 	m.prefetch = !*demo
-	startPics() // images, in kitty only
-	out := &cursorOutput{File: os.Stdout}
+	ui.StartPics() // images, in kitty only
+	out := &ui.CursorOutput{File: os.Stdout}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
 	if !*demo {
 		give := lender(p, out)
 		m.exec, m.job = lend(give), jobRunner(give)
 		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
 	}
-	pics.wake = func() { p.Send(picsWantedMsg{}) }
-	startCode()
-	codes.wake = func() { p.Send(codeWantedMsg{}) }
+	ui.Pics.Wake = func() { p.Send(ui.PicsWantedMsg{}) }
+	ui.StartCode()
+	ui.Codes.Wake = func() { p.Send(ui.CodeWantedMsg{}) }
 	codeWatch.send = p.Send
 	go watchPalette(p)
 	if *next { // once sized

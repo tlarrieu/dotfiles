@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
 )
 
 // Two hunks, a line removed in the first, one added in the second
@@ -41,7 +41,7 @@ func TestLineMode(t *testing.T) {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
 	lines := strings.Split(screen(m), "\n")
-	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+" "+gGitHub+"  ") || m.barModeOf() != modeLines {
+	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+" "+gGitHub+"  ") || m.barModeOf() != ui.ModeLines {
 		t.Errorf("its mode not told: %q", got)
 	}
 	drawn(m, "j")
@@ -298,7 +298,7 @@ func TestLineModeFileMark(t *testing.T) {
 	drawn(m, "c", "k")
 	for _, l := range strings.Split(m.View(), "\n") {
 		if strings.Contains(ansi.Strip(l), "a.rb") {
-			if !strings.Contains(l, sgrOf(accent.Bold(true))+"a.rb") || strings.Contains(l, sgrOf(cursorRow)) {
+			if !strings.Contains(l, ui.SGR(ui.Accent.Bold(true))+"a.rb") || strings.Contains(l, ui.SGR(ui.CursorRow)) {
 				t.Errorf("not marked so: %q", l)
 			}
 			return
@@ -427,19 +427,19 @@ func TestLineModeEditSending(t *testing.T) {
 // A cursor's cyan, a range's blue
 func TestLineModeColors(t *testing.T) {
 	m, _ := linesModel(t, 150)
-	was := modeStyles
-	t.Cleanup(func() { modeStyles = was; useMode(modeNormal) })
-	tone := func(c string) modeTones {
-		return modeTones{band: lipgloss.NewStyle().Background(lipgloss.Color(c)), bandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(c)),
-			cursorRow: lipgloss.NewStyle().Background(lipgloss.Color(c)), frameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(c))}
+	was := ui.ModeStyles
+	t.Cleanup(func() { ui.ModeStyles = was; ui.UseMode(ui.ModeNormal) })
+	tone := func(c string) ui.ModeTones {
+		return ui.ModeTones{Band: lipgloss.NewStyle().Background(lipgloss.Color(c)), BandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(c)),
+			CursorRow: lipgloss.NewStyle().Background(lipgloss.Color(c)), FrameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(c))}
 	}
-	modeStyles = map[barMode]modeTones{modeNormal: tone("#111111"), modeLines: tone("#222222"), modeVisual: tone("#333333")}
+	ui.ModeStyles = map[ui.BarMode]ui.ModeTones{ui.ModeNormal: tone("#111111"), ui.ModeLines: tone("#222222"), ui.ModeVisual: tone("#333333")}
 	colorsOn(t, termenv.TrueColor)
 	for _, c := range []struct {
 		keys []string
-		mode barMode
+		mode ui.BarMode
 		sgr  string
-	}{{nil, modeNormal, "17;17;17"}, {[]string{"c"}, modeLines, "34;34;34"}, {[]string{"v"}, modeVisual, "51;51;51"}} {
+	}{{nil, ui.ModeNormal, "17;17;17"}, {[]string{"c"}, ui.ModeLines, "34;34;34"}, {[]string{"v"}, ui.ModeVisual, "51;51;51"}} {
 		drawn(m, c.keys...)
 		view := m.View()
 		if m.barModeOf() != c.mode || !strings.Contains(view, "48;2;"+c.sgr) {

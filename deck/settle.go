@@ -2,18 +2,19 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-
 	"deck/agentd/wire"
 	"deck/agents"
 	"deck/board"
 	"deck/clean"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // What an agent of the daemon's runs on: model (m, or /model in its prompt),
@@ -22,11 +23,11 @@ import (
 
 // agentModes: the permission modes to pick from, as Claude names them;
 // shift+tab goes through the first three
-var agentModes = []pickItem{
-	{value: "default", label: "Ask first", note: "asks before it edits or runs what no rule allows"},
-	{value: "acceptEdits", label: "Accept edits", note: "edits files without asking"},
-	{value: "plan", label: "Plan", note: "changes nothing: comes up with a plan to approve"},
-	{value: "auto", label: "Auto", note: "asks only for what Claude finds risky (some models only)"},
+var agentModes = []ui.PickItem{
+	{Value: "default", Label: "Ask first", Note: "asks before it edits or runs what no rule allows"},
+	{Value: "acceptEdits", Label: "Accept edits", Note: "edits files without asking"},
+	{Value: "plan", Label: "Plan", Note: "changes nothing: comes up with a plan to approve"},
+	{Value: "auto", Label: "Auto", Note: "asks only for what Claude finds risky (some models only)"},
 }
 
 const modesCycled = 3
@@ -39,19 +40,19 @@ var effortNotes = map[string]string{"low": "the fastest: simple tasks", "medium"
 func effortStyle(level string) lipgloss.Style {
 	switch level {
 	case "medium":
-		return green.Faint(true)
+		return ui.Green.Faint(true)
 	case "high":
-		return yellow.Faint(true)
+		return ui.Yellow.Faint(true)
 	case "xhigh":
-		return red.Faint(true)
+		return ui.Red.Faint(true)
 	case "max":
-		return magenta.Faint(true)
+		return ui.Magenta.Faint(true)
 	}
-	return dim
+	return ui.Dim
 }
 
 func modeStyle(mode string) lipgloss.Style {
-	return cyan.Faint(mode == "auto")
+	return ui.Cyan.Faint(mode == "auto")
 }
 
 // setting: a prompt setting what an agent runs on: /model, /mode or /effort,
@@ -127,7 +128,7 @@ func (m *model) gotSettle(msg settleMsg) {
 		return
 	}
 	info := msg.told.Agents[0]
-	var items []pickItem
+	var items []ui.PickItem
 	switch msg.what {
 	case "effort":
 		takes := msg.told.Options.EffortsOf(info.Model)
@@ -136,16 +137,16 @@ func (m *model) gotSettle(msg settleMsg) {
 			return
 		}
 		for _, e := range takes {
-			items = append(items, pickItem{value: e, label: e, note: effortNotes[e], checked: e == info.Effort})
+			items = append(items, ui.PickItem{Value: e, Label: e, Note: effortNotes[e], Checked: e == info.Effort})
 		}
 	case "mode":
 		for _, i := range agentModes {
-			i.checked = i.value == info.Mode
+			i.Checked = i.Value == info.Mode
 			items = append(items, i)
 		}
 	default:
 		for _, c := range msg.told.Options.Models {
-			items = append(items, pickItem{value: c.Value, label: c.Name, note: c.About, checked: info.Model != "" && (c.Value == info.Model || c.Is == info.Model)})
+			items = append(items, ui.PickItem{Value: c.Value, Label: c.Name, Note: c.About, Checked: info.Model != "" && (c.Value == info.Model || c.Is == info.Model)})
 		}
 		if len(items) == 0 {
 			m.say("Its models aren't told yet: try again in a moment")
@@ -153,13 +154,13 @@ func (m *model) gotSettle(msg settleMsg) {
 		}
 	}
 	lead := map[string]string{"model": "model of ", "mode": "permission mode of ", "effort": "effort of "}[msg.what] + "the agent on "
-	m.picker = newPicker(msg.row, headed(lead, rowRef(msg.row)), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(msg.row, headed(lead, rowRef(msg.row)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		if len(chosen) == 0 {
 			return nil
 		}
-		return m.setAgent(msg.session, msg.what, chosen[0].value, chosen[0].label)
-	}).fixedChoices()
-	m.picker.sel = max(slices.IndexFunc(items, func(i pickItem) bool { return i.checked }), 0) // on what it's on
+		return m.setAgent(msg.session, msg.what, chosen[0].Value, chosen[0].Label)
+	}).FixedChoices()
+	m.picker.Sel = max(slices.IndexFunc(items, func(i ui.PickItem) bool { return i.Checked }), 0) // on what it's on
 }
 
 // setAgent: session's what set to value, told as name
@@ -178,9 +179,9 @@ func (m *model) nextMode(session string) tea.Cmd {
 	if l == nil || l.session != session {
 		return nil
 	}
-	at := slices.IndexFunc(agentModes[:modesCycled], func(i pickItem) bool { return i.value == l.mode })
+	at := slices.IndexFunc(agentModes[:modesCycled], func(i ui.PickItem) bool { return i.Value == l.mode })
 	next := agentModes[(at+1)%modesCycled]
-	return m.setAgent(session, "mode", next.value, next.label)
+	return m.setAgent(session, "mode", next.Value, next.Label)
 }
 
 type runningMsg map[string]wire.Info
@@ -230,26 +231,26 @@ func (m *model) runsOn() string {
 	}
 	var told []string
 	if model != "" {
-		told = append(told, dim.Render(m.modelName(model)))
+		told = append(told, ui.Dim.Render(m.modelName(model)))
 	}
 	if effort != "" && effort != wire.NoEffort {
 		told = append(told, effortStyle(effort).Render(effort))
 	}
-	if i := slices.IndexFunc(agentModes, func(i pickItem) bool { return i.value == mode }); i > 0 {
-		told = append(told, modeStyle(mode).Render(strings.ToLower(agentModes[i].label)))
+	if i := slices.IndexFunc(agentModes, func(i ui.PickItem) bool { return i.Value == mode }); i > 0 {
+		told = append(told, modeStyle(mode).Render(strings.ToLower(agentModes[i].Label)))
 	} else if i < 0 && mode != "" {
 		told = append(told, modeStyle(mode).Render(mode))
 	}
 	if cost := money(on.Cost); cost != "" {
-		told = append(told, dim.Render(cost))
+		told = append(told, ui.Dim.Render(cost))
 	}
 	if g := m.limitGauges(); g != "" {
 		told = append(told, g)
 	}
 	if on.Installed != "" {
-		told = append(told, yellow.Faint(true).Render("↑ "+on.Installed))
+		told = append(told, ui.Yellow.Faint(true).Render("↑ "+on.Installed))
 	}
-	return strings.Join(told, dim.Render(" · "))
+	return strings.Join(told, ui.Dim.Render(" · "))
 }
 
 // modelName: a model's name, as an agent's harness tells it; none does (not

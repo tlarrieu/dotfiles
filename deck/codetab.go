@@ -1,16 +1,17 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
 	"deck/work"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // The Code tab, one of two diffs, 3 going from one to the other: Code, all of
@@ -447,13 +448,13 @@ func (d *rowDiff) markLocal() {
 		for _, h := range f.hunks {
 			for k := range h.lines {
 				l := &h.lines[k]
-				switch l.sign {
+				switch l.Sign {
 				case '+':
-					l.local = slices.ContainsFunc(local.Hunks, func(h work.Hunk) bool { return l.num >= h.New && l.num < h.New+h.NewN })
+					l.Local = slices.ContainsFunc(local.Hunks, func(h work.Hunk) bool { return l.Num >= h.New && l.Num < h.New+h.NewN })
 				case '-':
-					l.local = !slices.ContainsFunc(pushed, func(h work.Hunk) bool { return l.num >= h.Old && l.num < h.Old+h.OldN })
+					l.Local = !slices.ContainsFunc(pushed, func(h work.Hunk) bool { return l.Num >= h.Old && l.Num < h.Old+h.OldN })
 				}
-				f.local += b2i(l.local)
+				f.local += b2i(l.Local)
 			}
 		}
 	}
@@ -601,9 +602,9 @@ func (m *model) diffContent(r *board.Row, tab, width int) []string {
 		if workDiff(r) {
 			from = filepath.Base(r.Dir)
 		}
-		return underCard([]string{m.spin.View() + blue.Render("fetching its diff from "+from)}, width)
+		return underCard([]string{m.spin.View() + ui.Blue.Render("fetching its diff from "+from)}, width)
 	case d.err != "" && len(d.files) == 0: // failed again after a fetch: the last one shown meanwhile
-		return underCard(wrap(d.err, width-4, red), width)
+		return underCard(ui.Wrap(d.err, width-4, ui.Red), width)
 	}
 	view := m.codeView(r)
 	if tab == tabNew {

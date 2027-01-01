@@ -1,4 +1,4 @@
-package main
+package ui
 
 import (
 	"slices"
@@ -10,8 +10,8 @@ import (
 // (a line each), word$ ends one, !word is in none of them.
 type terms struct{ with, without []string } // lowered, an anchor as its line's end
 
-func parseTerms(typed string) (t terms) {
-	for _, word := range strings.Fields(lower(typed)) {
+func ParseTerms(typed string) (t terms) {
+	for _, word := range strings.Fields(strings.ToLower(typed)) {
 		word, not := strings.CutPrefix(word, "!")
 		word, start := strings.CutPrefix(word, "^")
 		word, end := strings.CutSuffix(word, "$")
@@ -33,15 +33,15 @@ func parseTerms(typed string) (t terms) {
 	return t
 }
 
-// match: text: lowered, a field a line
-func (t terms) match(text string) bool {
+// Match: text: lowered, a field a line
+func (t terms) Match(text string) bool {
 	text = "\n" + text + "\n"
 	return !slices.ContainsFunc(t.with, func(word string) bool { return !strings.Contains(text, word) }) &&
 		!slices.ContainsFunc(t.without, func(word string) bool { return strings.Contains(text, word) })
 }
 
-// lit: the words to light where they match
-func (t terms) lit() []string {
+// Lit: the words to light where they match
+func (t terms) Lit() []string {
 	var words []string
 	for _, word := range t.with {
 		words = append(words, strings.Trim(word, "\n"))

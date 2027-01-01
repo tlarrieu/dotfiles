@@ -1,13 +1,14 @@
 package main
 
 import (
+	"deck/ui"
 	"sort"
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Mentions: the @ picker in a comment's prompt. GitHub: @login; Linear:
@@ -179,7 +180,7 @@ func matching(people []person, q string) []person {
 		handle, name := lower(p.handle), lower(p.name)
 		score := -1
 		switch {
-		case strings.HasPrefix(handle, q) || wordPrefix(name, q) || wordPrefix(handle, q):
+		case strings.HasPrefix(handle, q) || ui.WordPrefix(name, q) || ui.WordPrefix(handle, q):
 			score = 0
 		case strings.Contains(handle, q) || strings.Contains(name, q):
 			score = 1
@@ -203,15 +204,6 @@ func matching(people []person, q string) []person {
 		out[i] = h.p
 	}
 	return out
-}
-
-func wordPrefix(s, q string) bool {
-	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if strings.HasPrefix(word, q) {
-			return true
-		}
-	}
-	return false
 }
 
 func mentionRune(r rune) bool {
@@ -309,15 +301,15 @@ func (a *ask) mention(p person) {
 func (a *ask) mentionLines(found []person, width int) []string {
 	longest := 0
 	for _, p := range found {
-		longest = max(longest, w(p.handle)+1)
+		longest = max(longest, ui.Width(p.handle)+1)
 	}
 	out := []string{""}
 	for i, p := range found {
-		handle := pad("@"+p.handle, longest)
+		handle := ui.Pad("@"+p.handle, longest)
 		if i == a.mentionSel {
-			handle = accent.Render(handle)
+			handle = ui.Accent.Render(handle)
 		}
-		handle = dim.Render(kindGlyphs[p.kind]+" ") + handle
+		handle = ui.Dim.Render(kindGlyphs[p.kind]+" ") + handle
 		about := p.name
 		note := tierNotes[p.tier]
 		if p.kind == "team" && p.tier == 1 {
@@ -326,9 +318,9 @@ func (a *ask) mentionLines(found []person, width int) []string {
 		if note != "" {
 			about = strings.TrimPrefix(about+" · "+note, " · ")
 		}
-		line := handle + "  " + dim.Render(cut(about, max(width-longest-4, 1)))
+		line := handle + "  " + ui.Dim.Render(ui.Cut(about, max(width-longest-4, 1)))
 		if i == a.mentionSel {
-			line = shade(line, width, cursorRow)
+			line = ui.Shade(line, width, ui.CursorRow)
 		}
 		out = append(out, line)
 	}

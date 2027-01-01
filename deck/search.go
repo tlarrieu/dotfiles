@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -106,7 +108,7 @@ func chrome(r rune) bool { return r == ' ' || borderRune(r) }
 func borderRune(r rune) bool { return r >= 0x2500 && r <= 0x259f }
 
 func newSearchLine(raw string, width int) searchLine {
-	text := shownRunes(raw)
+	text := ui.ShownRunes(raw)
 	l := searchLine{raw: raw, fold: foldOf(raw), text: text, low: make([]rune, len(text)), to: len(text), limit: width}
 	for i, r := range text {
 		l.low[i] = unicode.ToLower(r)
@@ -621,7 +623,7 @@ func (m *model) litHits(lines []string, start int) []string {
 	if len(s.hits)+len(s.glow) == 0 {
 		return lines
 	}
-	marks := map[int][]lighting{}
+	marks := map[int][]ui.Lighting{}
 	for i, h := range slices.Concat(s.hits, s.glow) {
 		for _, at := range h.spans {
 			if at.from == at.to || at.line < start || at.line >= start+len(lines) || at.line >= len(s.lines) {
@@ -629,20 +631,20 @@ func (m *model) litHits(lines []string, start int) []string {
 			}
 			on := marks[at.line]
 			if on == nil {
-				on = make([]lighting, len(s.lines[at.line].text))
+				on = make([]ui.Lighting, len(s.lines[at.line].text))
 				marks[at.line] = on
 			}
 			for k := at.from; k < at.to; k++ {
-				on[k] = litFound
+				on[k] = ui.LitFound
 				if i == s.at {
-					on[k] = litHere
+					on[k] = ui.LitHere
 				}
 			}
 		}
 	}
 	out := slices.Clone(lines) // the tab's as built, kept
 	for line, on := range marks {
-		out[line-start] = light(out[line-start], on, "")
+		out[line-start] = ui.Light(out[line-start], on, "")
 	}
 	return out
 }
@@ -689,7 +691,7 @@ func (s *search) aside(out string) string {
 		out += fmt.Sprintf(" · %d in noise", s.noisy)
 	}
 	if s.left > 0 {
-		out += " · " + plural(s.left, "file") + " left out"
+		out += " · " + ui.Plural(s.left, "file") + " left out"
 	}
 	return out
 }
@@ -700,12 +702,12 @@ func (m *model) searchPill() string {
 		return ""
 	}
 	pill := keptPill(s.glyph(), s.query)
-	switch count := s.count(red, m.searchPartial()); {
+	switch count := s.count(ui.Red, m.searchPartial()); {
 	case count == "":
 		return pill
 	case len(s.hits) == 0 && !m.searchPartial():
 		return pill + " " + count
 	default:
-		return pill + " " + dim.Render(count)
+		return pill + " " + ui.Dim.Render(count)
 	}
 }

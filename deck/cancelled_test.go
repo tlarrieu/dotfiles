@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,8 +54,8 @@ func TestPromptThenLive(t *testing.T) {
 // Told whatever the prompt's length: under it on its card with no room left
 func TestCancelledFits(t *testing.T) {
 	for _, prompt := range []string{"Short", strings.Repeat("word ", 7), strings.Repeat("word ", 60)} {
-		card := cancelledAfter(wrap(strings.TrimSpace(prompt), 36, bold), 36, bold)
-		if last := card[len(card)-1]; !strings.HasSuffix(ansi.Strip(last), "cancelled") || w(last) > 36 {
+		card := cancelledAfter(ui.Wrap(strings.TrimSpace(prompt), 36, ui.Bold), 36, ui.Bold)
+		if last := card[len(card)-1]; !strings.HasSuffix(ansi.Strip(last), "cancelled") || ui.Width(last) > 36 {
 			t.Errorf("on its card: %q", card)
 		}
 	}

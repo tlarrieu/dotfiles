@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -8,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // One file at a time, full screen on a diff's tab. þ ß stay within the file;
@@ -166,7 +167,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	if at < 0 {
 		m.paneStops = nil
 		return append(emptyCard(gViewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
-			"", dim.Render(" ctrl+p the last one · ctrl+t any of them"))
+			"", ui.Dim.Render(" ctrl+p the last one · ctrl+t any of them"))
 	}
 	f := marks.files[at]
 	out := slices.Clone(lines[f.top : f.bottom+1])
@@ -196,17 +197,17 @@ func (m *model) focusFoot(at, width int) []string {
 	}
 	place := fmt.Sprintf("%d/%d", at+1, len(m.focusSpans))
 	if viewed > 0 {
-		place += dim.Render(fmt.Sprintf(" · %d viewed", viewed))
+		place += ui.Dim.Render(fmt.Sprintf(" · %d viewed", viewed))
 	}
 	if m.focusSpans[at].viewed {
-		place = green.Render(gViewed+" ") + place
+		place = ui.Green.Render(gViewed+" ") + place
 	}
-	mark := dim.Render(gNextFile+" ") + " "
-	line := mark + dim.Render("The last file") + cardCell + place
+	mark := ui.Dim.Render(gNextFile+" ") + " "
+	line := mark + ui.Dim.Render("The last file") + cardCell + place
 	for _, s := range m.focusSpans[at+1:] {
 		if !s.viewed {
-			room := max(width-4-w(mark)-(w(place)+3), 1) // its cell's, a space each side and an edge
-			line = mark + cutLeft(s.path, room) + cardCell + place
+			room := max(width-4-ui.Width(mark)-(ui.Width(place)+3), 1) // its cell's, a space each side and an edge
+			line = mark + ui.CutLeft(s.path, room) + cardCell + place
 			break
 		}
 	}
@@ -334,20 +335,20 @@ func (m *model) pickFile(r *board.Row) {
 	} else if i := m.fileAtop(); i >= 0 {
 		at = m.paneFiles[i].path
 	}
-	var read, viewed, noisy []pickItem
+	var read, viewed, noisy []ui.PickItem
 	for _, s := range append(slices.Clone(spans), hidden...) {
-		it := pickItem{label: filepath.Base(s.path), value: s.path, glyph: fileIcon(s.path), find: s.path}
+		it := ui.PickItem{Label: filepath.Base(s.path), Value: s.path, Glyph: fileIcon(s.path), Find: s.path}
 		if dir := filepath.Dir(s.path); dir != "." {
-			it.dir = dir
+			it.Dir = dir
 		}
 		switch { // told before its name, after its icon: found by the word too
 		case s.faded || s.top < 0:
-			it.glyph += dim.Render("(noise) ")
-			it.find += "\nnoise"
+			it.Glyph += ui.Dim.Render("(noise) ")
+			it.Find += "\nnoise"
 			noisy = append(noisy, it)
 		case s.viewed:
-			it.glyph += dim.Render("(viewed) ")
-			it.find += "\nviewed"
+			it.Glyph += ui.Dim.Render("(viewed) ")
+			it.Find += "\nviewed"
 			viewed = append(viewed, it)
 		default:
 			read = append(read, it)
@@ -359,11 +360,11 @@ func (m *model) pickFile(r *board.Row) {
 		return
 	}
 	key := detailKey(r)
-	p := newPicker(r, headed("file on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
+	p := newPicker(r, headed("file on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		if len(chosen) == 0 {
 			return nil
 		}
-		path := chosen[0].value
+		path := chosen[0].Value
 		if slices.IndexFunc(hidden, func(s fileSpan) bool { return s.path == path }) >= 0 && m.noiseHidden.on(key) {
 			m.noiseHidden.toggle(key, m.now)
 		}
@@ -374,7 +375,7 @@ func (m *model) pickFile(r *board.Row) {
 		}
 		return nil
 	})
-	p.sel = max(slices.IndexFunc(items, func(it pickItem) bool { return it.value == at }), 0)
+	p.Sel = max(slices.IndexFunc(items, func(it ui.PickItem) bool { return it.Value == at }), 0)
 	m.picker = p
 }
 

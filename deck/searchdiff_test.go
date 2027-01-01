@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/settings"
+	"deck/ui"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -8,8 +10,6 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/settings"
 )
 
 // searchDiff: a.rb with a needle on a kept line, on a changed one's both sides,
@@ -325,7 +325,7 @@ func TestSearchNotes(t *testing.T) {
 	m.workNotes = map[string][]*workNote{m.notesKey(r): {
 		{id: 1, path: "b.rb", first: lineRef{"RIGHT", 2}, last: lineRef{"RIGHT", 2}, text: "Rename this needle"},
 		{id: 2, path: "b_spec.rb", first: lineRef{"RIGHT", 9}, last: lineRef{"RIGHT", 9}, text: "No needle here", outdated: true,
-			code: []diffLine{{sign: '+', num: 9, text: "a needle gone"}}},
+			code: []ui.DiffLine{{Sign: '+', Num: 9, Text: "a needle gone"}}},
 	}}
 	m.gen++
 	press(m, "tab")

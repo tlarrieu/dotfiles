@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"deck/ui"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -191,7 +192,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 			if failed := strings.Count(out.String(), "failed"); failed > 0 {
 				return poolDoneMsg{err: fmt.Sprintf("%s's pool: %d made, %d of them not set up (see agent-setup.log in their git dir)", filepath.Base(r.root), made, failed)}
 			}
-			return poolDoneMsg{note: fmt.Sprintf("%s's pool warmed up: %s made", filepath.Base(r.root), plural(made, "worktree"))}
+			return poolDoneMsg{note: fmt.Sprintf("%s's pool warmed up: %s made", filepath.Base(r.root), ui.Plural(made, "worktree"))}
 		}
 	case "m":
 		m.poolDoing = "Moving " + filepath.Base(r.root) + "'s idle worktrees to master"
@@ -205,9 +206,9 @@ func (m *model) poolKey(k string) tea.Cmd {
 			}
 			moved := strings.Count(out.String(), ": moved")
 			if failed := strings.Count(out.String(), "failed"); failed > 0 {
-				return poolDoneMsg{err: fmt.Sprintf("%s's pool: %s moved, %d not (finished by the next spawn)", filepath.Base(r.root), plural(moved, "worktree"), failed)}
+				return poolDoneMsg{err: fmt.Sprintf("%s's pool: %s moved, %d not (finished by the next spawn)", filepath.Base(r.root), ui.Plural(moved, "worktree"), failed)}
 			}
-			return poolDoneMsg{note: fmt.Sprintf("%s's pool: %s moved to master", filepath.Base(r.root), plural(moved, "worktree"))}
+			return poolDoneMsg{note: fmt.Sprintf("%s's pool: %s moved to master", filepath.Base(r.root), ui.Plural(moved, "worktree"))}
 		}
 	}
 	return nil
@@ -222,15 +223,15 @@ func (m *model) agentIn(dir string) *board.Row {
 	return nil
 }
 
-var poolStates = map[string]lipgloss.Style{"busy": accent, "stopped": dim, "kept": yellow, "idle": green, "changed": yellow, "missing": red, "broken": red, "warming": blue, "interrupted": yellow}
+var poolStates = map[string]lipgloss.Style{"busy": ui.Accent, "stopped": ui.Dim, "kept": ui.Yellow, "idle": ui.Green, "changed": ui.Yellow, "missing": ui.Red, "broken": ui.Red, "warming": ui.Blue, "interrupted": ui.Yellow}
 
 func (m *model) viewPool(width int) []string {
 	p := m.pool
 	inner := max(min(width-8, 110), 20)
 	title := "Agent worktrees"
-	lines := []string{"", strings.Repeat(" ", (inner-w(title))/2) + bold.Render(title), ""}
+	lines := []string{"", strings.Repeat(" ", (inner-ui.Width(title))/2) + ui.Bold.Render(title), ""}
 	if !p.loaded {
-		lines = append(lines, dim.Render("  Reading the slots…"))
+		lines = append(lines, ui.Dim.Render("  Reading the slots…"))
 	}
 	repo := ""
 	for i, r := range p.rows {
@@ -239,39 +240,39 @@ func (m *model) viewPool(width int) []string {
 				lines = append(lines, "")
 			}
 			repo = r.repo
-			lines = append(lines, dim.Bold(true).Render(r.repo))
+			lines = append(lines, ui.Dim.Bold(true).Render(r.repo))
 		}
-		head := dim.Render(gHexagon + " ")
+		head := ui.Dim.Render(ui.GlyphHexagon + " ")
 		if i == p.sel {
-			head = accent.Render(gHexagonOn + " ")
+			head = ui.Accent.Render(ui.GlyphHexagonOn + " ")
 		}
 		where := r.Branch
 		if where == "" {
-			where = dim.Render(r.Commit)
+			where = ui.Dim.Render(r.Commit)
 		}
 		size := ""
 		if n, ok := p.sizes[r.Worktree]; ok && n >= 0 {
 			size = fmt.Sprintf("%.1fG", float64(n)/(1<<30)) // GiB, as du -h
 		}
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
-		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + cut(where, 40)
+		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + ui.Cut(where, 40)
 		if a := m.agentIn(r.Worktree); a != nil && a.Title != "" && a.Title != r.Branch {
-			line += "  " + dim.Render(cut(a.Title, max(inner-w(line)-2, 1)))
+			line += "  " + ui.Dim.Render(ui.Cut(a.Title, max(inner-ui.Width(line)-2, 1)))
 		}
-		line = cut(line, inner)
+		line = ui.Cut(line, inner)
 		if i == p.sel {
-			line = shade(line, inner, cursorRow)
+			line = ui.Shade(line, inner, ui.CursorRow)
 		}
 		lines = append(lines, line)
 	}
-	foot := keyHints([][2]string{{"enter", "shell"}, {"r", "recreate"}, {"x", "remove"},
+	foot := ui.KeyHints([][2]string{{"enter", "shell"}, {"r", "recreate"}, {"x", "remove"},
 		{"w", "warm up the pool"}, {"m", "idle ones to master"}, {"esc", "close"}}, inner)
 	if m.poolDoing != "" {
-		foot = accent.Render(m.poolDoing + "…")
+		foot = ui.Accent.Render(m.poolDoing + "…")
 	}
-	lines = append(lines, "", strings.Repeat(" ", max((inner-w(foot))/2, 0))+foot, "")
+	lines = append(lines, "", strings.Repeat(" ", max((inner-ui.Width(foot))/2, 0))+foot, "")
 	for i, l := range lines {
-		lines[i] = shade(pad(" "+l, inner+2), inner+2, prompt)
+		lines[i] = ui.Shade(ui.Pad(" "+l, inner+2), inner+2, ui.Prompt)
 	}
 	return lines
 }

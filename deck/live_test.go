@@ -1,6 +1,10 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/source"
+	"deck/transcript"
+	"deck/ui"
 	"encoding/json"
 	"net"
 	"os"
@@ -12,10 +16,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/agentd/wire"
-	"deck/source"
-	"deck/transcript"
 	"github.com/muesli/termenv"
 )
 
@@ -393,17 +393,17 @@ func TestLiveBox(t *testing.T) {
 func TestTurnColoredSince(t *testing.T) {
 	m, _, l := liveModel(t)
 	colorsOn(t, termenv.TrueColor)
-	startCode()
-	t.Cleanup(func() { codes.on = false; clear(mdCache) })
-	clear(mdCache)
+	ui.StartCode()
+	t.Cleanup(func() { ui.Codes.On = false; clear(ui.MdCache) })
+	clear(ui.MdCache)
 	m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "So:\n```ruby\nputs 1\n```"})
 	events(m, l, wire.Event{Kind: wire.Message, Text: "Then:\n```ruby\nputs 2\n```"})
-	keys := []codeKey{{"ruby", "puts 1"}, {"ruby", "puts 2"}}
+	keys := []ui.CodeKey{{Lang: "ruby", Text: "puts 1"}, {Lang: "ruby", Text: "puts 2"}}
 	for _, k := range keys {
-		if !codes.wanted[k] {
-			t.Fatalf("not asked: %+v, %v", k, codes.wanted)
+		if !ui.Codes.Wanted[k] {
+			t.Fatalf("not asked: %+v, %v", k, ui.Codes.Wanted)
 		}
 	}
-	m.Update(codeMsg{keys: keys, lines: [][]string{{"PUTS 1"}, {"PUTS 2"}}})
+	m.Update(ui.CodeMsg{Keys: keys, Lines: [][]string{{"PUTS 1"}, {"PUTS 2"}}})
 	wantIn(t, screen(m), "PUTS 1", "PUTS 2")
 }

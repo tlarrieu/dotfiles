@@ -1,14 +1,15 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // On a pull request: whom its review is requested from, among its
@@ -93,7 +94,7 @@ func slug(name string) string {
 // openReviewers: now holds user:<login> or team:<slug> ids; those the list
 // lacks (outside the organization) are added too.
 func (m *model) openReviewers(r *board.Row, lines, now []string) {
-	var mine, mates, others []pickItem
+	var mine, mates, others []ui.PickItem
 	listed := map[string]bool{}
 	for _, l := range lines {
 		f := strings.Split(l, "\t") // kind (team, user), id, name, whose (mine, me, teammate, -), bot (else -)
@@ -105,19 +106,19 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			continue
 		}
 		listed[id] = true
-		it := pickItem{label: f[2], value: id, group: "People", checked: slices.Contains(now, id)}
+		it := ui.PickItem{Label: f[2], Value: id, Group: "People", Checked: slices.Contains(now, id)}
 		switch {
 		case f[0] == "team":
-			it.group = "Teams"
+			it.Group = "Teams"
 		case len(f) > 4 && f[4] == "bot": // deck's github.bots
-			it.group = "Bots"
+			it.Group = "Bots"
 		}
 		switch {
 		case f[2] == f[1]:
 		case slug(f[2]) == lower(f[1]): // a team's slug, its name again: found by it, not shown
-			it.find = f[1]
+			it.Find = f[1]
 		default:
-			it.note = f[1]
+			it.Note = f[1]
 		}
 		switch f[3] {
 		case "mine":
@@ -125,7 +126,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 		case "teammate":
 			mates = append(mates, it)
 		default:
-			it.rare = true
+			it.Rare = true
 			others = append(others, it)
 		}
 	}
@@ -137,21 +138,21 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			if kind == "team" {
 				group = "Teams"
 			}
-			items = append(items, pickItem{label: name, value: id, group: group, checked: true})
+			items = append(items, ui.PickItem{Label: name, Value: id, Group: group, Checked: true})
 		}
 	}
 	number := strconv.Itoa(r.Number)
-	m.picker = newPicker(r, headed("reviewers on ", rowRef(r)), items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("reviewers on ", rowRef(r)), items, true, func(chosen []ui.PickItem) tea.Cmd {
 		var to, names, added, removed, dropped []string
 		for _, it := range chosen {
-			to = append(to, it.value)
-			if !slices.Contains(now, it.value) {
-				added, names = append(added, it.value), append(names, it.label)
+			to = append(to, it.Value)
+			if !slices.Contains(now, it.Value) {
+				added, names = append(added, it.Value), append(names, it.Label)
 			}
 		}
 		for _, it := range items {
-			if slices.Contains(now, it.value) && !slices.Contains(to, it.value) {
-				removed, dropped = append(removed, it.value), append(dropped, it.label)
+			if slices.Contains(now, it.Value) && !slices.Contains(to, it.Value) {
+				removed, dropped = append(removed, it.Value), append(dropped, it.Label)
 			}
 		}
 		if len(added) == 0 && len(removed) == 0 {
@@ -174,7 +175,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 
 // requestNow: shown on its Overview tab before GitHub takes it. touched: its
 // details' key; "": not there
-func (m *model) requestNow(r *board.Row, items []pickItem, added, removed []string) (touched string, undo func()) {
+func (m *model) requestNow(r *board.Row, items []ui.PickItem, added, removed []string) (touched string, undo func()) {
 	key := detailKey(r)
 	d := m.details[key]
 	if d == nil || !d.has() {
@@ -182,21 +183,21 @@ func (m *model) requestNow(r *board.Row, items []pickItem, added, removed []stri
 	}
 	undo = d.keep()
 	for _, it := range items {
-		kind, name, _ := strings.Cut(it.value, ":")
+		kind, name, _ := strings.Cut(it.Value, ":")
 		team := kind == "team"
 		if team {
-			name = it.label
+			name = it.Label
 		}
 		at := slices.IndexFunc(d.Reviewers, func(v reviewer) bool { return v.Team == team && v.Name == name })
 		asked := at >= 0 && (team || d.Reviewers[at].State == "REQUESTED")
 		switch {
-		case slices.Contains(added, it.value) && at < 0:
-			d.Reviewers = append(d.Reviewers, reviewer{Name: name, Team: team, Bot: it.group == "Bots", State: "REQUESTED"})
-		case slices.Contains(added, it.value):
+		case slices.Contains(added, it.Value) && at < 0:
+			d.Reviewers = append(d.Reviewers, reviewer{Name: name, Team: team, Bot: it.Group == "Bots", State: "REQUESTED"})
+		case slices.Contains(added, it.Value):
 			d.Reviewers[at].Again = !asked
-		case slices.Contains(removed, it.value) && asked:
+		case slices.Contains(removed, it.Value) && asked:
 			d.Reviewers = slices.Delete(d.Reviewers, at, at+1)
-		case slices.Contains(removed, it.value) && at >= 0:
+		case slices.Contains(removed, it.Value) && at >= 0:
 			d.Reviewers[at].Again = false
 		}
 	}

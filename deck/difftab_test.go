@@ -2,10 +2,10 @@ package main
 
 import (
 	"deck/board"
-	"slices"
-
+	"deck/ui"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,8 +52,8 @@ func TestParseDiff(t *testing.T) {
 	if inv.path != "app/models/invoice.rb" || inv.add != 2 || inv.del != 1 || len(inv.hunks) != 1 || inv.hunks[0].in != "class Invoice" {
 		t.Errorf("invoice.rb: %+v", inv)
 	}
-	want := []diffLine{{' ', 10, "  def total", false, 0, false}, {'-', 11, "    lines.sum(&:amount)", false, 0, false},
-		{'+', 11, "    amount = lines.sum(&:amount)", false, 0, false}, {'+', 12, "    [amount, 0].max", false, 0, false}, {' ', 13, "  end", false, 0, false}}
+	want := []ui.DiffLine{{Sign: ' ', Num: 10, Text: "  def total", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 11, Text: "    lines.sum(&:amount)", Mark: false, Show: 0, Local: false},
+		{Sign: '+', Num: 11, Text: "    amount = lines.sum(&:amount)", Mark: false, Show: 0, Local: false}, {Sign: '+', Num: 12, Text: "    [amount, 0].max", Mark: false, Show: 0, Local: false}, {Sign: ' ', Num: 13, Text: "  end", Mark: false, Show: 0, Local: false}}
 	if fmt.Sprint(inv.hunks[0].lines) != fmt.Sprint(want) {
 		t.Errorf("lines:\n%v\nwant\n%v", inv.hunks[0].lines, want)
 	}
@@ -97,7 +97,7 @@ func TestDiffTabPR(t *testing.T) {
 	}
 	showTab(m, tabDiff)
 	view := screen(m)
-	wantIn(t, view, "Code │ "+pickDigits[3].glyph, "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
+	wantIn(t, view, "Code │ "+ui.PickDigits[3].Glyph, "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
 		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ new · +2 −0 │", "logo.png", "│ binary · +0 −0 │")
 	// A card a file; a rule over each hunk, none for the renamed and binary
 	// files.
@@ -145,7 +145,7 @@ func TestDiffTabWork(t *testing.T) {
 	if s.lastOf("work_code") != "work_code "+r.Dir+"   " {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := screen(m); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
+	if v := screen(m); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ "+ui.PickDigits[3].Glyph) ||
 		!strings.Contains(v, "app/models/invoice.rb") || strings.Contains(v, "Checks") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
@@ -176,11 +176,11 @@ func TestDiffTabCards(t *testing.T) {
 	if !strings.Contains(tab, "10 │   def total") || !strings.Contains(tab, "12 │ +   [amount, 0].max") {
 		t.Errorf("no rule between numbers and code:\n%s", tab)
 	}
-	if strings.Contains(plainText(diffBlock(d.files[0].hunks[0].lines, "x.rb", 80, plain())), "│") {
+	if strings.Contains(plainText(ui.DiffBlock(d.files[0].hunks[0].lines, "x.rb", 80, ui.Plain())), "│") {
 		t.Error("a rule in a thread's code too")
 	}
-	if back := sgrOf(codeBack); back != "" {
-		context := diffLines(d.files[0].hunks[0].lines[:1], "x.rb", 80, plain(), true, nil)[0]
+	if back := ui.SGR(ui.CodeBack); back != "" {
+		context := ui.DiffLines(d.files[0].hunks[0].lines[:1], "x.rb", 80, ui.Plain(), true, nil)[0]
 		if strings.Contains(context, back) {
 			t.Errorf("code's background on an unchanged line: %q", context)
 		}
@@ -238,7 +238,7 @@ func TestDiffTabThreads(t *testing.T) {
 	// draft, resolved.
 	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
 	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
-		threadBar(open1).GetForeground() != cyan.GetForeground() || threadBar(done).GetForeground() != dim.GetForeground() || threadBar(draft).GetForeground() != cyan.GetForeground() {
+		threadBar(open1).GetForeground() != ui.Cyan.GetForeground() || threadBar(done).GetForeground() != ui.Dim.GetForeground() || threadBar(draft).GetForeground() != ui.Cyan.GetForeground() {
 		t.Error("not open first, then drafts, then resolved")
 	}
 	if !strings.Contains(rows[open], gGitHub+" open · bob · 0m ago") {
@@ -261,35 +261,35 @@ func TestDiffTabThreads(t *testing.T) {
 // Where the background shows added and removed lines (neovim's), no sign
 // before them; without it, signs.
 func TestDiffTabNoSigns(t *testing.T) {
-	added, removed := codes.added, codes.removed
-	defer func() { codes.added, codes.removed = added, removed }()
+	added, removed := ui.Codes.Added, ui.Codes.Removed
+	defer func() { ui.Codes.Added, ui.Codes.Removed = added, removed }()
 	colorsOn(t, termenv.TrueColor)
-	codes.added = lipgloss.NewStyle().Background(lipgloss.Color("#203020"))
-	codes.removed = lipgloss.NewStyle().Background(lipgloss.Color("#302020"))
+	ui.Codes.Added = lipgloss.NewStyle().Background(lipgloss.Color("#203020"))
+	ui.Codes.Removed = lipgloss.NewStyle().Background(lipgloss.Color("#302020"))
 	lines := parseDiff(sampleDiff).files[0].hunks[0].lines
-	bare := plainText(diffLines(lines, "x.rb", 80, plain(), true, nil))
+	bare := plainText(ui.DiffLines(lines, "x.rb", 80, ui.Plain(), true, nil))
 	if !strings.Contains(bare, "12 │   [amount, 0].max") || !strings.Contains(bare, "11 │   lines.sum") || strings.Contains(bare, "│ +") || strings.Contains(bare, "│ -") {
 		t.Errorf("signs on their backgrounds:\n%s", bare)
 	}
 	// The background across the line, its number too; the rule on it takes
 	// the line's color.
-	rule := green.Render("│")
-	for k, row := range diffLines(lines, "x.rb", 80, plain(), true, nil) {
-		back := strings.Index(row, sgrOf(codes.added))
+	rule := ui.Green.Render("│")
+	for k, row := range ui.DiffLines(lines, "x.rb", 80, ui.Plain(), true, nil) {
+		back := strings.Index(row, ui.SGR(ui.Codes.Added))
 		switch {
-		case lines[k].sign == '+' && (back < 0 || back > strings.Index(row, "│") || !strings.Contains(row, rule)):
+		case lines[k].Sign == '+' && (back < 0 || back > strings.Index(row, "│") || !strings.Contains(row, rule)):
 			t.Errorf("an added line's band not across, or its rule not green: %q", row)
-		case lines[k].sign == '-' && !strings.Contains(row, red.Render("│")):
+		case lines[k].Sign == '-' && !strings.Contains(row, ui.Red.Render("│")):
 			t.Errorf("a removed line's rule not red: %q", row)
-		case lines[k].sign == ' ' && (back >= 0 || !strings.Contains(row, cardLine.Render("│"))):
+		case lines[k].Sign == ' ' && (back >= 0 || !strings.Contains(row, ui.CardLine.Render("│"))):
 			t.Errorf("an unchanged line's rule not the cards': %q", row)
 		}
 	}
-	if block := plainText(diffBlock(lines, "x.rb", 80, plain())); !strings.Contains(block, "+ ") {
+	if block := plainText(ui.DiffBlock(lines, "x.rb", 80, ui.Plain())); !strings.Contains(block, "+ ") {
 		t.Errorf("a thread's code lost its signs:\n%s", block)
 	}
-	codes.added = lipgloss.NewStyle()
-	if bare := plainText(diffLines(lines, "x.rb", 80, plain(), true, nil)); !strings.Contains(bare, "│ +") {
+	ui.Codes.Added = lipgloss.NewStyle()
+	if bare := plainText(ui.DiffLines(lines, "x.rb", 80, ui.Plain(), true, nil)); !strings.Contains(bare, "│ +") {
 		t.Errorf("no background, no sign either:\n%s", bare)
 	}
 }
@@ -317,7 +317,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 		}
 	}
 	showTab(m, tabDiff)
-	if v := screen(m); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
+	if v := screen(m); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code │ "+ui.PickDigits[3].Glyph) ||
 		!strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
@@ -551,9 +551,9 @@ func TestDiffSizeShown(t *testing.T) {
 	}, fetched: fetched{at: m.now}}
 	shown := func(glyph, n string) string {
 		g, c, _ := strings.Cut(n, " ")
-		return dim.Render(glyph+" ") + green.Render(g) + " " + red.Render(c)
+		return ui.Dim.Render(glyph+" ") + ui.Green.Render(g) + " " + ui.Red.Render(c)
 	}
-	hidden := func(glyph, n string) string { return dim.Render(glyph + " " + n) }
+	hidden := func(glyph, n string) string { return ui.Dim.Render(glyph + " " + n) }
 	check := func(name string, specs, noise string) {
 		t.Helper()
 		got := m.diffSize(r)

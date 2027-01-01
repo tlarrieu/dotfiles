@@ -1,11 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"encoding/binary"
-	"hash/crc32"
-	"image"
-	"image/png"
 	"strings"
 	"testing"
 	"time"
@@ -65,42 +60,10 @@ func TestOthersEscapesDropped(t *testing.T) {
 	for _, f := range diff.files {
 		for _, h := range f.hunks {
 			for _, l := range h.lines {
-				if strings.ContainsAny(l.text, "\x1b\x07") {
-					t.Errorf("diff line: %q", l.text)
+				if strings.ContainsAny(l.Text, "\x1b\x07") {
+					t.Errorf("diff line: %q", l.Text)
 				}
 			}
 		}
-	}
-}
-
-// A PNG header claiming huge pixels is refused before decoding, which would
-// allocate them.
-func TestDecodePicBounded(t *testing.T) {
-	encode := func(w, h int) []byte {
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, w, h))); err != nil {
-			t.Fatal(err)
-		}
-		return buf.Bytes()
-	}
-	if img, _, err := decodePic(encode(40, 30)); err != nil || img.Bounds().Dx() != 40 {
-		t.Fatalf("a small one: %v", err)
-	}
-	// refused on the header alone: decoding would allocate 400M pixels
-	// first.
-	big := encode(1, 1)
-	binary.BigEndian.PutUint32(big[16:], 20000) // IHDR's width, then height
-	binary.BigEndian.PutUint32(big[20:], 20000)
-	crc := crc32.NewIEEE()
-	crc.Write(big[12:29])
-	binary.BigEndian.PutUint32(big[29:], crc.Sum32())
-	if c, _, err := image.DecodeConfig(bytes.NewReader(big)); err != nil || c.Width != 20000 {
-		t.Fatalf("the header not as made: %v %+v", err, c)
-	}
-	if _, _, err := decodePic(big); err == nil || !strings.Contains(err.Error(), "too large") {
-		t.Errorf("decoded: %v", err)
-	}
-	if _, _, err := decodePic(encode(picMaxSide+1, 1)); err == nil {
-		t.Error("a side too long, decoded")
 	}
 }

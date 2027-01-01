@@ -1,11 +1,11 @@
 package main
 
 import (
+	"deck/ui"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -48,7 +48,7 @@ func TestPasteImageLive(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != "PNGDATA" {
 		t.Fatalf("image not saved: %q %v", data, err)
 	}
-	if !strings.HasPrefix(path, imagesDir()) || !strings.HasSuffix(path, ".png") {
+	if !strings.HasPrefix(path, ui.ImagesDir()) || !strings.HasSuffix(path, ".png") {
 		t.Fatalf("saved at %s", path)
 	}
 	press(m, "enter")
@@ -84,23 +84,5 @@ func TestFirstPromptNoImage(t *testing.T) {
 	press(m, "enter")
 	if want := "agent-pr --prompt fails on Safari fix acme/api 4133"; s.last(s.ran) != want {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
-	}
-}
-
-// Images a day old go, as new ones come
-func TestSweepImages(t *testing.T) {
-	dir := t.TempDir()
-	old, fresh := filepath.Join(dir, "old.png"), filepath.Join(dir, "fresh.png")
-	for _, p := range []string{old, fresh} {
-		os.WriteFile(p, []byte("x"), 0o600)
-	}
-	past := time.Now().Add(-imagesKept - time.Hour)
-	os.Chtimes(old, past, past)
-	sweepImages(dir)
-	if _, err := os.Stat(old); err == nil {
-		t.Error("old image kept")
-	}
-	if _, err := os.Stat(fresh); err != nil {
-		t.Error("fresh image gone")
 	}
 }

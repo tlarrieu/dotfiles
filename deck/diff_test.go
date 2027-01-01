@@ -3,10 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 // Numbered as its side's file, 5 lines before those commented; its header,
@@ -17,10 +13,10 @@ func TestHunkLines(t *testing.T) {
 		var s []string
 		for _, l := range hunkLines(th) {
 			m := " "
-			if l.mark {
+			if l.Mark {
 				m = "▌"
 			}
-			s = append(s, m+itoa(l.num)+string(l.sign)+l.text)
+			s = append(s, m+itoa(l.Num)+string(l.Sign)+l.Text)
 		}
 		return strings.Join(s, " ")
 	}
@@ -40,24 +36,5 @@ func TestHunkLines(t *testing.T) {
 	th = thread{Line: 2, Hunk: []string{"+x", "+y"}} // numbers not known: none
 	if g := got(th); g != " 0+x ▌0+y" {
 		t.Errorf("no numbers: %s", g)
-	}
-}
-
-// A diff on neovim's backgrounds (code's for unchanged lines), each line
-// as wide, a margin in it; the marks before
-func TestDiffBlock(t *testing.T) {
-	back, added, removed := codeBack, codes.added, codes.removed
-	colorsOn(t, termenv.TrueColor)
-	codeBack = lipgloss.NewStyle().Background(lipgloss.Color("#010101"))
-	codes.added = lipgloss.NewStyle().Background(lipgloss.Color("#020202"))
-	codes.removed = lipgloss.NewStyle().Background(lipgloss.Color("#030303"))
-	t.Cleanup(func() { codeBack, codes.added, codes.removed = back, added, removed })
-	lines := diffBlock([]diffLine{{' ', 9, "  def x", false, 0, false}, {'-', 0, "    1", false, 0, false}, {'+', 10, "    2", true, 0, false}}, "", 20, plain())
-	want := []struct{ text, back string }{
-		{"    9   def x", "48;2;1;1;1"}, {"      -   1", "48;2;3;3;3"}, {"▌  10 +   2", "48;2;2;2;2"}}
-	for i, l := range lines {
-		if s := ansi.Strip(l); strings.TrimRight(s, " ") != want[i].text || w(l) != 20 || !strings.Contains(l, want[i].back) {
-			t.Errorf("line %d: %q (%d wide): %q", i, s, w(l), l)
-		}
 	}
 }

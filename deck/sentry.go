@@ -1,14 +1,15 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // assignIssue: whom it's assigned to, among the org's users and teams: me
@@ -38,35 +39,35 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	}
 	sort.SliceStable(users, func(i, j int) bool { return lower(users[i].name) < lower(users[j].name) })
 	now := r.Issue.Assignee
-	assigned := func(it pickItem) pickItem {
-		if it.value == "me" && now == "me" || it.value == noOne && now == "" ||
-			it.value != "me" && it.value != noOne && now != "me" && lower(it.label) == lower(now) {
-			it.note = "assigned"
+	assigned := func(it ui.PickItem) ui.PickItem {
+		if it.Value == "me" && now == "me" || it.Value == noOne && now == "" ||
+			it.Value != "me" && it.Value != noOne && now != "me" && lower(it.Label) == lower(now) {
+			it.Note = "assigned"
 		}
 		return it
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	if me != nil {
-		items = append(items, assigned(pickItem{label: me.name, value: "me", glyph: accent.Render(gAssignee + " ")}))
+		items = append(items, assigned(ui.PickItem{Label: me.name, Value: "me", Glyph: ui.Accent.Render(gAssignee + " ")}))
 	}
-	items = append(items, assigned(pickItem{label: "No one", value: noOne, glyph: dim.Render(gUnassigned + " ")}))
+	items = append(items, assigned(ui.PickItem{Label: "No one", Value: noOne, Glyph: ui.Dim.Render(gUnassigned + " ")}))
 	for _, u := range users {
-		items = append(items, assigned(pickItem{label: u.name, value: u.id, glyph: dim.Render(gAssignee + " ")}))
+		items = append(items, assigned(ui.PickItem{Label: u.name, Value: u.id, Glyph: ui.Dim.Render(gAssignee + " ")}))
 	}
 	for _, t := range teams {
-		items = append(items, assigned(pickItem{label: t.name, value: t.id, glyph: dim.Render(gReviewTeam + " ")}))
+		items = append(items, assigned(ui.PickItem{Label: t.name, Value: t.id, Glyph: ui.Dim.Render(gReviewTeam + " ")}))
 	}
 	ids := map[string]string{}
 	if me != nil {
 		ids["me"] = me.id
 	}
-	m.picker = newPicker(r, headed("assignee on ", r.Issue.Short), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("assignee on ", r.Issue.Short), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.note == "assigned" {
+		if to.Note == "assigned" {
 			return nil
 		}
-		id, name, done := to.value, to.label, to.label+"'s now"
-		switch to.value {
+		id, name, done := to.Value, to.Label, to.Label+"'s now"
+		switch to.Value {
 		case noOne:
 			id, name, done = "", "", "no one's now"
 		case "me":
@@ -75,7 +76,7 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 		return m.saveIssue(r, done, map[string]any{"assignedTo": id}, func(r *board.Row) { r.Issue.Assignee = name })
 	})
 	if now == "me" && len(items) > 1 { // mine: No one, to let it go
-		m.picker.sel = 1
+		m.picker.Sel = 1
 	}
 }
 
@@ -95,29 +96,29 @@ func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 		fields             map[string]any
 	}
 	statuses := []status{
-		{"Resolve", green.Render(gTicketDone + " "), "resolved", map[string]any{"status": "resolved"}},
-		{"Resolve in the next release", green.Render(gDeploying + " "), "resolved in the next release",
+		{"Resolve", ui.Green.Render(gTicketDone + " "), "resolved", map[string]any{"status": "resolved"}},
+		{"Resolve in the next release", ui.Green.Render(gDeploying + " "), "resolved in the next release",
 			map[string]any{"status": "resolvedInNextRelease"}},
-		{"Archive until it escalates", dim.Render(gArchive + " "), "archived until it escalates",
+		{"Archive until it escalates", ui.Dim.Render(gArchive + " "), "archived until it escalates",
 			map[string]any{"status": "ignored", "substatus": "archived_until_escalating"}},
 	}
 	// Until it happens n times more (Sentry's counts)
 	for _, n := range []int{10, 100, 1000} {
-		statuses = append(statuses, status{fmt.Sprintf("Archive until it happens %d more times", n), dim.Render(gArchive + " "),
+		statuses = append(statuses, status{fmt.Sprintf("Archive until it happens %d more times", n), ui.Dim.Render(gArchive + " "),
 			fmt.Sprintf("archived until it happens %d more times", n),
 			map[string]any{"status": "ignored", "substatus": "archived_until_condition_met", "statusDetails": map[string]any{"ignoreCount": n}}})
 	}
-	statuses = append(statuses, status{"Archive forever", dim.Render(gArchive + " "), "archived for good",
+	statuses = append(statuses, status{"Archive forever", ui.Dim.Render(gArchive + " "), "archived for good",
 		map[string]any{"status": "ignored", "substatus": "archived_forever"}})
-	var items []pickItem
+	var items []ui.PickItem
 	byLabel := map[string]status{}
 	for _, st := range statuses {
-		items = append(items, pickItem{label: st.label, glyph: st.glyph})
+		items = append(items, ui.PickItem{Label: st.label, Glyph: st.glyph})
 		byLabel[st.label] = st
 	}
-	m.picker = newPicker(r, headed("status on ", r.Issue.Short), items, false, func(chosen []pickItem) tea.Cmd {
-		st := byLabel[chosen[0].label]
+	m.picker = newPicker(r, headed("status on ", r.Issue.Short), items, false, func(chosen []ui.PickItem) tea.Cmd {
+		st := byLabel[chosen[0].Label]
 		return m.saveIssue(r, st.done, st.fields, func(r *board.Row) { r.Faded = true })
-	}).fixedChoices()
+	}).FixedChoices()
 	return nil
 }

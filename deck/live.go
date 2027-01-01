@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"os"
 	"slices"
@@ -9,12 +10,12 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/agentd/wire"
 	"deck/agents"
 	"deck/clean"
 	"deck/transcript"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Its transcript stays the tab's source: here, only what isn't in it yet.
@@ -286,25 +287,25 @@ func (m *model) liveLines(session string, width int) []string {
 			if i > 0 {
 				l.lines = append(l.lines, "")
 			}
-			said := func() []string { return markdownCopied(p, max(width-2, 1), plain()) }
+			said := func() []string { return ui.MarkdownCopied(p, max(width-2, 1), ui.Plain()) }
 			if i >= len(l.said) { // not cached: another text each time
 				said = func() []string {
-					return renderMarkdown(p, codeAt{copied: true, writing: true}, max(width-2, 1), plain())
+					return ui.RenderMarkdown(p, ui.CodeAt{Copied: true, Writing: true}, max(width-2, 1), ui.Plain())
 				}
 			}
 			for j, line := range said() {
 				lead := "  "
 				if j == 0 {
-					lead = gBullet + " "
+					lead = ui.GlyphBullet + " "
 				}
-				l.lines = append(l.lines, plain().Render(lead)+line)
+				l.lines = append(l.lines, ui.Plain().Render(lead)+line)
 			}
 		}
 		if l.failed != "" {
 			if len(parts) > 0 {
 				l.lines = append(l.lines, "")
 			}
-			l.lines = append(l.lines, wrapCopied(l.failed, width, red)...)
+			l.lines = append(l.lines, ui.WrapCopied(l.failed, width, ui.Red)...)
 		}
 	}
 	return l.lines

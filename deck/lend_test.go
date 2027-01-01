@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +61,7 @@ func TestLend(t *testing.T) {
 		}
 	}
 
-	out := &cursorOutput{File: f}
+	out := &ui.CursorOutput{File: f}
 	m := &lendModel{told: make(chan string, 8)}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignalHandler())
 	m.exec = lend(lender(p, out))

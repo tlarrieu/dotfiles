@@ -1,11 +1,13 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/bubbles/textinput"
+
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -29,7 +31,7 @@ func TestCtrlArrowsAcrossWords(t *testing.T) {
 
 	m, _ := demoModel(t)
 	p := newPicker(nil, "", nil, false, nil)
-	for name, f := range map[string]*textinput.Model{"filter": &m.filter, "picker": &p.filter} {
+	for name, f := range map[string]*textinput.Model{"filter": &m.filter, "picker": &p.Filter} {
 		f.Focus()
 		f.SetValue("one two three")
 		*f, _ = f.Update(ctrlLeft)
@@ -48,7 +50,7 @@ func TestCtrlArrowsAcrossWords(t *testing.T) {
 // before the paste: it couldn't
 func TestPasteShowsTheCursor(t *testing.T) {
 	var b strings.Builder
-	for i := range 3 * promptLines {
+	for i := range 3 * ui.PromptLines {
 		fmt.Fprintf(&b, "pasted line %d\n", i)
 	}
 	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(b.String()), Paste: true}
@@ -64,7 +66,7 @@ func TestPasteShowsTheCursor(t *testing.T) {
 		}
 		m.viewAsk(120, 40) // drawn before it, a line
 		m.Update(paste)
-		if v := m.viewAsk(120, 40); !strings.Contains(v, cursorMark) {
+		if v := m.viewAsk(120, 40); !strings.Contains(v, ui.CursorMark) {
 			t.Errorf("dialog, in the middle %v: the cursor out of sight", middle)
 		}
 	}
@@ -77,7 +79,7 @@ func TestPasteShowsTheCursor(t *testing.T) {
 	}
 	m.View()
 	m.Update(paste)
-	if m.View(); cursorAt.Load() == nil { // the frame's cursor, its mark taken out
+	if m.View(); ui.CursorAt.Load() == nil { // the frame's cursor, its mark taken out
 		t.Error("Agent tab: the cursor out of sight")
 	}
 }
@@ -118,7 +120,7 @@ func onAPI(t *testing.T) *model {
 // The wheel over a box: its text scrolled, its cursor along, to its very ends
 func TestWheelOnBox(t *testing.T) {
 	var b strings.Builder
-	for i := range 3 * promptLines {
+	for i := range 3 * ui.PromptLines {
 		fmt.Fprintf(&b, "typed %02d\n", i)
 	}
 	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(b.String() + "its end"), Paste: true}
@@ -131,14 +133,14 @@ func TestWheelOnBox(t *testing.T) {
 			y := screenRow(m, "typed 29")
 			wheel := func(times int, b tea.MouseButton) string {
 				for range times {
-					m.Update(tea.MouseMsg{X: m.boxAt.x + 20, Y: y, Button: b, Action: tea.MouseActionPress})
+					m.Update(tea.MouseMsg{X: m.boxAt.X + 20, Y: y, Button: b, Action: tea.MouseActionPress})
 				}
 				return screen(m)
 			}
 			if v := wheel(1, tea.MouseButtonWheelUp); strings.Contains(v, "its end") || !strings.Contains(v, "typed 18") || in.Line() != 27 {
 				t.Errorf("by %d, on line %d:\n%s", wheelLines, in.Line(), v)
 			}
-			if strings.Contains(m.frame, boxMark) {
+			if strings.Contains(m.frame, ui.BoxMark) {
 				t.Error("its marks on screen")
 			}
 			scrolled := m.scroll
@@ -164,15 +166,15 @@ func TestClickOnBox(t *testing.T) {
 			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("one two\n日本 three\n\n" + long + "\nits end"), Paste: true})
 			click := func(row, cell int) {
 				screen(m)
-				m.Update(tea.MouseMsg{X: m.boxAt.x + s.gutter + cell, Y: m.boxAt.from + row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+				m.Update(tea.MouseMsg{X: m.boxAt.X + s.Gutter + cell, Y: m.boxAt.From + row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			}
 			at := func() string {
 				screen(m)
-				c := cursorAt.Load()
+				c := ui.CursorAt.Load()
 				if c == nil {
 					return "none"
 				}
-				return fmt.Sprint(c[0]-m.boxAt.from, " ", c[1]-m.boxAt.x-s.gutter)
+				return fmt.Sprint(c[0]-m.boxAt.From, " ", c[1]-m.boxAt.X-s.Gutter)
 			}
 			for _, c := range []struct {
 				row, cell int

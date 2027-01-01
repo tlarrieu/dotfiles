@@ -2,17 +2,18 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"deck/board"
+	"deck/source"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
-	"deck/source"
 )
 
 // Back at the top (g, after G): the first section's header in sight, the
@@ -418,8 +419,8 @@ func TestHiddenToldOnTop(t *testing.T) {
 	}
 	for width := 12; width < 60; width++ {
 		for i, l := range strings.Split(m.viewList(width), "\n") {
-			if w(l) != width {
-				t.Fatalf("%d wide: line %d is %d", width, i, w(l))
+			if ui.Width(l) != width {
+				t.Fatalf("%d wide: line %d is %d", width, i, ui.Width(l))
 			}
 		}
 	}
@@ -607,7 +608,7 @@ func TestHelpScrolls(t *testing.T) {
 		}
 		press(m, "g", "?")
 		top, seen := screen(m), ""
-		if strings.Contains(top, "↑ ") || !strings.Contains(top, plural(len(whole)-h+1, "line")) {
+		if strings.Contains(top, "↑ ") || !strings.Contains(top, ui.Plural(len(whole)-h+1, "line")) {
 			t.Errorf("%v: at its top:\n%s", size, top)
 		}
 		for range whole {

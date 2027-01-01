@@ -2,11 +2,11 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/ui"
 	"slices"
 	"strings"
 	"time"
-
-	"deck/board"
 )
 
 // The News tab: what's to read on a pull request or a ticket, out of its
@@ -261,7 +261,7 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 		if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) != "" {
 			out = append(out, "")
 		}
-		out = append(out, cut(" "+title, width))
+		out = append(out, ui.Cut(" "+title, width))
 		at = shifted(at, len(out))
 		for i := range at {
 			at[i].group += group
@@ -271,7 +271,7 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 		}
 		out, stops = append(out, lines...), append(stops, at...)
 	}
-	waiting, fresh := bold.Render("Waiting on you"), bold.Render("New")+dim.Render(" since "+ago(since, m.now)+" · space: seen")
+	waiting, fresh := ui.Bold.Render("Waiting on you"), ui.Bold.Render("New")+ui.Dim.Render(" since "+ago(since, m.now)+" · space: seen")
 	if r.Ticket != nil {
 		told := func(title string, comments []ticketComment, changes []ticketEvent) {
 			if len(comments)+len(changes) == 0 {
@@ -292,9 +292,9 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 		}
 	}
 	if detailRow(r).Group == board.Review { // between others too
-		waiting = bold.Render("Still open")
+		waiting = ui.Bold.Render("Still open")
 	}
-	told(bold.Render("Your pending review")+dim.Render(" · v: submit"), &detail{Threads: n.pending})
+	told(ui.Bold.Render("Your pending review")+ui.Dim.Render(" · v: submit"), &detail{Threads: n.pending})
 	told(waiting, &n.waiting)
 	told(fresh, &n.fresh)
 	return out, stops

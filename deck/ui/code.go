@@ -1,4 +1,4 @@
-package main
+package ui
 
 import (
 	"bytes"
@@ -26,128 +26,128 @@ import (
 //go:embed code.lua
 var codeLua []byte
 
-type codeKey struct{ lang, text string }
+type CodeKey struct{ Lang, Text string }
 
-var codes struct {
-	on     bool                 // neovim asked (not in tests)
-	lines  map[codeKey][]string // colored, by block
-	wanted map[codeKey]bool
-	asked  map[codeKey]bool // asked (under way, or failed: not again)
+var Codes struct {
+	On     bool                 // neovim asked (not in tests)
+	lines  map[CodeKey][]string // colored, by block
+	Wanted map[CodeKey]bool
+	asked  map[CodeKey]bool // asked (under way, or failed: not again)
 	busy   bool             // neovim at work: the next ones wait, asked together
 	// used: the round each colored one was last drawn in (a round: an answer)
-	used  map[codeKey]int
+	used  map[CodeKey]int
 	round int
-	// added, removed: a diff's lines' backgrounds, neovim's, none until it
+	// Added, Removed: a diff's lines' backgrounds, neovim's, none until it
 	// answers
-	added, removed lipgloss.Style
-	wake           func()
+	Added, Removed lipgloss.Style
+	Wake           func()
 }
 
 // codesMax: past it, those not drawn lately are forgotten. Never those on
 // screen: each answer has them drawn anew, and they'd be asked for ever
 const codesMax = 1024
 
-type codeWantedMsg struct{}
+type CodeWantedMsg struct{}
 
-// codeMsg: neovim's colors for the blocks asked (lines nil: it failed),
+// CodeMsg: neovim's colors for the blocks asked (lines nil: it failed),
 // its diffs' backgrounds
-type codeMsg struct {
-	keys           []codeKey
-	lines          [][]string
+type CodeMsg struct {
+	Keys           []CodeKey
+	Lines          [][]string
 	added, removed string
 }
 
-func startCode() {
-	codes.on = true
-	codes.lines, codes.wanted, codes.asked = map[codeKey][]string{}, map[codeKey]bool{}, map[codeKey]bool{}
-	codes.used, codes.round, codes.busy = map[codeKey]int{}, 0, false
+func StartCode() {
+	Codes.On = true
+	Codes.lines, Codes.Wanted, Codes.asked = map[CodeKey][]string{}, map[CodeKey]bool{}, map[CodeKey]bool{}
+	Codes.used, Codes.round, Codes.busy = map[CodeKey]int{}, 0, false
 }
 
-// forgetCode: the old palette's colors forgotten (neovim's light or dark
+// ForgetCode: the old palette's colors forgotten (neovim's light or dark
 // one follows it).
-func forgetCode() {
-	if codes.on {
-		clear(codes.lines)
-		clear(codes.asked)
-		clear(codes.used)
-		codes.added, codes.removed = lipgloss.NewStyle(), lipgloss.NewStyle()
+func ForgetCode() {
+	if Codes.On {
+		clear(Codes.lines)
+		clear(Codes.asked)
+		clear(Codes.used)
+		Codes.Added, Codes.Removed = lipgloss.NewStyle(), lipgloss.NewStyle()
 	}
 }
 
-// codeColored: text's lines, colored as lang; nil while not yet asked for,
+// CodeColored: text's lines, colored as lang; nil while not yet asked for,
 // or never (no lang, neovim failing)
-func codeColored(lang, text string) []string {
-	if !codes.on || lang == "" || strings.TrimSpace(text) == "" || lipgloss.ColorProfile() == termenv.Ascii {
+func CodeColored(lang, text string) []string {
+	if !Codes.On || lang == "" || strings.TrimSpace(text) == "" || lipgloss.ColorProfile() == termenv.Ascii {
 		return nil
 	}
-	key := codeKey{lang, text}
-	if lines, ok := codes.lines[key]; ok {
-		codes.used[key] = codes.round
+	key := CodeKey{lang, text}
+	if lines, ok := Codes.lines[key]; ok {
+		Codes.used[key] = Codes.round
 		return lines
 	}
-	if !codes.asked[key] && !codes.wanted[key] {
-		if len(codes.wanted) == 0 && codes.wake != nil {
-			go codes.wake() // off the frame: its program waits on it
+	if !Codes.asked[key] && !Codes.Wanted[key] {
+		if len(Codes.Wanted) == 0 && Codes.Wake != nil {
+			go Codes.Wake() // off the frame: its program waits on it
 		}
-		codes.wanted[key] = true
+		Codes.Wanted[key] = true
 	}
 	return nil
 }
 
-// fetchCode: one neovim at a time
-func fetchCode() tea.Cmd {
-	if !codes.on || codes.busy || len(codes.wanted) == 0 {
+// FetchCode: one neovim at a time
+func FetchCode() tea.Cmd {
+	if !Codes.On || Codes.busy || len(Codes.Wanted) == 0 {
 		return nil
 	}
-	var keys []codeKey
-	for k := range codes.wanted {
+	var keys []CodeKey
+	for k := range Codes.Wanted {
 		keys = append(keys, k)
-		codes.asked[k] = true
+		Codes.asked[k] = true
 	}
-	clear(codes.wanted)
-	codes.busy = true
+	clear(Codes.Wanted)
+	Codes.busy = true
 	return func() tea.Msg {
 		out, err := colorCode(keys)
 		if err != nil { // its blocks as is: the diffs' backgrounds asked alone, still
 			backs, _ := colorCode(nil)
 			out.Added, out.Removed = backs.Added, backs.Removed
 		}
-		return codeMsg{keys, out.Blocks, out.Added, out.Removed}
+		return CodeMsg{keys, out.Blocks, out.Added, out.Removed}
 	}
 }
 
-// gotCode: neovim's colors kept; the renders made without them forgotten
-func gotCode(msg codeMsg) {
-	codes.busy = false
-	if !codes.on {
+// GotCode: neovim's colors kept; the renders made without them forgotten
+func GotCode(msg CodeMsg) {
+	Codes.busy = false
+	if !Codes.On {
 		return
 	}
 	if msg.added != "" || msg.removed != "" { // told, even when its blocks failed
-		codes.added, codes.removed = backOf(msg.added), backOf(msg.removed)
-		clear(mdCache)
+		Codes.Added, Codes.Removed = backOf(msg.added), backOf(msg.removed)
+		clear(MdCache)
 	}
-	if len(msg.lines) != len(msg.keys) {
+	if len(msg.Lines) != len(msg.Keys) {
 		return
 	}
-	for i, k := range msg.keys {
-		if want := strings.Count(k.text, "\n") + 1; len(msg.lines[i]) == want { // else: as is
-			codes.lines[k], codes.used[k] = msg.lines[i], codes.round
-			delete(codes.asked, k)
+	for i, k := range msg.Keys {
+		if want := strings.Count(k.Text, "\n") + 1; len(msg.Lines[i]) == want { // else: as is
+			Codes.lines[k], Codes.used[k] = msg.Lines[i], Codes.round
+			delete(Codes.asked, k)
 		}
 	}
-	clear(mdCache)
+	clear(MdCache)
 	forgetOldCode()
-	codes.round++
+	Codes.round++
 }
 
 func forgetOldCode() {
-	if len(codes.lines) <= codesMax {
+	if len(Codes.lines) <= codesMax {
 		return
 	}
-	for k := range codes.lines {
-		if codes.used[k] < codes.round-1 {
-			delete(codes.lines, k)
-			delete(codes.used, k)
+	for k := range Codes.lines {
+		if Codes.used[k] < Codes.round-1 {
+			delete(Codes.lines, k)
+			delete(Codes.used, k)
 		}
 	}
 }
@@ -165,7 +165,7 @@ func backOf(c string) lipgloss.Style {
 	return bg(c)
 }
 
-func colorCode(keys []codeKey) (colored, error) {
+func colorCode(keys []CodeKey) (colored, error) {
 	script := filepath.Join(os.TempDir(), "deck-code.lua")
 	if old, err := os.ReadFile(script); err != nil || !bytes.Equal(old, codeLua) {
 		if err := files.Write(script, codeLua, 0o600); err != nil {
@@ -178,7 +178,7 @@ func colorCode(keys []codeKey) (colored, error) {
 	}
 	in := make([]block, len(keys))
 	for i, k := range keys {
-		in[i] = block{k.text, k.lang}
+		in[i] = block{k.Text, k.Lang}
 	}
 	data, err := json.Marshal(in)
 	if err != nil {

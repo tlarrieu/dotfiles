@@ -2,14 +2,15 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Notes on a work's code, kept in memory alone: deck quitting drops them. i
@@ -21,7 +22,7 @@ type workNote struct {
 	id          int
 	path        string
 	first, last lineRef
-	code        []diffLine
+	code        []ui.DiffLine
 	text        string
 	sent        bool
 	outdated    bool
@@ -53,7 +54,7 @@ func (m *model) unsentNotes(r *board.Row) int {
 
 // flatLine: numbers in the old code and the new; 0: not there.
 type flatLine struct {
-	diffLine
+	ui.DiffLine
 	old, new int
 }
 
@@ -62,15 +63,15 @@ func flatFile(f diffFile) []flatLine {
 	for _, h := range f.hunks {
 		old := h.old
 		for _, l := range h.lines {
-			fl := flatLine{diffLine: l}
-			switch l.sign {
+			fl := flatLine{DiffLine: l}
+			switch l.Sign {
 			case '-':
-				fl.old = l.num
+				fl.old = l.Num
 				old++
 			case '+':
-				fl.new = l.num
+				fl.new = l.Num
 			default:
-				fl.old, fl.new = old, l.num
+				fl.old, fl.new = old, l.Num
 				old++
 			}
 			out = append(out, fl)
@@ -81,9 +82,9 @@ func flatFile(f diffFile) []flatLine {
 
 func (l flatLine) on(ref lineRef) bool {
 	if ref.side == "LEFT" {
-		return l.sign != '+' && l.old == ref.num
+		return l.Sign != '+' && l.old == ref.num
 	}
-	return l.sign != '-' && l.new == ref.num
+	return l.Sign != '-' && l.new == ref.num
 }
 
 func (l flatLine) at(side string) lineRef {
@@ -106,7 +107,7 @@ func fileOf(d *rowDiff, path string) *diffFile {
 }
 
 // noteCode: nil if not there, or the file's head.
-func noteCode(d *rowDiff, path string, first, last lineRef) []diffLine {
+func noteCode(d *rowDiff, path string, first, last lineRef) []ui.DiffLine {
 	f := fileOf(d, path)
 	if f == nil || last.side == "" {
 		return nil
@@ -117,9 +118,9 @@ func noteCode(d *rowDiff, path string, first, last lineRef) []diffLine {
 	if from < 0 || to < from {
 		return nil
 	}
-	var out []diffLine
+	var out []ui.DiffLine
 	for _, l := range flat[from : to+1] {
-		out = append(out, diffLine{sign: l.sign, num: l.num, text: l.text})
+		out = append(out, ui.DiffLine{Sign: l.Sign, Num: l.Num, Text: l.Text})
 	}
 	return out
 }
@@ -189,7 +190,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 		return nil
 	})
 	if m.ask != nil {
-		m.ask.lead = dim.Render("note on ") // as its box's glyph
+		m.ask.lead = ui.Dim.Render("note on ") // as its box's glyph
 		m.ask.glyphPrompt(gAgents)
 		m.ask.input.SetValue(n.text)
 		m.backTo(workNoteKey + itoa(id))
@@ -238,11 +239,11 @@ func findNew(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
 	if f == nil || !n.onNew() {
 		return first, last, false
 	}
-	plainly := func(lines []diffLine) []diffLine {
-		var out []diffLine
+	plainly := func(lines []ui.DiffLine) []ui.DiffLine {
+		var out []ui.DiffLine
 		for _, l := range lines {
-			if l.sign != '-' {
-				out = append(out, diffLine{sign: ' ', num: l.num, text: l.text})
+			if l.Sign != '-' {
+				out = append(out, ui.DiffLine{Sign: ' ', Num: l.Num, Text: l.Text})
 			}
 		}
 		return out
@@ -267,7 +268,7 @@ func findNote(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
 	for i := 0; i+len(n.code) <= len(flat); i++ {
 		same := true
 		for k, c := range n.code {
-			if flat[i+k].sign != c.sign || flat[i+k].text != c.text {
+			if flat[i+k].Sign != c.Sign || flat[i+k].Text != c.Text {
 				same = false
 				break
 			}
@@ -315,7 +316,7 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 		t.Start = rangeStart(n.first, n.last)
 		if n.outdated && len(n.code) > 0 {
 			for _, l := range n.code {
-				t.Hunk = append(t.Hunk, string(l.sign)+l.text)
+				t.Hunk = append(t.Hunk, string(l.Sign)+l.Text)
 			}
 			if f := flatOf(n.code, n.first); f.old+f.new > 0 {
 				t.HunkOld, t.HunkNew = f.old, f.new
@@ -326,15 +327,15 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 	return out
 }
 
-func flatOf(code []diffLine, first lineRef) flatLine {
-	l := flatLine{diffLine: code[0]}
+func flatOf(code []ui.DiffLine, first lineRef) flatLine {
+	l := flatLine{DiffLine: code[0]}
 	switch {
-	case code[0].sign == '-':
-		l.old = code[0].num
+	case code[0].Sign == '-':
+		l.old = code[0].Num
 	case first.side == "LEFT":
-		l.old, l.new = first.num, code[0].num
+		l.old, l.new = first.num, code[0].Num
 	default:
-		l.new = code[0].num
+		l.new = code[0].Num
 	}
 	return l
 }
@@ -356,7 +357,7 @@ func notesPrompt(message string, notes []*workNote) string {
 		if len(n.code) > 0 {
 			b.WriteString("```\n")
 			for _, l := range n.code {
-				b.WriteString(string(l.sign) + " " + l.text + "\n")
+				b.WriteString(string(l.Sign) + " " + l.Text + "\n")
 			}
 			b.WriteString("```\n")
 		}
@@ -409,9 +410,9 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
-	lead, glyph := bold.Render(plural(len(notes), "note"))+dim.Render(" to agent on "), gAgents
+	lead, glyph := ui.Bold.Render(ui.Plural(len(notes), "note"))+ui.Dim.Render(" to agent on "), gAgents
 	if agentAt(r) == "" {
-		lead, glyph = bold.Render(plural(len(notes), "note"))+dim.Render(" to a new agent in "), gAgentSpawning
+		lead, glyph = ui.Bold.Render(ui.Plural(len(notes), "note"))+ui.Dim.Render(" to a new agent in "), gAgentSpawning
 	}
 	ids := idsOf(notes)
 	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {

@@ -2,15 +2,16 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"math"
 	"slices"
 	"strings"
 
+	"deck/board"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // Esc keeps what's typed, by row and comment; back in it next time.
@@ -219,11 +220,11 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 // unsentSplice: a line's draft left, under its line as a thread of mine.
 func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice, bool) {
 	sp, ok := m.codeSplice(content, d.box, func(inner int) []string { // the pencil before it, as the open box's prompt
-		lines := allDimmed(markdown(cleanBody(d.text), max(inner-3, 1), plain())) // dimmed: not sent.
+		lines := allDimmed(ui.Markdown(cleanBody(d.text), max(inner-3, 1), ui.Plain())) // dimmed: not sent.
 		for i, l := range lines {
 			lead := "   "
 			if i == 0 {
-				lead = dim.Render(boxGlyph(d.box) + "  ")
+				lead = ui.Dim.Render(boxGlyph(d.box) + "  ")
 			}
 			lines[i] = lead + l
 		}
@@ -261,7 +262,7 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 		return boxSplice{}, false
 	}
 	ref := unmarked(content[code.at : code.at+1])[0]
-	width := w(ref)
+	width := ui.Width(ref)
 	inner := width - 4
 	if inner < 12 {
 		return boxSplice{}, false
@@ -287,11 +288,11 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 	for _, l := range dashedCard(body, cardW, threadBar(thread{ToAgent: b.note})) {
 		switch side {
 		case -1:
-			l = pad(cut(l, lw), lw) + splitSep() + pad("", rw)
+			l = ui.Pad(ui.Cut(l, lw), lw) + splitSep() + ui.Pad("", rw)
 		case 1:
-			l = pad("", lw) + splitSep() + pad(cut(l, rw), rw)
+			l = ui.Pad("", lw) + splitSep() + ui.Pad(ui.Cut(l, rw), rw)
 		default:
-			l = pad(cut(l, inner), inner)
+			l = ui.Pad(ui.Cut(l, inner), inner)
 		}
 		lines = append(lines, before+l+after)
 	}
@@ -302,11 +303,11 @@ func dashedCard(body func(inner int) []string, width int, bar lipgloss.Style) []
 	card := max(width-2, 6)
 	inner := card - 4
 	lead := bar.Render("▎") + " "
-	rule := lead + dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
+	rule := lead + ui.Dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
 	row := func(l string) string {
-		return lead + dim.Render("┆") + " " + pad(cut(l, inner), inner) + " " + dim.Render("┆")
+		return lead + ui.Dim.Render("┆") + " " + ui.Pad(ui.Cut(l, inner), inner) + " " + ui.Dim.Render("┆")
 	}
-	out := []string{lead + dim.Render("╭"+strings.Repeat("┄", card-2)+"╮")}
+	out := []string{lead + ui.Dim.Render("╭"+strings.Repeat("┄", card-2)+"╮")}
 	for _, l := range body(inner) {
 		if l == cardRule {
 			out = append(out, rule)
@@ -314,7 +315,7 @@ func dashedCard(body func(inner int) []string, width int, bar lipgloss.Style) []
 		}
 		out = append(out, row(l))
 	}
-	return append(out, lead+dim.Render("╰"+strings.Repeat("┄", card-2)+"╯"))
+	return append(out, lead+ui.Dim.Render("╰"+strings.Repeat("┄", card-2)+"╯"))
 }
 
 // unsentStop: c on a draft left: back in its box, as it was opened.
@@ -410,21 +411,21 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 	// As wide as the inside of the comment's card, its edges kept either
 	// side.
 	ref := content[s.from]
-	width := w(ref)
+	width := ui.Width(ref)
 	inner := width - s.left - s.right
 	if inner < 12 {
 		return boxSplice{}, false
 	}
 	before, after := ansi.Cut(ref, 0, s.left), ansi.Cut(ref, width-s.right, width)
 	el, er := s.left-1, width-s.right
-	rule := ansi.Cut(ref, 0, el) + cardLine.Render("├"+strings.Repeat("─", er-el-1)+"┤") + ansi.Cut(ref, er+1, width)
+	rule := ansi.Cut(ref, 0, el) + ui.CardLine.Render("├"+strings.Repeat("─", er-el-1)+"┤") + ansi.Cut(ref, er+1, width)
 	var box []string
 	for _, l := range lines(inner) {
 		if l == cardRule {
 			box = append(box, rule)
 			continue
 		}
-		box = append(box, before+pad(cut(l, inner), inner)+after)
+		box = append(box, before+ui.Pad(ui.Cut(l, inner), inner)+after)
 	}
 	sp := boxSplice{at: s.to, lines: append([]string{rule}, box...), grow: grow, first: 1, box: len(box), left: s.left, right: s.right, group: s.group}
 	if b.edit && s.to-s.from > 2 && isRule(ansi.Cut(content[s.from+1], el, er+1)) { // its head kept, ruled off; the input is its text alone.
@@ -460,7 +461,7 @@ func (m *model) talkInputLines(a *ask, width int) []string {
 	a.input.SetWidth(width)
 	a.fit()
 	a.styleCursor()
-	lines := a.boxScroll.shown(&a.input)
+	lines := a.BoxScroll.Shown(&a.input)
 	var listed []string
 	if found := a.mentions(); len(found) > 0 {
 		listed = a.mentionLines(found, width)[1:]
@@ -478,12 +479,12 @@ func draftBoxLines(d talkDraft, width int) []string {
 	room := max(width-5, 1)
 	var lines []string
 	for i, l := range strings.Split(d.text, "\n") {
-		for k, row := range wrap(l, room, dim) {
+		for k, row := range ui.Wrap(l, room, ui.Dim) {
 			lead := "   "
 			if i == 0 && k == 0 {
 				lead = gComment + "  "
 			}
-			lines = append(lines, " "+dim.Render(lead)+row)
+			lines = append(lines, " "+ui.Dim.Render(lead)+row)
 		}
 	}
 	return lines

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -10,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
 	"deck/notes"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func notesDir() string { return notes.Dir() }
@@ -52,7 +53,7 @@ func rowRef(r *board.Row) string {
 	case r.Dir != "":
 		return filepath.Base(r.Dir)
 	}
-	return cut(r.Title, 60)
+	return ui.Cut(r.Title, 60)
 }
 
 // loadNotes: by key; notes.json beside dir, the old format, is migrated in.
@@ -112,7 +113,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		}
 		return m.setNote(key, old, text)
 	})
-	m.ask.lead = dim.Render("note on ")
+	m.ask.lead = ui.Dim.Render("note on ")
 	m.ask.glyphPrompt(gAnnotation)
 	m.ask.empty = true
 	m.ask.dropped = func() (string, func()) { // ctrl+c clears the note; ctrl+z gives it back.

@@ -1,10 +1,10 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -16,14 +16,15 @@ import (
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"deck/board"
 	"deck/transcript"
 	"deck/work"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 // The outside world, stubbed: each shell function answers from replies; "!"
@@ -167,8 +168,8 @@ func inOrder(t *testing.T, text string, wants ...string) {
 func fitsWidth(t *testing.T, lines []string, width int) {
 	t.Helper()
 	for i, l := range lines {
-		if w(l) > width {
-			t.Errorf("line %d is %d wide, over %d: %q", i, w(l), width, ansi.Strip(l))
+		if ui.Width(l) > width {
+			t.Errorf("line %d is %d wide, over %d: %q", i, ui.Width(l), width, ansi.Strip(l))
 		}
 	}
 }
@@ -270,8 +271,8 @@ func drain(m *model, cmd tea.Cmd) {
 // picked: the label under the cursor ("": none)
 func picked(m *model) string {
 	if p := m.picker; p != nil {
-		if shown := p.shown(); p.sel < len(shown) {
-			return p.items[shown[p.sel]].label
+		if shown := p.Shown(); p.Sel < len(shown) {
+			return p.Items[shown[p.Sel]].Label
 		}
 	}
 	return ""
@@ -280,8 +281,8 @@ func picked(m *model) string {
 func pickable(m *model) []string {
 	var out []string
 	if m.picker != nil {
-		for _, it := range m.picker.items {
-			out = append(out, it.label)
+		for _, it := range m.picker.Items {
+			out = append(out, it.Label)
 		}
 	}
 	return out
@@ -454,9 +455,9 @@ func pressStatus(m *model, values ...string) {
 	if m.picker == nil {
 		return
 	}
-	for i, it := range m.picker.items {
-		if slices.Contains(values, it.value) {
-			m.picker.sel = i
+	for i, it := range m.picker.Items {
+		if slices.Contains(values, it.Value) {
+			m.picker.Sel = i
 			press(m, "enter")
 			return
 		}
@@ -1070,8 +1071,8 @@ func TestSpawnAgentTab(t *testing.T) {
 func TestSpawnPrompt(t *testing.T) {
 	m, _ := demoModel(t)
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	glowFrom, glowTo = "#000000", "#6496c8"
-	t.Cleanup(func() { glowFrom, glowTo = "", "" })
+	ui.GlowFrom, ui.GlowTo = "#000000", "#6496c8"
+	t.Cleanup(func() { ui.GlowFrom, ui.GlowTo = "", "" })
 	pick(t, m, "#4133")
 	r := m.selected()
 	press(m, "f")
@@ -1128,7 +1129,7 @@ func TestStuckFace(t *testing.T) {
 	m, _ := demoModel(t)
 	m.now = m.now.Truncate(2 * time.Second) // an even second: at work, lit
 	r := &board.Row{Key: "k", Title: "Round the totals", Agent: "running", Session: "s"}
-	for level, s := range map[board.Level]lipgloss.Style{board.None: blue, board.Stuck: red} {
+	for level, s := range map[board.Level]lipgloss.Style{board.None: ui.Blue, board.Stuck: ui.Red} {
 		r.SetLevel(level)
 		line := m.row(r, m.measure(), 160, false)
 		for _, want := range []string{s.Render(gAgentRunning + " "), s.Render(r.Title)} {
@@ -1152,7 +1153,7 @@ func TestToolsFolded(t *testing.T) {
 		e(transcript.Text, "", "done", false),
 		e(transcript.Tool, "Grep", "TODO", false), e(transcript.Result, "", "x.go:1", false),
 	}, 80)
-	got := strings.Join(uncopied(lines), "\n")
+	got := strings.Join(ui.Uncopied(lines), "\n")
 	if want := "\uf5ee Ran 2 commands, read 1 file, used 1 tool, 1 failed · h to show"; !strings.Contains(got, want) {
 		t.Errorf("no %q in:\n%s", want, got)
 	}
@@ -1168,8 +1169,8 @@ func TestToolsFolded(t *testing.T) {
 // a theme.
 func TestTranscriptPastFaint(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	defer func(s, p lipgloss.Style) { soft, past = s, p }(soft, past)
-	soft, past = dim, dim
+	defer func(s, p lipgloss.Style) { ui.Soft, ui.Past = s, p }(ui.Soft, ui.Past)
+	ui.Soft, ui.Past = ui.Dim, ui.Dim
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
@@ -1204,10 +1205,10 @@ func TestTranscriptPastFaint(t *testing.T) {
 // Earlier turns' prompts and answers are not faint; their tools and what
 // they returned are.
 func TestPastSaid(t *testing.T) {
-	wasPast := past
+	wasPast := ui.Past
 	colorsOn(t, termenv.TrueColor)
-	defer func() { past = wasPast }()
-	past = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
+	defer func() { ui.Past = wasPast }()
+	ui.Past = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
 	on := "\x1b[38;2;100;100;100m"
 	e := entry
 	turns := transcriptTurns([]transcript.Entry{
@@ -1225,7 +1226,7 @@ func TestPastSaid(t *testing.T) {
 			t.Errorf("%q", l)
 		}
 	}
-	if got := toned("a"+dim.Render("b")+"c", past); got != on+"a\x1b[2mb\x1b[0m"+on+"c\x1b[0m" {
+	if got := toned("a"+ui.Dim.Render("b")+"c", ui.Past); got != on+"a\x1b[2mb\x1b[0m"+on+"c\x1b[0m" {
 		t.Errorf("%q", got)
 	}
 }
@@ -1233,9 +1234,9 @@ func TestPastSaid(t *testing.T) {
 // The last turn's tools sit between its text and what's faint; without a
 // theme, faint.
 func TestLastCallsSoft(t *testing.T) {
-	wasSoft := soft
+	wasSoft := ui.Soft
 	colorsOn(t, termenv.TrueColor)
-	defer func() { soft = wasSoft }()
+	defer func() { ui.Soft = wasSoft }()
 	e := entry
 	entries := []transcript.Entry{
 		e(transcript.Prompt, "", "first"), e(transcript.Tool, "Bash", "old"), e(transcript.Result, "", "past"),
@@ -1254,10 +1255,10 @@ func TestLastCallsSoft(t *testing.T) {
 		t.Fatalf("no %q", what)
 		return ""
 	}
-	soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
+	ui.Soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
 	on := "\x1b[38;2;100;100;100m"
 	for _, open := range []bool{false, true} {
-		if l := uncopied([]string{line(open, "make")})[0]; !strings.Contains(l, on+" make") || strings.Contains(l, "\x1b[2m") {
+		if l := ui.Uncopied([]string{line(open, "make")})[0]; !strings.Contains(l, on+" make") || strings.Contains(l, "\x1b[2m") {
 			t.Errorf("open %v, a call: %q", open, l)
 		}
 		for _, what := range []string{"old", "built"} {
@@ -1272,7 +1273,7 @@ func TestLastCallsSoft(t *testing.T) {
 	if l := line(false, "Read 1 file"); !strings.Contains(l, on+"Read 1 file") {
 		t.Errorf("folded: %q", l)
 	}
-	soft = dim
+	ui.Soft = ui.Dim
 	if l := line(false, "make"); !strings.HasPrefix(l, "\x1b[2m") {
 		t.Errorf("no theme: %q", l)
 	}
@@ -1387,7 +1388,7 @@ func TestUnspawnedWhy(t *testing.T) {
 		t.Fatal("no red egg")
 	}
 	lipgloss.SetColorProfile(termenv.ANSI)
-	if line := rowShown(m, key); !strings.Contains(line, strings.TrimSuffix(red.Render(m.selected().Title[:8]), "\x1b[0m")) {
+	if line := rowShown(m, key); !strings.Contains(line, strings.TrimSuffix(ui.Red.Render(m.selected().Title[:8]), "\x1b[0m")) {
 		t.Errorf("title not red, as its egg: %q", line)
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
@@ -1474,21 +1475,21 @@ func TestRowDot(t *testing.T) {
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
 	dot := func(selected bool) string {
 		line := m.row(r, m.measure(), 120, selected)
-		return line[:strings.Index(line, gBulletTie)+len(gBulletTie)]
+		return line[:strings.Index(line, ui.GlyphBulletTie)+len(ui.GlyphBulletTie)]
 	}
 	r.NeedsMe = false
-	if got := dot(false); !strings.HasSuffix(got, sgrOf(cardLine)+gBulletTie) {
+	if got := dot(false); !strings.HasSuffix(got, ui.SGR(ui.CardLine)+ui.GlyphBulletTie) {
 		t.Errorf("nothing to do: %q", got)
 	}
 	r.NeedsMe = true
-	if got := dot(false); got != " "+gBulletTie {
+	if got := dot(false); got != " "+ui.GlyphBulletTie {
 		t.Errorf("needing me: %q", got)
 	}
 	m.flash[r.Key] = m.now.Add(time.Second)
-	if got := dot(false); !strings.HasSuffix(got, sgrOf(cyan)+gBulletTie) {
+	if got := dot(false); !strings.HasSuffix(got, ui.SGR(ui.Cyan)+ui.GlyphBulletTie) {
 		t.Errorf("just changed: %q", got)
 	}
-	if got := dot(true); !strings.Contains(got, sgrOf(pillInk())) || pillInk().GetForeground() != band.GetForeground() {
+	if got := dot(true); !strings.Contains(got, ui.SGR(pillInk())) || pillInk().GetForeground() != ui.Band.GetForeground() {
 		t.Errorf("selected: %q", got)
 	}
 }
@@ -1499,8 +1500,8 @@ func TestLinkTree(t *testing.T) {
 	m.width, m.height = 140, 60
 	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127 lit, not faint
 	frame := screen(m)
-	inOrder(t, frame, gBulletTie+" "+gTicketReview, "Invoice totals off by a cent (INV-12)", gLinkLast+gBulletBend+" ", "Round invoice totals",
-		"  "+gLinkLast+gBulletEnd+"    api-4 — detached HEAD")
+	inOrder(t, frame, ui.GlyphBulletTie+" "+gTicketReview, "Invoice totals off by a cent (INV-12)", ui.GlyphLinkLast+ui.GlyphBulletBend+" ", "Round invoice totals",
+		"  "+ui.GlyphLinkLast+ui.GlyphBulletEnd+"    api-4 — detached HEAD")
 }
 
 // One glyph: what matters most about it, in its CI's color; pulsing while its
@@ -1513,18 +1514,18 @@ func TestPRFace(t *testing.T) {
 		style  lipgloss.Style
 		pulses bool
 	}{
-		{"open, passing", board.Row{Review: "REVIEW_REQUIRED", CI: "SUCCESS"}, gPullRequest, green, false},
-		{"draft, running", board.Row{Review: "DRAFT", CI: "PENDING", CIRunning: true}, gDraft, blue, true},
-		{"approved, failing", board.Row{Review: "APPROVED", CI: "FAILURE"}, gApproved, red, false},
-		{"failing, still running", board.Row{Review: "APPROVED", CI: "FAILURE", CIRunning: true}, gApproved, red, true},
-		{"asked of me, running", board.Row{Stage: board.StReview, Review: "REVIEW_REQUIRED", CI: "PENDING"}, gPullRequest, blue, true},
-		{"asked of my team, running", board.Row{Stage: board.StTeam, Review: "REVIEW_TEAM", CI: "PENDING"}, faces["REVIEW_TEAM"].glyph, blue, false},
-		{"asked of my team, failing, still running", board.Row{Stage: board.StTeam, Review: "REVIEW_TEAM", CI: "FAILURE", CIRunning: true}, faces["REVIEW_TEAM"].glyph, red, false},
-		{"a conflict, passing", board.Row{Review: "CONFLICT", CI: "SUCCESS"}, gConflict, red, false},
-		{"a conflict, running", board.Row{Review: "CONFLICT", CI: "PENDING"}, gConflict, red, false},
-		{"closed, passing", board.Row{Review: "APPROVED", CI: "SUCCESS", Closed: true}, gPullClosed, red, false},
-		{"deployed", board.Row{Review: "DEPLOYED"}, gDeployed, green, false},
-		{"no CI told", board.Row{Review: "DRAFT"}, gDraft, dim, false},
+		{"open, passing", board.Row{Review: "REVIEW_REQUIRED", CI: "SUCCESS"}, gPullRequest, ui.Green, false},
+		{"draft, running", board.Row{Review: "DRAFT", CI: "PENDING", CIRunning: true}, gDraft, ui.Blue, true},
+		{"approved, failing", board.Row{Review: "APPROVED", CI: "FAILURE"}, gApproved, ui.Red, false},
+		{"failing, still running", board.Row{Review: "APPROVED", CI: "FAILURE", CIRunning: true}, gApproved, ui.Red, true},
+		{"asked of me, running", board.Row{Stage: board.StReview, Review: "REVIEW_REQUIRED", CI: "PENDING"}, gPullRequest, ui.Blue, true},
+		{"asked of my team, running", board.Row{Stage: board.StTeam, Review: "REVIEW_TEAM", CI: "PENDING"}, faces["REVIEW_TEAM"].glyph, ui.Blue, false},
+		{"asked of my team, failing, still running", board.Row{Stage: board.StTeam, Review: "REVIEW_TEAM", CI: "FAILURE", CIRunning: true}, faces["REVIEW_TEAM"].glyph, ui.Red, false},
+		{"a conflict, passing", board.Row{Review: "CONFLICT", CI: "SUCCESS"}, gConflict, ui.Red, false},
+		{"a conflict, running", board.Row{Review: "CONFLICT", CI: "PENDING"}, gConflict, ui.Red, false},
+		{"closed, passing", board.Row{Review: "APPROVED", CI: "SUCCESS", Closed: true}, gPullClosed, ui.Red, false},
+		{"deployed", board.Row{Review: "DEPLOYED"}, gDeployed, ui.Green, false},
+		{"no CI told", board.Row{Review: "DRAFT"}, gDraft, ui.Dim, false},
 	} {
 		f, ok := prFace(&tc.r)
 		if !ok || f.glyph != tc.glyph || f.style.GetForeground() != tc.style.GetForeground() || f.style.GetFaint() != tc.style.GetFaint() {
@@ -1541,8 +1542,8 @@ func TestPRFace(t *testing.T) {
 // without
 func TestFacesPulse(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	from, to, tones := glowFrom, glowTo, glowTones
-	t.Cleanup(func() { glowFrom, glowTo, glowTones = from, to, tones })
+	from, to, tones := ui.GlowFrom, ui.GlowTo, ui.GlowTones
+	t.Cleanup(func() { ui.GlowFrom, ui.GlowTo, ui.GlowTones = from, to, tones })
 	const sky = "#6496c8"
 	for name, tc := range map[string]struct {
 		r     board.Row
@@ -1557,11 +1558,11 @@ func TestFacesPulse(t *testing.T) {
 		r := &tc.r
 		m.visible = []*board.Row{r}
 		c := m.measure()
-		glowFrom, glowTo, glowTones = "#000000", "", map[string]string{"": "#ffffff", "4": sky}
+		ui.GlowFrom, ui.GlowTo, ui.GlowTones = "#000000", "", map[string]string{"": "#ffffff", "4": sky}
 		seen := map[string]bool{}
 		for i := range 12 {
 			m.glowAt = time.UnixMilli(0).Add(time.Duration(i) * time.Second / glowFPS)
-			want := fg(blend(sky, glowFrom, glowAt(m.glowAt))).Render(tc.glyph + " ")
+			want := ui.Fg(ui.Blend(sky, ui.GlowFrom, glowAt(m.glowAt))).Render(tc.glyph + " ")
 			if line := m.row(r, c, 80, false); !strings.Contains(line, want) {
 				t.Errorf("%s, frame %d: no %q in %q", name, i, want, line)
 			}
@@ -1573,8 +1574,8 @@ func TestFacesPulse(t *testing.T) {
 		if !m.rowsGlow() || !m.glowing() {
 			t.Errorf("%s: no frame due", name)
 		}
-		glowTones = nil
-		for sec, s := range []lipgloss.Style{blue, blue.Faint(true)} {
+		ui.GlowTones = nil
+		for sec, s := range []lipgloss.Style{ui.Blue, ui.Blue.Faint(true)} {
 			m.now = time.Unix(int64(sec), 0)
 			if line := m.row(r, c, 80, false); !strings.Contains(line, s.Render(tc.glyph+" ")) {
 				t.Errorf("%s, no theme, second %d: %q", name, sec, line)
@@ -1606,11 +1607,11 @@ func TestPRFaceWidth(t *testing.T) {
 		t.Fatalf("%d cells, want %d", c.lead, faceW)
 	}
 	idle := m.row(r, c, 100, false)
-	if !strings.Contains(idle, yellow.Render("5h")) {
+	if !strings.Contains(idle, ui.Yellow.Render("5h")) {
 		t.Errorf("waiting for 5h, its time not yellow: %q", idle)
 	}
 	m.syncing = map[string]int{syncKey(r): 1}
-	if at, was := strings.Index(ansi.Strip(m.row(r, c, 100, false)), r.Title), strings.Index(ansi.Strip(idle), r.Title); w(ansi.Strip(m.row(r, c, 100, false))[:at]) != w(ansi.Strip(idle)[:was]) {
+	if at, was := strings.Index(ansi.Strip(m.row(r, c, 100, false)), r.Title), strings.Index(ansi.Strip(idle), r.Title); ui.Width(ansi.Strip(m.row(r, c, 100, false))[:at]) != ui.Width(ansi.Strip(idle)[:was]) {
 		t.Error("its title moved by the spinner")
 	}
 }
@@ -1634,7 +1635,7 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	wantIn(t, frame, gLinkLast+gBulletEnd+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken", "Invoicing · 1 taken")
+	wantIn(t, frame, ui.GlyphLinkLast+ui.GlyphBulletEnd+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken", "Invoicing · 1 taken")
 	for _, r := range m.visible {
 		if takenTicket(r) || ticketOf(r, "me") && !(r.Ticket.ID == "INV-28" && strings.Contains(frame, "INV-29")) {
 			t.Errorf("not up for grabs, listed: %s", r.Key)
@@ -1739,9 +1740,9 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{gTelescope + "   " + termsHint, "reviewers on acme/api#4127 · pick several",
-		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
-		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
+	want := []string{ui.GlyphTelescope + "   " + ui.TermsHint, "reviewers on acme/api#4127 · pick several",
+		"Teams", ui.GlyphHexagon + " Invoicing", ui.GlyphHexagon + " Billing - Back-End only",
+		"People", ui.GlyphHexagonChecked + " Bob", ui.GlyphHexagonChecked + " out", "Bots", ui.GlyphHexagon + " robo",
 		"type to find 3 others"}
 	if strings.Join(shown, "\n") != strings.Join(want, "\n") {
 		t.Errorf("not as listed:\n%s", frame)
@@ -1757,7 +1758,7 @@ func TestRequestReviews(t *testing.T) {
 	for _, k := range "billing-back" {
 		press(m, string(k))
 	}
-	if frame := screen(m); !strings.Contains(frame, gHexagon+" Billing - Back-End only") {
+	if frame := screen(m); !strings.Contains(frame, ui.GlyphHexagon+" Billing - Back-End only") {
 		t.Fatalf("a team not found by its slug:\n%s", frame)
 	}
 	for range "billing-back" {
@@ -1766,13 +1767,13 @@ func TestRequestReviews(t *testing.T) {
 	for _, k := range "zoe" {
 		press(m, string(k))
 	}
-	if frame := screen(m); !strings.Contains(frame, gHexagon+" Zoé Far  zoe") {
+	if frame := screen(m); !strings.Contains(frame, ui.GlyphHexagon+" Zoé Far  zoe") {
 		t.Fatalf("not found typing:\n%s", frame)
 	}
 	for _, k := range " far" { // a space: typed, nothing checked
 		press(m, string(k))
 	}
-	if frame := screen(m); !strings.Contains(frame, gHexagon+" Zoé Far") || !strings.Contains(frame, "zoe far") {
+	if frame := screen(m); !strings.Contains(frame, ui.GlyphHexagon+" Zoé Far") || !strings.Contains(frame, "zoe far") {
 		t.Fatalf("space not typed:\n%s", frame)
 	}
 	press(m, "tab", "enter")
@@ -1807,7 +1808,7 @@ func TestLabelTicket(t *testing.T) {
 		t.Errorf("not its team's labels: %q", s.called)
 	}
 	frame := screen(m)
-	if !strings.Contains(frame, gHexagonChecked+" Backend") || !strings.Contains(frame, gHexagonChecked+" Feature") {
+	if !strings.Contains(frame, ui.GlyphHexagonChecked+" Backend") || !strings.Contains(frame, ui.GlyphHexagonChecked+" Feature") {
 		t.Errorf("its labels not checked:\n%s", frame)
 	}
 	if strings.Contains(frame, "Bug") || !strings.Contains(frame, "type to find 2 others") {
@@ -1817,7 +1818,7 @@ func TestLabelTicket(t *testing.T) {
 	for _, k := range "front" {
 		press(m, string(k))
 	}
-	if frame := screen(m); !strings.Contains(frame, gHexagon+" Frontend") {
+	if frame := screen(m); !strings.Contains(frame, ui.GlyphHexagon+" Frontend") {
 		t.Errorf("not found typing:\n%s", frame)
 	}
 	press(m, "tab", "enter")
@@ -2281,19 +2282,6 @@ func TestCountOpenTickets(t *testing.T) {
 	t.Fatal("no E-invoicing section")
 }
 
-func TestShade(t *testing.T) {
-	r := lipgloss.NewRenderer(io.Discard)
-	r.SetColorProfile(termenv.TrueColor)
-	bg := r.NewStyle().Background(lipgloss.Color("#d3d3ce"))
-	got := shade("a\x1b[0mb", 4, bg)
-	if set := "\x1b[48;2;211;211;206m"; got != set+"a\x1b[0m"+set+"b  \x1b[0m" {
-		t.Errorf("shade: %q", got)
-	}
-	if got := shade("ab", 4, lipgloss.NewStyle()); got != "ab" {
-		t.Errorf("shade, no background: %q", got)
-	}
-}
-
 func TestCardBox(t *testing.T) {
 	got := cardBox([]string{"ab", "c"}, 8)
 	want := []string{"╭──────╮", "│ ab   │", "│ c    │", "╰──────╯"}
@@ -2564,10 +2552,10 @@ func TestPRStatus(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
 	items := func() (out []string) {
-		for _, it := range m.picker.items {
-			l := it.label
-			if it.note != "" {
-				l += " (" + it.note + ")"
+		for _, it := range m.picker.Items {
+			l := it.Label
+			if it.Note != "" {
+				l += " (" + it.Note + ")"
 			}
 			out = append(out, l)
 		}
@@ -2580,10 +2568,10 @@ func TestPRStatus(t *testing.T) {
 	if got, want := strings.Join(items(), "|"), "Draft|Ready for review (now)|Merge when ready|Close"; got != want {
 		t.Fatalf("items %q, want %q", got, want)
 	}
-	if m.picker.items[m.picker.sel].label != "Merge when ready" {
-		t.Errorf("cursor on %q", m.picker.items[m.picker.sel].label)
+	if m.picker.Items[m.picker.Sel].Label != "Merge when ready" {
+		t.Errorf("cursor on %q", m.picker.Items[m.picker.Sel].Label)
 	}
-	m.picker.sel = 1
+	m.picker.Sel = 1
 	n := len(s.called)
 	press(m, "enter")
 	if m.picker != nil || len(s.called) != n {
@@ -2601,10 +2589,10 @@ func TestPRStatus(t *testing.T) {
 	if got, want := strings.Join(items(), "|"), "Draft (now)|Ready for review|Merge when ready (a draft: ready for review first)|Close"; got != want {
 		t.Fatalf("draft: items %q, want %q", got, want)
 	}
-	if m.picker.items[m.picker.sel].label != "Ready for review" {
-		t.Errorf("draft: cursor on %q", m.picker.items[m.picker.sel].label)
+	if m.picker.Items[m.picker.Sel].Label != "Ready for review" {
+		t.Errorf("draft: cursor on %q", m.picker.Items[m.picker.Sel].Label)
 	}
-	m.picker.sel = 2
+	m.picker.Sel = 2
 	n = len(s.called)
 	press(m, "enter")
 	if m.picker == nil || len(s.called) != n || !strings.Contains(m.note, "ready for review first") {
@@ -2628,8 +2616,8 @@ func TestPRStatus(t *testing.T) {
 	}
 	m.Update(syncedMsg{key: "pr:acme/api#4127"})
 	press(m, "s")
-	if got, want := strings.Join(items(), "|"), "Closed (now)|Reopen"; got != want || m.picker.items[m.picker.sel].label != "Reopen" {
-		t.Fatalf("closed: items %q, want %q (cursor %d)", got, want, m.picker.sel)
+	if got, want := strings.Join(items(), "|"), "Closed (now)|Reopen"; got != want || m.picker.Items[m.picker.Sel].Label != "Reopen" {
+		t.Fatalf("closed: items %q, want %q (cursor %d)", got, want, m.picker.Sel)
 	}
 	press(m, "esc")
 	pressStatus(m, "reopen")
@@ -2640,8 +2628,8 @@ func TestPRStatus(t *testing.T) {
 	pick(t, m, "#4102")
 	press(m, "s")
 	want := "Draft (in the merge queue: leave it first)|Ready for review (in the merge queue: leave it first)|Leave the merge queue|Close"
-	if got := strings.Join(items(), "|"); got != want || m.picker.items[m.picker.sel].label != "Leave the merge queue" {
-		t.Fatalf("queued: items %q, want %q (cursor %d)", got, want, m.picker.sel)
+	if got := strings.Join(items(), "|"); got != want || m.picker.Items[m.picker.Sel].Label != "Leave the merge queue" {
+		t.Fatalf("queued: items %q, want %q (cursor %d)", got, want, m.picker.Sel)
 	}
 	press(m, "esc")
 
@@ -3089,11 +3077,11 @@ func TestIssueFace(t *testing.T) {
 		level, sub, glyph string
 		style             lipgloss.Style
 	}{
-		{"ERROR", "ONGOING", gOngoing, red},
-		{"WARNING", "REGRESSED", gRegressed, yellow},
-		{"INFO", "ESCALATING", gEscalating, blue},
-		{"WARNING", "", gLevel, yellow},
-		{"", "NEW", gNew, yellow},
+		{"ERROR", "ONGOING", gOngoing, ui.Red},
+		{"WARNING", "REGRESSED", gRegressed, ui.Yellow},
+		{"INFO", "ESCALATING", gEscalating, ui.Blue},
+		{"WARNING", "", gLevel, ui.Yellow},
+		{"", "NEW", gNew, ui.Yellow},
 	} {
 		f, ok := issueFace(&board.Row{CI: tc.level, Review: tc.sub})
 		if !ok || f.glyph != tc.glyph || f.style.GetForeground() != tc.style.GetForeground() || f.style.GetFaint() {

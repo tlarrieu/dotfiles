@@ -2,9 +2,9 @@ package main
 
 import (
 	"cmp"
-	"slices"
-
 	"deck/board"
+	"deck/ui"
+	"slices"
 )
 
 // tabPick: the tab picked, holding on its row until the cursor leaves it; a
@@ -191,14 +191,14 @@ func talkWaits(d *detail, review bool) bool {
 
 // tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
 // tab. Its glyph: the digit in a circle (md has no $ circle).
-var tabKeys = map[int]pickDigitKey{
-	tabMain:     {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"},
-	tabActivity: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
-	tabDiff:     {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
-	tabNew:      {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
-	tabNews:     {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
-	tabAgent:    {"$", "$", gDollar},
-	tabJobs:     {"$", "$", gDollar},
+var tabKeys = map[int]ui.PickDigitKey{
+	tabMain:     {Digit: ui.PickDigits[0].Digit, Bepo: ui.PickDigits[0].Bepo, Glyph: "󰲠"},
+	tabActivity: {Digit: ui.PickDigits[1].Digit, Bepo: ui.PickDigits[1].Bepo, Glyph: "󰲢"},
+	tabDiff:     {Digit: ui.PickDigits[2].Digit, Bepo: ui.PickDigits[2].Bepo, Glyph: "󰲤"},
+	tabNew:      {Digit: ui.PickDigits[2].Digit, Bepo: ui.PickDigits[2].Bepo, Glyph: "󰲤"},
+	tabNews:     {Digit: ui.PickDigits[1].Digit, Bepo: ui.PickDigits[1].Bepo, Glyph: "󰲢"},
+	tabAgent:    {Digit: "$", Bepo: "$", Glyph: gDollar},
+	tabJobs:     {Digit: "$", Bepo: "$", Glyph: gDollar},
 }
 
 // pillName: t's, the same on both its sides: its side pill tells them apart
@@ -216,7 +216,7 @@ func pillName(t int) string {
 
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
-		if t != tabNews && t != tabNew && t != tabJobs && (k == d.digit || k == d.bepo) { // the Activity one's, the Code one's, the Agent one's
+		if t != tabNews && t != tabNew && t != tabJobs && (k == d.Digit || k == d.Bepo) { // the Activity one's, the Code one's, the Agent one's
 			return t
 		}
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func calendarModel(t *testing.T) (*model, *string) {
 	m, _ := demoModel(t)
 	m.width, m.height = 120, 40
 	picked := ""
-	m.picker = newCalendar("until", localDay("2026-12-28"), localDay("2027-01-15"), func(day time.Time) tea.Cmd {
+	m.picker = ui.NewCalendar("until", localDay("2026-12-28"), localDay("2027-01-15"), func(day time.Time) tea.Cmd {
 		picked = day.Format("2006-01-02")
 		return nil
 	})
@@ -46,7 +47,7 @@ func TestCalendarKeys(t *testing.T) {
 	} {
 		m, _ := calendarModel(t)
 		press(m, strings.Fields(keys)...)
-		if got := m.picker.cal.day.Format("Mon 2 Jan"); got != want {
+		if got := m.picker.Cal.Day.Format("Mon 2 Jan"); got != want {
 			t.Errorf("%q: %s, want %s", keys, got, want)
 		}
 	}
@@ -68,7 +69,7 @@ func TestCalendarClicked(t *testing.T) {
 		t.Helper()
 		for y, l := range lines {
 			if at := strings.Index(l, day); at >= 0 {
-				m.Update(tea.MouseMsg{X: w(l[:at]), Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+				m.Update(tea.MouseMsg{X: ui.Width(l[:at]), Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 				return
 			}
 		}
@@ -91,10 +92,10 @@ func TestCalendarDrawn(t *testing.T) {
 		for _, width := range []int{120, 30} {
 			box := strings.Split(m.viewPicker(width), "\n")
 			if len(box)-1 != high {
-				t.Fatalf("%s: %d lines, not %d", m.picker.cal.day, len(box), high+1)
+				t.Fatalf("%s: %d lines, not %d", m.picker.Cal.Day, len(box), high+1)
 			}
 			for _, l := range box {
-				if w(l) != w(box[0]) {
+				if ui.Width(l) != ui.Width(box[0]) {
 					t.Fatalf("at %d: %q", width, ansi.Strip(l))
 				}
 			}

@@ -1,13 +1,13 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/transcript"
+	"deck/ui"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/agentd/wire"
-	"deck/transcript"
 )
 
 // An agent's request failing and tried again shows why, and which try, on
@@ -88,7 +88,7 @@ func TestThinkingTokens(t *testing.T) {
 	}
 	label := m.thinkingLabel(m.now.Add(-time.Minute), 12_000)
 	for width, want := range map[int]string{60: label, 30: thinking + " · 1m 0s", 18: thinking} {
-		if foot := m.workingCard([]string{"x"}, label, width)[2]; w(foot) != width || !strings.Contains(plainText([]string{foot}), "╰─ "+want+" ") {
+		if foot := m.workingCard([]string{"x"}, label, width)[2]; ui.Width(foot) != width || !strings.Contains(plainText([]string{foot}), "╰─ "+want+" ") {
 			t.Errorf("%d wide: %q", width, foot)
 		}
 	}
@@ -128,7 +128,7 @@ func TestTurnTook(t *testing.T) {
 	m.selected().Agent = "idle"
 	entries := m.logs[m.selected().Session].entries
 	cards, _, last := renderTurns(entries, 18, turnsView{})
-	if foot := plainText(last[len(last)-1:]); !strings.Contains(foot, "╰─ 10s ─") || w(foot) != 18 || !strings.Contains(plainText(cards), "╰─ 1m 5s ─") {
+	if foot := plainText(last[len(last)-1:]); !strings.Contains(foot, "╰─ 10s ─") || ui.Width(foot) != 18 || !strings.Contains(plainText(cards), "╰─ 1m 5s ─") {
 		t.Errorf("narrow: %q", foot)
 	}
 	if _, _, last = renderTurns(entries[len(entries)-1:], 60, turnsView{asked: start}); !strings.Contains(plainText(last), "╰─ 3m 30s · 100 tokens ─") {
@@ -167,17 +167,17 @@ func TestCancelHint(t *testing.T) {
 // It glows with the label, in grey, at half its strength; a frame reused too
 func TestCancelHintGlow(t *testing.T) {
 	m := glowingModel(t)
-	tones := glowTones
-	glowTones = map[string]string{"": "#f0f0f0"}
-	t.Cleanup(func() { glowTones = tones })
+	tones := ui.GlowTones
+	ui.GlowTones = map[string]string{"": "#f0f0f0"}
+	t.Cleanup(func() { ui.GlowTones = tones })
 	m.View()
 	at := time.Now().Truncate(glowPeriod)
 	seen := map[string]bool{}
 	for i := range 5 {
 		now := at.Add(time.Duration(i) * 200 * time.Millisecond)
 		m.Update(glowMsg(now))
-		grey := blend(blend("#f0f0f0", glowFrom, glowFaint), glowFrom, glowAt(now))
-		if v := m.View(); !strings.Contains(v, m.thinkingStyle().Render(m.pulse.label)+fg(grey).Render(cancelHint)) {
+		grey := ui.Blend(ui.Blend("#f0f0f0", ui.GlowFrom, glowFaint), ui.GlowFrom, glowAt(now))
+		if v := m.View(); !strings.Contains(v, m.thinkingStyle().Render(m.pulse.label)+ui.Fg(grey).Render(cancelHint)) {
 			t.Fatalf("frame %d: not in %s", i, grey)
 		}
 		seen[grey] = true

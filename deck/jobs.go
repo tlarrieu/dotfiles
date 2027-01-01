@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -10,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/agents"
 	"deck/board"
 	"deck/files"
 	"deck/source"
 	"deck/transcript"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Shown once its session started a job, in the Agent tab's place once asked for
@@ -60,11 +61,11 @@ func (m *model) jobs(session string) (running, over []job) {
 			if st.Tool == "" {
 				j.lines = append(j.lines, st.Text)
 			} else {
-				j.lines = append(j.lines, soft.Render(strings.TrimSpace(st.Tool+" "+st.Text)))
+				j.lines = append(j.lines, ui.Soft.Render(strings.TrimSpace(st.Tool+" "+st.Text)))
 			}
 		}
 		if j.more = s.Stepped - len(steps); len(steps) == 0 {
-			j.lines = []string{dim.Render("Nothing done yet")}
+			j.lines = []string{ui.Dim.Render("Nothing done yet")}
 		}
 		add(j)
 	}
@@ -87,7 +88,7 @@ func (m *model) jobs(session string) (running, over []job) {
 		}
 		if len(j.lines) == 0 { // nothing told: its output went elsewhere, what it runs shows instead
 			for _, l := range strings.Split(strings.TrimSpace(t.Command), "\n") {
-				j.lines = append(j.lines, dim.Render(strings.ReplaceAll(l, "\t", "    ")))
+				j.lines = append(j.lines, ui.Dim.Render(strings.ReplaceAll(l, "\t", "    ")))
 			}
 			j.lines = j.lines[:min(len(j.lines), jobLines)]
 		}
@@ -124,7 +125,7 @@ func eventLines(t transcript.Task) (lines []string, more int) {
 			if i == 0 {
 				at = e.At.Local().Format("15:04")
 			}
-			text[i] = dim.Render(at) + "  " + l
+			text[i] = ui.Dim.Render(at) + "  " + l
 		}
 		lines = append(text, lines...)
 		shown++
@@ -192,7 +193,7 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 	}
 	how, long, count := 0, 0, map[transcript.SubState]int{}
 	for _, j := range over {
-		how, long = max(how, w(j.how)), max(long, w(j.time))
+		how, long = max(how, ui.Width(j.how)), max(long, ui.Width(j.time))
 		count[j.state]++
 	}
 	var lines []string
@@ -203,7 +204,7 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 	if len(running) == 0 {
 		hint = " · x: clear"
 	}
-	card[0] = cardLabel(cut("Over · "+strings.Join(stateCounts(count), ", ")+hint, max(width-5, 1)), width)
+	card[0] = cardLabel(ui.Cut("Over · "+strings.Join(stateCounts(count), ", ")+hint, max(width-5, 1)), width)
 	return append(out, card...)
 }
 
@@ -223,9 +224,9 @@ func stateCounts(count map[transcript.SubState]int) []string {
 // card: a running job; what it's for on its top border, kind and time on the
 // right, not when too narrow.
 func (j job) card(width int) []string {
-	glyph := cyan.Render("●")
+	glyph := ui.Cyan.Render("●")
 	if j.kind == "subagent" {
-		glyph = blue.Render(gAgentRunning)
+		glyph = ui.Blue.Render(gAgentRunning)
 	}
 	right := j.kind + " · " + j.time
 	if j.context != "" {
@@ -234,41 +235,41 @@ func (j job) card(width int) []string {
 	inner := max(width-4, 1)
 	lines := make([]string, len(j.lines))
 	for i, l := range j.lines {
-		lines[i] = cut(l, inner)
+		lines[i] = ui.Cut(l, inner)
 	}
 	card := cardBox(lines, width)
-	room := width - w(right) - 11 // the border's own cells: "╭─ g ", " ─ ", " ─╮"
-	end := " " + dim.Render(right) + cardLine.Render(" ─╮")
+	room := width - ui.Width(right) - 11 // the border's own cells: "╭─ g ", " ─ ", " ─╮"
+	end := " " + ui.Dim.Render(right) + ui.CardLine.Render(" ─╮")
 	if room < 8 {
-		room, end = width-7, cardLine.Render("╮")
+		room, end = width-7, ui.CardLine.Render("╮")
 	}
-	top := cardLine.Render("╭─ ") + glyph + " " + bold.Render(cut(j.about, max(room, 1))) + " "
-	card[0] = top + cardLine.Render(strings.Repeat("─", max(width-w(top)-w(end), 0))) + end
+	top := ui.CardLine.Render("╭─ ") + glyph + " " + ui.Bold.Render(ui.Cut(j.about, max(room, 1))) + " "
+	card[0] = top + ui.CardLine.Render(strings.Repeat("─", max(width-ui.Width(top)-ui.Width(end), 0))) + end
 	if j.more > 0 {
-		card[len(card)-1] = cardFoot(dim.Render("… "+itoa(j.more)+" more"), width)
+		card[len(card)-1] = cardFoot(ui.Dim.Render("… "+itoa(j.more)+" more"), width)
 	}
 	return card
 }
 
 // line: a job over, dim: how it ended, and for how long it took.
 func (j job) line(how, long, width int) string {
-	glyph, style := gSuccess, green
+	glyph, style := gSuccess, ui.Green
 	switch j.state {
 	case transcript.SubFailed:
-		glyph, style = gFailure, red
+		glyph, style = gFailure, ui.Red
 	case transcript.SubStopped:
-		glyph, style = gFailure, dim
+		glyph, style = gFailure, ui.Dim
 	}
-	right := "  " + pad(j.kind, w("subagent"))
+	right := "  " + ui.Pad(j.kind, ui.Width("subagent"))
 	if how > 0 {
-		right += "  " + pad(j.how, how)
+		right += "  " + ui.Pad(j.how, how)
 	}
-	right += "  " + padLeft(j.time, long)
-	room := width - 2 - w(right)
+	right += "  " + ui.PadLeft(j.time, long)
+	room := width - 2 - ui.Width(right)
 	if room < 8 {
 		right, room = "", max(width-2, 1)
 	}
-	return style.Render(glyph) + " " + dim.Render(pad(cut(j.about, room), room)+right)
+	return style.Render(glyph) + " " + ui.Dim.Render(ui.Pad(ui.Cut(j.about, room), room)+right)
 }
 
 // taskOver: its start when its end isn't known
@@ -294,7 +295,7 @@ func (m *model) stopJobs(r *board.Row) tea.Cmd {
 	}
 	ids, lines := []string{session}, []string{}
 	for _, j := range running {
-		ids, lines = append(ids, j.id), append(lines, "· "+j.about+dim.Render("  "+j.kind))
+		ids, lines = append(ids, j.id), append(lines, "· "+j.about+ui.Dim.Render("  "+j.kind))
 	}
 	if n := len(lines); n > confirmBodyLines {
 		lines = append(lines[:confirmBodyLines-1], fmt.Sprintf("and %d more", n-confirmBodyLines+1))

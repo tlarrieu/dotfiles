@@ -58,7 +58,7 @@ func TestStartInProject(t *testing.T) {
 			m, s, dir := startModel(t)
 			s.replies["work_checkout"], s.replies["work_to_default"] = c.at, c.behind
 			press(m, "ctrl+b")
-			if v := screen(m); !strings.Contains(v, "blog  "+gAgentSpawning+" new") || !strings.Contains(v, "no such directory") || len(m.picker.items) != 2 {
+			if v := screen(m); !strings.Contains(v, "blog  "+gAgentSpawning+" new") || !strings.Contains(v, "no such directory") || len(m.picker.Items) != 2 {
 				t.Fatalf("listed:\n%s", v)
 			}
 			press(m, "enter")
@@ -229,7 +229,7 @@ func TestStartInProjectAtOnce(t *testing.T) {
 		return sh(fn, args...)
 	}
 	m.pickProject()
-	if m.picker.onDone(m.picker.items[:1]); m.ask == nil {
+	if m.picker.OnDone(m.picker.Items[:1]); m.ask == nil {
 		t.Error("no prompt yet")
 	}
 }

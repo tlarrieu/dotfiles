@@ -1,6 +1,9 @@
 package main
 
 import (
+	"deck/agentd/wire"
+	"deck/transcript"
+	"deck/ui"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -8,9 +11,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/agentd/wire"
-	"deck/transcript"
 )
 
 func optionsTold(t *testing.T, s *stubs) {
@@ -26,7 +26,7 @@ func TestSettle(t *testing.T) {
 	m, s, l := liveModel(t)
 	optionsTold(t, s)
 	press(m, "m")
-	if m.picker == nil || len(m.picker.items) != 2 || !m.picker.items[0].checked || m.picker.items[1].checked {
+	if m.picker == nil || len(m.picker.Items) != 2 || !m.picker.Items[0].Checked || m.picker.Items[1].Checked {
 		t.Fatalf("models: %+v", m.picker)
 	}
 	press(m, "2")
@@ -34,7 +34,7 @@ func TestSettle(t *testing.T) {
 		t.Errorf("picked: %q, said %q", got, s.last(s.told))
 	}
 	press(m, "E")
-	if m.picker == nil || len(m.picker.items) != 3 || !m.picker.items[2].checked || m.picker.sel != 2 {
+	if m.picker == nil || len(m.picker.Items) != 3 || !m.picker.Items[2].Checked || m.picker.Sel != 2 {
 		t.Fatalf("efforts: %+v", m.picker)
 	}
 	press(m, "1")
@@ -43,7 +43,7 @@ func TestSettle(t *testing.T) {
 	}
 	s.replies["agent_set"] = "!auto mode unavailable for this model"
 	press(m, "M")
-	if m.picker == nil || !m.picker.items[2].checked {
+	if m.picker == nil || !m.picker.Items[2].Checked {
 		t.Fatalf("modes: %+v", m.picker)
 	}
 	press(m, "4")
@@ -74,15 +74,15 @@ func TestSettle(t *testing.T) {
 		t.Errorf("its effort: not told:\n%s", v)
 	}
 	lipgloss.SetColorProfile(termenv.ANSI)
-	for effort, style := range map[string]lipgloss.Style{"low": dim, "medium": green, "high": yellow, "xhigh": red, "max": magenta} {
+	for effort, style := range map[string]lipgloss.Style{"low": ui.Dim, "medium": ui.Green, "high": ui.Yellow, "xhigh": ui.Red, "max": ui.Magenta} {
 		events(m, l, wire.Event{Kind: wire.Set, Effort: effort})
-		want := dim.Render("Opus 5.6") + dim.Render(" · ") + style.Faint(true).Render(effort) + dim.Render(" · ") + cyan.Render("plan")
+		want := ui.Dim.Render("Opus 5.6") + ui.Dim.Render(" · ") + style.Faint(true).Render(effort) + ui.Dim.Render(" · ") + ui.Cyan.Render("plan")
 		if m.runsOn() != want {
 			t.Errorf("%s: not in its color", effort)
 		}
 	}
 	events(m, l, wire.Event{Kind: wire.Set, Mode: "auto"})
-	if !strings.Contains(m.runsOn(), cyan.Faint(true).Render("auto")) {
+	if !strings.Contains(m.runsOn(), ui.Cyan.Faint(true).Render("auto")) {
 		t.Error("auto: not dim")
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
@@ -91,7 +91,7 @@ func TestSettle(t *testing.T) {
 	}
 	// What's told there first: a note too long to leave it room.
 	m.say("%s", strings.Repeat("told ", 60))
-	if v := bottom(); !strings.Contains(v, "told told") || strings.Contains(v, "Opus 5.6") || w(v) > 160 {
+	if v := bottom(); !strings.Contains(v, "told told") || strings.Contains(v, "Opus 5.6") || ui.Width(v) > 160 {
 		t.Errorf("a long note: %s", v)
 	}
 	m.note = ""
@@ -202,7 +202,7 @@ func TestResultsInARow(t *testing.T) {
 	entries := []transcript.Entry{{Kind: transcript.Tool, Name: "Bash", Text: "a", Input: `{"command":"a"}`},
 		{Kind: transcript.Tool, Name: "Bash", Text: "b", Input: `{"command":"b"}`},
 		{Kind: transcript.Result, Text: "one\ntwo", Lines: 2}, {Kind: transcript.Result, Text: "three\nfour", Lines: 2}}
-	want := gBullet + " Bash a\n" + gBulletTie + " Bash b\n├─ one\n│  two\n│\n╰─ three\n   four"
+	want := ui.GlyphBullet + " Bash a\n" + ui.GlyphBulletTie + " Bash b\n├─ one\n│  two\n│\n╰─ three\n   four"
 	trimmed := func(lines []string) string {
 		for i, l := range lines {
 			lines[i] = strings.TrimRight(ansi.Strip(l), " ")
@@ -220,10 +220,10 @@ func TestResultsInARow(t *testing.T) {
 
 // The hint unfolding a failure is dimmer than the rest of the line.
 func TestToolsHintDimmer(t *testing.T) {
-	wasSoft := soft
+	wasSoft := ui.Soft
 	colorsOn(t, termenv.TrueColor)
-	defer func() { soft = wasSoft }()
-	soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#777777"))
+	defer func() { ui.Soft = wasSoft }()
+	ui.Soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#777777"))
 	tool := transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "make"}
 	lines := transcriptTurns([]transcript.Entry{{Kind: transcript.Prompt, Text: "Go"}, tool, tool, {Kind: transcript.Result, Text: "boom", Error: true}}, 60, false)[0]
 	line := lines[len(lines)-1]

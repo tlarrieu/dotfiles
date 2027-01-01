@@ -1,13 +1,13 @@
 package main
 
 import (
+	"deck/transcript"
+	"deck/ui"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/transcript"
 )
 
 func searched(width int, lines ...string) []searchLine {
@@ -20,9 +20,9 @@ func searched(width int, lines ...string) []searchLine {
 
 // Smart case, matches across wrapped lines; a card's borders never match.
 func TestFindAll(t *testing.T) {
-	card := cardBox(wrap("The quick brown fox jumps over the lazy dog, the end", 20, plain()), 24)
+	card := cardBox(ui.Wrap("The quick brown fox jumps over the lazy dog, the end", 20, ui.Plain()), 24)
 	short := cardBox([]string{"one quick", "brown bread"}, 40)
-	word := cardBox(wrap(strings.Repeat("x", 18)+"needle", 20, plain()), 24)
+	word := cardBox(ui.Wrap(strings.Repeat("x", 18)+"needle", 20, ui.Plain()), 24)
 	for _, c := range []struct {
 		name  string
 		lines []string
@@ -39,25 +39,13 @@ func TestFindAll(t *testing.T) {
 		{"a border", card, "│", 0},
 		{"none over another", []string{"aaaa"}, "aa", 2},
 		{"accents", []string{"L'ÉTÉ dernier"}, "été", 1},
-		{"styled", []string{bold.Render("ne") + dim.Render("edle")}, "needle", 1},
+		{"styled", []string{ui.Bold.Render("ne") + ui.Dim.Render("edle")}, "needle", 1},
 		{"nothing", card, "zzz", 0},
 		{"no query", card, "", 0},
 	} {
 		if got := findAll(searched(24, c.lines...), c.q); len(got) != c.want {
 			t.Errorf("%s: %d, not %d: %v\n%s", c.name, len(got), c.want, got, plainText(c.lines))
 		}
-	}
-}
-
-// A match is lit over its styles, which come back after it.
-func TestLight(t *testing.T) {
-	line := "\x1b[31mx\x1b[0m\x1b[48;2;1;2;3mab\x1b[1mcd\x1b[0mef"
-	got := light(line, []lighting{0, 0, litHere, litHere, 0, litFound, 0}, "<under>")
-	on := lightings()
-	want := "\x1b[31mx\x1b[0m\x1b[48;2;1;2;3ma" + on[litHere] + "b\x1b[1m" + on[litHere] + "c" +
-		"\x1b[0m<under>\x1b[48;2;1;2;3m\x1b[1md\x1b[0m" + on[litFound] + "e\x1b[0m<under>f"
-	if got != want {
-		t.Errorf("lit as\n%q\nwant\n%q", got, want)
 	}
 }
 

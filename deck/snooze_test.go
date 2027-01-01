@@ -72,12 +72,12 @@ func TestSnoozeActivity(t *testing.T) {
 func TestSnoozeRemembered(t *testing.T) {
 	m := snoozing(t, archivedKey)
 	m.snoozeFile = filepath.Join(t.TempDir(), "snooze")
-	if m.picker.sel != 0 {
-		t.Errorf("at first: on %d", m.picker.sel)
+	if m.picker.Sel != 0 {
+		t.Errorf("at first: on %d", m.picker.Sel)
 	}
 	press(m, "j", "j", "esc")
 	press(m, "b")
-	if m.picker.sel != 0 {
+	if m.picker.Sel != 0 {
 		t.Error("esc: remembered")
 	}
 	press(m, "j", "j", "enter")
@@ -85,8 +85,8 @@ func TestSnoozeRemembered(t *testing.T) {
 	other.picker = nil
 	other.snoozeFile = m.snoozeFile
 	press(other, "b")
-	if other.picker.sel != 2 {
-		t.Errorf("on %d", other.picker.sel)
+	if other.picker.Sel != 2 {
+		t.Errorf("on %d", other.picker.Sel)
 	}
 	press(other, "enter")
 	if got := other.archived["pr:acme/api#4133"].Until; !got.Equal(archive.Morning(other.now)) {
@@ -97,11 +97,11 @@ func TestSnoozeRemembered(t *testing.T) {
 func TestSnoozeDate(t *testing.T) {
 	m := snoozing(t, archivedKey)
 	press(m, "5")
-	if m.picker == nil || m.picker.cal == nil {
+	if m.picker == nil || m.picker.Cal == nil {
 		t.Fatal("no calendar")
 	}
 	press(m, "h", "k") // today: its morning's over
-	if got := m.picker.cal.day.Day(); got != 30 {
+	if got := m.picker.Cal.Day.Day(); got != 30 {
 		t.Errorf("on the %d", got)
 	}
 	press(m, "j", "j", "enter")

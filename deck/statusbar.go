@@ -2,6 +2,8 @@ package main
 
 import (
 	"cmp"
+	"deck/board"
+	"deck/ui"
 	"math"
 	"path/filepath"
 	"strconv"
@@ -10,8 +12,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // fg, bg: "": none.
@@ -28,21 +28,21 @@ func barStyle(fg, bg string) lipgloss.Style {
 	return s
 }
 
-func (m *model) barModeOf() barMode {
+func (m *model) barModeOf() ui.BarMode {
 	switch {
 	case m.chord != "":
-		return modeCommand
+		return ui.ModeCommand
 	case m.filtering || m.typingSearch() || m.picker != nil || m.ask != nil:
-		return modeInsert
+		return ui.ModeInsert
 	case m.lineOn() && m.lines.anchor >= 0: // a range: visual, as vim's v
-		return modeVisual
+		return ui.ModeVisual
 	case m.talkOn(), m.lineOn(): // a cursor on a comment, on a line
-		return modeLines
+		return ui.ModeLines
 	}
-	return modeNormal
+	return ui.ModeNormal
 }
 
-var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand, modeLines: gModeLines}
+var modeGlyphs = map[ui.BarMode]string{ui.ModeNormal: gModeNormal, ui.ModeInsert: gModeInsert, ui.ModeVisual: gModeVisual, ui.ModeCommand: gModeCommand, ui.ModeLines: gModeLines}
 
 func barRow(r *board.Row, shorts map[string]string) string {
 	switch {
@@ -160,7 +160,7 @@ func (m *model) barStatus() (text string, failed bool) {
 
 // the filter and search, kept here unless being typed
 func (m *model) barStrip(room int, after bool) string {
-	kept, slant := "", " "+dim.Render(sepThin)
+	kept, slant := "", " "+ui.Dim.Render(sepThin)
 	if m.filter.Value() != "" && !m.filtering {
 		kept = keptPill(gFilter, m.filter.Value())
 	}
@@ -174,13 +174,13 @@ func (m *model) barStrip(room int, after bool) string {
 		kept = slant + kept
 	}
 	if kept != "" {
-		if told := m.barTold(room - w(kept) - w(slant)); told != "" {
+		if told := m.barTold(room - ui.Width(kept) - ui.Width(slant)); told != "" {
 			return kept + slant + told
 		}
 		return kept
 	}
 	if after {
-		if told := m.barTold(room - w(slant)); told != "" {
+		if told := m.barTold(room - ui.Width(slant)); told != "" {
 			return slant + told
 		}
 		return ""
@@ -193,21 +193,21 @@ func (m *model) typedBox() []string {
 	glyph, in, count := gFilter, m.filter, ""
 	switch {
 	case m.search.typing:
-		glyph, in, count = m.search.glyph(), m.search.input, m.search.count(red, m.searchPartial())
+		glyph, in, count = m.search.glyph(), m.search.input, m.search.count(ui.Red, m.searchPartial())
 	case !m.filtering:
 		return nil
 	}
 	inner := max(min(typedWide, m.width-8), 1)
-	bar := fg(barTones.ink).Background(lipgloss.Color(barTones.dark))
-	lead := promptLead(glyph)
-	typed := typedTerms
+	bar := ui.Fg(ui.BarTones.Ink).Background(lipgloss.Color(ui.BarTones.Dark))
+	lead := ui.PromptLead(glyph)
+	typed := ui.TypedTerms
 	if m.search.typing {
-		typed = typedIn
+		typed = ui.TypedIn
 	}
-	line := lead + typed(in.Value(), in.Position(), max(inner-w(lead)-w(count)-2, 1))
-	line += strings.Repeat(" ", max(inner+1-w(line)-w(count), 0)) + count
-	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar)
-	return []string{blank, shade(pad(line, inner+2), inner+2, bar), blank}
+	line := lead + typed(in.Value(), in.Position(), max(inner-ui.Width(lead)-ui.Width(count)-2, 1))
+	line += strings.Repeat(" ", max(inner+1-ui.Width(line)-ui.Width(count), 0)) + count
+	blank := ui.Shade(strings.Repeat(" ", inner+2), inner+2, bar)
+	return []string{blank, ui.Shade(ui.Pad(line, inner+2), inner+2, bar), blank}
 }
 
 // typedUp: how far up the window the boxes typed in are: a fraction of its
@@ -229,21 +229,21 @@ func (m *model) overTyped(frame string) (over string, typing bool) {
 		return frame, false
 	}
 	top, _ := m.typedRows()
-	return overlay(frame, box, max((m.width-w(box[0]))/2, 0), top), true
+	return overlay(frame, box, max((m.width-ui.Width(box[0]))/2, 0), top), true
 }
 
 func (m *model) barTold(room int) string {
 	switch {
 	case m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "":
-		style := cyan
+		style := ui.Cyan
 		if m.noteFailed {
-			style = red
+			style = ui.Red
 		}
-		return " " + style.Render(cut(m.note, max(room-2, 1)))
+		return " " + style.Render(ui.Cut(m.note, max(room-2, 1)))
 	case m.answer != nil:
-		return " " + keyHints(m.answerKeys(), max(room-2, 1))
+		return " " + ui.KeyHints(m.answerKeys(), max(room-2, 1))
 	case m.poolDoing != "" && m.pool == nil: // a worktrees' action, the view closed
-		return " " + accent.Render(cut(m.poolDoing+"…", max(room-2, 1)))
+		return " " + ui.Accent.Render(ui.Cut(m.poolDoing+"…", max(room-2, 1)))
 	}
 	return ""
 }
@@ -253,11 +253,11 @@ func (m *model) barTold(room int) string {
 const stripLeast = 12
 
 func (m *model) viewBottom() string {
-	t := barTones
+	t := ui.BarTones
 	mode := m.barModeOf()
-	ink, dark, midInk, mid := t.ink, t.dark, t.ink, t.mid
-	if c, ok := t.modes[mode]; ok {
-		dark, midInk, mid = c[0], t.modeInk, c[1]
+	ink, dark, midInk, mid := t.Ink, t.Dark, t.Ink, t.Mid
+	if c, ok := t.Modes[mode]; ok {
+		dark, midInk, mid = c[0], t.ModeInk, c[1]
 	}
 	glyph := modeGlyphs[mode]
 	if m.lineOn() { // who c writes to
@@ -272,7 +272,7 @@ func (m *model) viewBottom() string {
 	}
 	if r := m.selected(); r != nil && m.detailShown() && m.notesHere(r, m.shownTab()) { // notes for its agent waiting
 		if n := m.unsentNotes(r); n > 0 {
-			glyph += " " + plural(n, "note")
+			glyph += " " + ui.Plural(n, "note")
 		}
 	}
 	left := []barBlock{{" " + glyph + " ", ink, dark}} // a cell more on each side, as nvim's
@@ -284,7 +284,7 @@ func (m *model) viewBottom() string {
 	switch {
 	case failed: // red, in the strip: told, not a block
 	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // not loaded for long: told
-		right = append(right, barBlock{status, t.ink, t.stale})
+		right = append(right, barBlock{status, t.Ink, t.Stale})
 	default:
 		right = append(right, barBlock{status, midInk, mid})
 	}
@@ -292,20 +292,20 @@ func (m *model) viewBottom() string {
 		right = append(right, barBlock{kind, ink, dark})
 	}
 	mark, serious := m.incidentMark()
-	incident := t.stale
+	incident := t.Stale
 	if serious {
-		incident = t.fail
+		incident = t.Fail
 	}
-	incident = legible(incident, midInk, mid)
+	incident = ui.Legible(incident, midInk, mid)
 	draw := func(left, right []barBlock) (l, r string) {
 		for i, b := range left {
-			next := t.strip
+			next := t.Strip
 			if i+1 < len(left) {
 				next = left[i+1].bg
 			}
 			l += barStyle(b.fg, b.bg).Render(" "+b.text+" ") + barStyle(b.bg, next).Render(sepRight)
 		}
-		prev := t.strip
+		prev := t.Strip
 		for _, b := range right {
 			text := " " + b.text + " "
 			r += barStyle(b.bg, prev).Render(sepLeft)
@@ -332,43 +332,43 @@ func (m *model) viewBottom() string {
 	// incident, a failing service, the row's block, then where the data stands.
 	l, r := draw(left, right)
 	duty := barBlock{m.dutyMark(), midInk, mid}
-	failing := barBlock{m.failingMark(), t.ink, t.stale}
+	failing := barBlock{m.failingMark(), t.Ink, t.Stale}
 	for _, marks := range [][3]barBlock{{failing, {mark, midInk, mid}, duty}, {failing, {mark, midInk, mid}}, {failing}} {
 		with := before(marks[0], before(marks[1], before(marks[2], right)))
-		if dl, dr := draw(left, with); w(dl)+w(dr)+12 <= m.width {
+		if dl, dr := draw(left, with); ui.Width(dl)+ui.Width(dr)+12 <= m.width {
 			l, r, right = dl, dr, with
 			break
 		}
 	}
-	if w(l)+w(r)+12 > m.width && len(left) > 1 {
+	if ui.Width(l)+ui.Width(r)+12 > m.width && len(left) > 1 {
 		left = left[:1]
 		l, r = draw(left, right)
 	}
-	if w(l)+w(r)+12 > m.width && len(right) > 0 {
+	if ui.Width(l)+ui.Width(r)+12 > m.width && len(right) > 0 {
 		right = right[1:]
 		l, r = draw(left, right)
 	}
-	room := max(m.width-w(l)-w(r), 0)
+	room := max(m.width-ui.Width(l)-ui.Width(r), 0)
 	told := ""
-	if d := m.dirtyMark(); d != "" && w(d)+1+stripLeast <= room {
+	if d := m.dirtyMark(); d != "" && ui.Width(d)+1+stripLeast <= room {
 		told = " " + d
 	}
-	if j := m.jobsMark(); j != "" && w(told)+w(j)+1+stripLeast <= room {
+	if j := m.jobsMark(); j != "" && ui.Width(told)+ui.Width(j)+1+stripLeast <= room {
 		if told != "" {
-			told += " " + dim.Render(sepThin)
+			told += " " + ui.Dim.Render(sepThin)
 		}
 		told += " " + j
 	}
 	if failed {
 		if told != "" {
-			told += " " + dim.Render(sepThin)
+			told += " " + ui.Dim.Render(sepThin)
 		}
-		told += " " + barStyle(t.fail, "").Render(cut(status, max(room-w(told)-2, 1)))
+		told += " " + barStyle(t.Fail, "").Render(ui.Cut(status, max(room-ui.Width(told)-2, 1)))
 	}
-	told += cut(m.barStrip(room-w(told), told != ""), room-w(told))
-	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room {
-		told = pad(told, room-w(on)-1) + on
+	told += ui.Cut(m.barStrip(room-ui.Width(told), told != ""), room-ui.Width(told))
+	if on := m.runsOn(); on != "" && ui.Width(told)+ui.Width(on)+3 <= room {
+		told = ui.Pad(told, room-ui.Width(on)-1) + on
 	}
-	strip := shade(pad(told, room), room, barStyle(t.stripInk, t.strip))
+	strip := ui.Shade(ui.Pad(told, room), room, barStyle(t.StripInk, t.Strip))
 	return lipgloss.NewStyle().MaxWidth(m.width).Render(l + strip + r)
 }

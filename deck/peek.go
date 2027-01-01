@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -10,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"deck/board"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // A peek: a link to what deck shows (a pull request, a Linear ticket, a
@@ -473,20 +474,20 @@ const fadeBy = 0.4
 // fade: l (styled) faded into the background, all colors alike; no theme:
 // its colors dropped, dimmed
 func fade(l string) string {
-	if fadeBg == "" {
-		return dim.Render(ansi.Strip(l))
+	if ui.FadeBg == "" {
+		return ui.Dim.Render(ansi.Strip(l))
 	}
 	faded := func(c string) string {
 		var r, g, b int
-		fmt.Sscanf(blend(c, fadeBg, fadeBy), "#%02x%02x%02x", &r, &g, &b)
+		fmt.Sscanf(ui.Blend(c, ui.FadeBg, fadeBy), "#%02x%02x%02x", &r, &g, &b)
 		return fmt.Sprintf("%d;%d;%d", r, g, b)
 	}
 	text := "" // text with no color of its own: the foreground's, faded
-	if c := fadeTones[-1]; c != "" {
+	if c := ui.FadeTones[-1]; c != "" {
 		text = "38;2;" + faded(c)
 	}
 	tone := func(kind string, i int) (string, bool) {
-		if c := fadeTones[i]; c != "" {
+		if c := ui.FadeTones[i]; c != "" {
 			return kind + ";2;" + faded(c), true
 		}
 		return "", false
@@ -722,14 +723,14 @@ func (m *model) viewPeek(frame string) string {
 		}
 	})
 	inner := width - 2
-	box := []string{cardLine.Render("╭" + strings.Repeat("─", inner) + "╮")}
+	box := []string{ui.CardLine.Render("╭" + strings.Repeat("─", inner) + "╮")}
 	for _, l := range strings.Split(body, "\n")[:min(strings.Count(body, "\n")+1, height-2)] {
-		box = append(box, cardLine.Render("│")+pad(cut(l, inner), inner)+cardLine.Render("│"))
+		box = append(box, ui.CardLine.Render("│")+ui.Pad(ui.Cut(l, inner), inner)+ui.CardLine.Render("│"))
 	}
 	for len(box) < height-1 {
-		box = append(box, cardLine.Render("│")+strings.Repeat(" ", inner)+cardLine.Render("│"))
+		box = append(box, ui.CardLine.Render("│")+strings.Repeat(" ", inner)+ui.CardLine.Render("│"))
 	}
-	box = append(box, cardLine.Render("╰"+strings.Repeat("─", inner)+"╯"))
+	box = append(box, ui.CardLine.Render("╰"+strings.Repeat("─", inner)+"╯"))
 	lines := strings.Split(frame, "\n")
 	for i, l := range lines {
 		l = unlinked(l)
@@ -750,31 +751,31 @@ func (m *model) viewPeek(frame string) string {
 	keys = append(keys, [][2]string{{"ctrl+(shift+)tab", "tabs"}, {"j/k", "scroll"}, {"é/?", "search"}}...)
 	if m.picker != nil {
 		keys = [][2]string{{"esc", "close the picker"}, {"enter", "pick"}}
-		if m.picker.multi {
+		if m.picker.Multi {
 			keys = [][2]string{{"esc", "close the picker"}, {"tab", "check"}, {"enter", "save"}}
 		}
 	}
 	before, after := "", ""
 	if said := m.barTold(m.width / 2); said != "" { // what a key in it just told, first
-		before = said + " " + dim.Render(sepThin)
+		before = said + " " + ui.Dim.Render(sepThin)
 	}
 	if found != "" {
-		before += found + " " + dim.Render(sepThin)
+		before += found + " " + ui.Dim.Render(sepThin)
 	}
 	if len(m.peeks) > 1 {
-		after = dim.Render(" · ") + accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
+		after = ui.Dim.Render(" · ") + ui.Accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
 	}
 	var hints []string
 	for _, k := range keys { // too wide: the last ones go
-		hint := dim.Render(k[0]) + " " + k[1]
-		if len(hints) > 0 && w(before)+1+w(strings.Join(hints, " · "))+3+w(hint)+w(after) > m.width {
+		hint := ui.Dim.Render(k[0]) + " " + k[1]
+		if len(hints) > 0 && ui.Width(before)+1+ui.Width(strings.Join(hints, " · "))+3+ui.Width(hint)+ui.Width(after) > m.width {
 			break
 		}
 		hints = append(hints, hint)
 	}
 	hint := before + " " + strings.Join(hints, " · ") + after
 	if len(lines) > 0 {
-		lines[len(lines)-1] = cut(hint, m.width)
+		lines[len(lines)-1] = ui.Cut(hint, m.width)
 	}
 	return strings.Join(lines, "\n")
 }

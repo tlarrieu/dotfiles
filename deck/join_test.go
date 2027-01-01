@@ -1,11 +1,11 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
-
-	"deck/board"
 )
 
 // A key for an agent, on a ticket's second row: its agent's, not one more. Its
@@ -80,7 +80,7 @@ func TestTwinMarks(t *testing.T) {
 }
 
 // dots: a tree's, for tests to read: ○ with rows under it
-var dots = strings.NewReplacer(gBulletTie, "○", gBulletBend, "○", gBulletEnd, "●", gBullet, ".")
+var dots = strings.NewReplacer(ui.GlyphBulletTie, "○", ui.GlyphBulletBend, "○", ui.GlyphBulletEnd, "●", ui.GlyphBullet, ".")
 
 // Pull requests sharing a ticket: one tree, their own children in from them
 func TestJoinDrawn(t *testing.T) {

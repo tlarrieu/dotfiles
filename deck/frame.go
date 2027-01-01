@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"reflect"
 	"strings"
 )
@@ -70,11 +71,11 @@ func (m *model) relit() bool {
 		if now == list[i] {
 			continue
 		}
-		rest, ok := strings.CutPrefix(frame[i], narrowed(list[i]))
+		rest, ok := strings.CutPrefix(frame[i], ui.Narrowed(list[i]))
 		if !ok {
 			return false
 		}
-		frame[i], list[i] = narrowed(now)+rest, now
+		frame[i], list[i] = ui.Narrowed(now)+rest, now
 	}
 	m.frame, m.listDrawn = strings.Join(frame, "\n"), strings.Join(list, "\n")
 	return true

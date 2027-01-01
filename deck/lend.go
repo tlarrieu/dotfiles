@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"os/exec"
 	"sync"
 	"time"
@@ -13,16 +14,16 @@ import (
 // tea.ExecProcess: Bubble Tea's loop waits there for what it runs.
 
 // lender: run from a command's goroutine, one at a time.
-func lender(p *tea.Program, out *cursorOutput) func(run func() error) error {
+func lender(p *tea.Program, out *ui.CursorOutput) func(run func() error) error {
 	var one sync.Mutex
 	return func(run func() error) error {
 		one.Lock()
 		defer one.Unlock()
 		err := p.ReleaseTerminal() // its frames kept from it: its renderer stopped
 		if err == nil {
-			out.lent.Store(true) // the rest it writes: a title, say
+			out.Lent.Store(true) // the rest it writes: a title, say
 			err = run()
-			out.lent.Store(false)
+			out.Lent.Store(false)
 		}
 		if back := p.RestoreTerminal(); back != nil {
 			go p.Quit() // no terminal to go back to: its window closed.

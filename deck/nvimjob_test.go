@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -337,7 +338,7 @@ func (d jobDeck) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func playDeck(dir string) {
 	_ = os.WriteFile(filepath.Join(dir, "deck"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	m := newDemo("")
-	out := &cursorOutput{File: os.Stdout}
+	out := &ui.CursorOutput{File: os.Stdout}
 	p := tea.NewProgram(jobDeck{m, dir}, tea.WithAltScreen(), tea.WithOutput(out))
 	m.job = jobRunner(lender(p, out))
 	_, _ = p.Run()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,14 +14,15 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/agents"
 	"deck/board"
 	"deck/clean"
 	"deck/source"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // confirm: y confirms; n, esc or q cancels. Enter does nothing.
@@ -56,7 +58,7 @@ type ask struct {
 	heading      string
 	lead         string
 	input        textarea.Model
-	boxScroll
+	ui.BoxScroll
 	skills []skill
 	told   bool
 	dir    string
@@ -301,13 +303,6 @@ func (m *model) busyOn(r *board.Row) bool {
 	return true
 }
 
-func plural(n int, word string) string {
-	if n == 1 {
-		return fmt.Sprintf("%d %s", n, word)
-	}
-	return fmt.Sprintf("%d %ss", n, word)
-}
-
 // merge: queues one of my pull requests, or dequeues it, asking first on a
 // concern. Others go to their page: GitHub's API queues only ready ones.
 func (m *model) merge(r *board.Row) tea.Cmd {
@@ -423,7 +418,7 @@ func (m *model) dropStale() {
 		listed[syncKey(r)] = true
 	}
 	gone := m.confirm != nil && m.confirm.about != "" && !listed[m.confirm.about] ||
-		m.picker != nil && m.picker.about != "" && !listed[m.picker.about]
+		m.picker != nil && m.picker.About != "" && !listed[m.picker.About]
 	if gone {
 		m.confirm, m.picker = nil, nil
 		m.warn("Its row gone meanwhile (merged, closed): the dialog closed, nothing done")
@@ -723,9 +718,9 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 }
 
 func headed(lead, subject string, more ...string) string {
-	out := dim.Render(lead)
+	out := ui.Dim.Render(lead)
 	if subject != "" {
-		out += bold.Render(subject)
+		out += ui.Bold.Render(subject)
 	}
 	return out + strings.Join(more, "")
 }
@@ -733,7 +728,7 @@ func headed(lead, subject string, more ...string) string {
 // openAgentAsk: a new agent's first prompt
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
-	m.ask.lead = dim.Render(lead)
+	m.ask.lead = ui.Dim.Render(lead)
 	m.ask.glyphPrompt(gAgentSpawning)
 	on := lead + heading
 	if lead == "agent in " { // a folder's name alone: another's too, maybe
@@ -747,9 +742,9 @@ func (a *ask) styleCursor() { styleCursor(&a.input) }
 
 // styleCursor: the cursor muted, as the placeholder's first letter.
 func styleCursor(in *textarea.Model) {
-	in.Cursor.Style = plain().Transform(markCursor)
+	in.Cursor.Style = ui.Plain().Transform(ui.MarkCursor)
 	if in.Value() == "" {
-		in.Cursor.Style = dim.Transform(markCursor)
+		in.Cursor.Style = ui.Dim.Transform(ui.MarkCursor)
 	}
 }
 
@@ -783,10 +778,10 @@ func promptInput(placeholder string) textarea.Model {
 	in.KeyMap.WordForward = key.NewBinding(key.WithKeys("alt+right", "ctrl+right", "alt+f"))
 	in.KeyMap.WordBackward = key.NewBinding(key.WithKeys("alt+left", "ctrl+left", "alt+b"))
 	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
-	in.FocusedStyle.Prompt = plain()
-	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
+	in.FocusedStyle.Prompt = ui.Plain()
+	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = ui.Dim, ui.Dim
 	in.Cursor.SetMode(cursor.CursorStatic)
-	in.Cursor.Style = plain().Transform(markCursor)
+	in.Cursor.Style = ui.Plain().Transform(ui.MarkCursor)
 	in.MaxHeight = 0 // as tall as its text
 	in.SetWidth(80)
 	in.SetHeight(1)
@@ -881,7 +876,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "ctrl+v": // an image, else text. Text alone: the input's own.
 		if !a.plain {
-			return func() tea.Msg { return askMsg{a, pasteImage()} }
+			return func() tea.Msg { return askMsg{a, ui.PasteImage()} }
 		}
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
@@ -969,7 +964,7 @@ func (a *ask) pickFirst() {
 }
 
 func (a *ask) update(msg tea.Msg) tea.Cmd {
-	a.input.SetHeight(allRows)
+	a.input.SetHeight(ui.AllRows)
 	var cmd tea.Cmd
 	a.input, cmd = a.input.Update(msg)
 	a.fit()
@@ -991,21 +986,18 @@ func (a *ask) hint() string {
 
 // inputLines: the skill's hint after the input, dimmed.
 func (a *ask) inputLines() []string {
-	lines := a.boxScroll.shown(&a.input)
+	lines := a.BoxScroll.Shown(&a.input)
 	hint := a.hint()
 	if hint == "" {
 		return lines
 	}
-	wide, typed := w(lines[0]), strings.TrimSuffix(a.input.Value(), " ")+" "
-	at := wide - a.input.Width() + w(typed)
+	wide, typed := ui.Width(lines[0]), strings.TrimSuffix(a.input.Value(), " ")+" "
+	at := wide - a.input.Width() + ui.Width(typed)
 	if at < wide {
-		lines[0] = pad(ansi.Truncate(lines[0], at, "")+dim.Render(cut(hint, wide-at)), wide)
+		lines[0] = ui.Pad(ansi.Truncate(lines[0], at, "")+ui.Dim.Render(ui.Cut(hint, wide-at)), wide)
 	}
 	return lines
 }
-
-// promptLines: a box's rows at most, more of them scrolled
-const promptLines = 10
 
 func (a *ask) fit() { fit(&a.input) }
 
@@ -1027,7 +1019,7 @@ func wrappedRows(line string, width int) int {
 		if unicode.IsSpace(r) {
 			spaces++
 		} else {
-			word += w(string(r))
+			word += ui.Width(string(r))
 		}
 		switch {
 		case spaces > 0:
@@ -1036,7 +1028,7 @@ func wrappedRows(line string, width int) int {
 				row = 0
 			}
 			row, word, spaces = row+word+spaces, 0, 0
-		case word > 0 && word+w(string(r)) > width:
+		case word > 0 && word+ui.Width(string(r)) > width:
 			if row > 0 {
 				rows++
 			}
@@ -1079,26 +1071,26 @@ const confirmBodyLines = 4
 
 func (m *model) viewConfirm(width int) string {
 	c := m.confirm
-	key := accent.Bold(true).Render
-	question := bold.Render(c.yes+"?") + "  " + dim.Render("(") + key("y") + dim.Render(")es / ")
+	key := ui.Accent.Bold(true).Render
+	question := ui.Bold.Render(c.yes+"?") + "  " + ui.Dim.Render("(") + key("y") + ui.Dim.Render(")es / ")
 	for _, o := range c.or {
-		question += dim.Render("(") + key(o.key) + dim.Render(")"+strings.TrimPrefix(o.word, o.key)+" / ")
+		question += ui.Dim.Render("(") + key(o.key) + ui.Dim.Render(")"+strings.TrimPrefix(o.word, o.key)+" / ")
 	}
-	question += dim.Render("(") + key("n") + dim.Render(")o")
+	question += ui.Dim.Render("(") + key("n") + ui.Dim.Render(")o")
 	if c.yes == "" {
 		question = ""
 	}
 	inner := min(width-8, cmp.Or(c.most, 70))
 	if len(c.said) == 0 {
-		need := max(w(c.title), w(question))
+		need := max(ui.Width(c.title), ui.Width(question))
 		for _, l := range c.lines {
-			need = max(need, w(l))
+			need = max(need, ui.Width(l))
 		}
 		inner = min(inner, need)
 	}
 	lines := []string{c.title, ""}
 	for _, l := range c.lines {
-		lines = append(lines, wrap(l, inner, plain())...)
+		lines = append(lines, ui.Wrap(l, inner, ui.Plain())...)
 	}
 	for _, s := range c.said {
 		said := saidLines(s, inner-4, m.now, confirmBodyLines)
@@ -1143,9 +1135,9 @@ func (m *model) viewAsk(width, height int) string {
 		room = max(room, 2+mentionsShown)
 	}
 	a.styleCursor()
-	heading := a.lead + bold.Render(a.heading)
-	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]
-	rule := cardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
+	heading := a.lead + ui.Bold.Render(a.heading)
+	head := cardBox([]string{ui.Cut(heading, max(inner-4, 1))}, inner)[:2]
+	rule := ui.CardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
 	input := cardBox(a.inputLines(), inner)[1:]
 	lines := append(append(head, rule), input...)
 	under := len(lines)
@@ -1166,19 +1158,19 @@ func (a *ask) skillLines(width int) []string {
 	}
 	longest := 0
 	for _, s := range shown {
-		longest = max(longest, w(s.name)+1)
+		longest = max(longest, ui.Width(s.name)+1)
 	}
 	var lines []string
 	from := max(0, a.sel-(skillsShown-1))
 	for i := from; i < min(len(shown), from+skillsShown); i++ {
 		s := shown[i]
-		name := pad("/"+s.name, longest) // no mark before it: the shaded row shows the cursor
+		name := ui.Pad("/"+s.name, longest) // no mark before it: the shaded row shows the cursor
 		if i == a.sel {
-			name = accent.Render(name)
+			name = ui.Accent.Render(name)
 		}
-		line := name + "  " + dim.Render(cut(s.description, max(width-longest-2, 1)))
+		line := name + "  " + ui.Dim.Render(ui.Cut(s.description, max(width-longest-2, 1)))
 		if i == a.sel {
-			line = shade(line, width, cursorRow)
+			line = ui.Shade(line, width, ui.CursorRow)
 		}
 		lines = append(lines, line)
 	}

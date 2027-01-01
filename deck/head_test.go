@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"slices"
 	"strings"
 	"testing"
@@ -9,8 +11,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
 )
 
 // onHead: the projects' view, on the header of the space named
@@ -270,12 +270,12 @@ func TestProjectEdits(t *testing.T) {
 		if m.picker == nil {
 			t.Fatalf("%s: no picker, %q", key, m.note)
 		}
-		at := slices.IndexFunc(m.picker.items, func(it pickItem) bool { return it.label == label })
+		at := slices.IndexFunc(m.picker.Items, func(it ui.PickItem) bool { return it.Label == label })
 		if at < 0 {
-			t.Fatalf("%s: no %q in %+v", key, label, m.picker.items)
+			t.Fatalf("%s: no %q in %+v", key, label, m.picker.Items)
 		}
-		m.picker.sel = at
-		if m.picker.multi {
+		m.picker.Sel = at
+		if m.picker.Multi {
 			press(m, "tab")
 		}
 		press(m, "enter")
@@ -300,7 +300,7 @@ func TestProjectEdits(t *testing.T) {
 		t.Errorf("no lead: %+v", h)
 	}
 	press(m, "a")
-	if slices.ContainsFunc(m.picker.items, func(it pickItem) bool { return it.label == "JeanClaude" }) {
+	if slices.ContainsFunc(m.picker.Items, func(it ui.PickItem) bool { return it.Label == "JeanClaude" }) {
 		t.Error("an agent to lead it")
 	}
 	press(m, "esc")

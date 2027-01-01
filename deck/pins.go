@@ -1,14 +1,15 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func (m *model) pinSpaces() tea.Cmd {
@@ -25,15 +26,15 @@ func (m *model) pickSpaces(title string, names []string, picked func([]string) t
 		m.say("No project listed (linear-projects): none to pick")
 		return nil
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	for _, s := range m.status.Spaces {
 		checked := slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, s.Name) })
-		items = append(items, pickItem{label: s.Name, value: s.Name, glyph: dim.Render(kindGlyph(s) + " "), checked: checked})
+		items = append(items, ui.PickItem{Label: s.Name, Value: s.Name, Glyph: ui.Dim.Render(kindGlyph(s) + " "), Checked: checked})
 	}
-	m.picker = newPicker(nil, headed(title, ""), items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(nil, headed(title, ""), items, true, func(chosen []ui.PickItem) tea.Cmd {
 		is := map[string]bool{}
 		for _, it := range chosen {
-			is[strings.ToLower(it.value)] = true
+			is[strings.ToLower(it.Value)] = true
 		}
 		kept := []string{} // none: [], not null
 		seen := map[string]bool{}
@@ -43,8 +44,8 @@ func (m *model) pickSpaces(title string, names []string, picked func([]string) t
 			}
 		}
 		for _, it := range chosen {
-			if k := strings.ToLower(it.value); !seen[k] {
-				kept, seen[k] = append(kept, it.value), true
+			if k := strings.ToLower(it.Value); !seen[k] {
+				kept, seen[k] = append(kept, it.Value), true
 			}
 		}
 		return picked(kept)

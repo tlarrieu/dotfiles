@@ -25,15 +25,15 @@ func TestPinSpaces(t *testing.T) {
 	if m.picker == nil {
 		t.Fatal("gP opened no picker")
 	}
-	if len(m.picker.items) != len(m.status.Spaces) {
-		t.Fatalf("items: %d, spaces: %d", len(m.picker.items), len(m.status.Spaces))
+	if len(m.picker.Items) != len(m.status.Spaces) {
+		t.Fatalf("items: %d, spaces: %d", len(m.picker.Items), len(m.status.Spaces))
 	}
-	for i := range m.picker.items {
-		if m.picker.items[i].checked {
-			t.Fatalf("%s checked, none pinned", m.picker.items[i].label)
+	for i := range m.picker.Items {
+		if m.picker.Items[i].Checked {
+			t.Fatalf("%s checked, none pinned", m.picker.Items[i].Label)
 		}
-		if m.picker.items[i].label == last.Name {
-			m.picker.items[i].checked = true
+		if m.picker.Items[i].Label == last.Name {
+			m.picker.Items[i].Checked = true
 		}
 	}
 	press(m, "enter")

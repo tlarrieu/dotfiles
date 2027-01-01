@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
 )
 
 // Counted once due; not while neovim runs, anew once it's over
@@ -78,11 +78,11 @@ func TestRowChanges(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
 	r := &board.Row{Changed: 2, Lines: board.Lines{Added: 12, Removed: 5}}
 	drawn := func() string { return indicators(r, false, 0, "", false, false, "", plainly, 0) }
-	if got, want := drawn(), green.Render("+12 ")+red.Render("-5 "); got != want {
+	if got, want := drawn(), ui.Green.Render("+12 ")+ui.Red.Render("-5 "); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	r.Tended = true
-	if got, want := drawn(), green.Faint(true).Render("+12 ")+red.Faint(true).Render("-5 "); got != want {
+	if got, want := drawn(), ui.Green.Faint(true).Render("+12 ")+ui.Red.Faint(true).Render("-5 "); got != want {
 		t.Errorf("an agent on them: %q, want %q", got, want)
 	}
 	r.Lines = board.Lines{Added: 1234, Changed: 999}

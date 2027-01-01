@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"net/url"
 	"os"
@@ -12,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
 	"deck/files"
 	"deck/source"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // The projects' view's edits, keys s p a l P, on a ticket, each saved
@@ -30,7 +31,7 @@ func (m *model) saveLinear(r *board.Row, done string, fields map[string]any, edi
 func (m *model) saveLinearOr(r *board.Row, done string, fields map[string]any, edit func(*board.Row), back func() tea.Cmd) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	if r.Head != nil {
-		return m.changeOr(r, cut(r.Head.Name, 40), done, "not saved", commentTrackers(r), edit, back, "linear_save_project", r.Head.ID, string(data))
+		return m.changeOr(r, ui.Cut(r.Head.Name, 40), done, "not saved", commentTrackers(r), edit, back, "linear_save_project", r.Head.ID, string(data))
 	}
 	id := r.Ticket.ID
 	return m.changeOr(r, id, done, "not saved", commentTrackers(r), edit, back, "linear_save", id, string(data))
@@ -91,7 +92,7 @@ func (m *model) setStatus(r *board.Row) tea.Cmd {
 }
 
 func (m *model) openStates(r *board.Row, lines []string) {
-	var items []pickItem
+	var items []ui.PickItem
 	types := map[string]string{}
 	sel := 0
 	lines = slices.Clone(lines)
@@ -109,27 +110,27 @@ func (m *model) openStates(r *board.Row, lines []string) {
 			continue
 		}
 		types[f[0]] = f[2]
-		it := pickItem{label: f[1], value: f[0], glyph: faceGlyph(board.TicketFace(&board.Ticket{State: f[1], Type: f[2]}))}
+		it := ui.PickItem{Label: f[1], Value: f[0], Glyph: faceGlyph(board.TicketFace(&board.Ticket{State: f[1], Type: f[2]}))}
 		if f[1] == r.Ticket.State {
-			it.note, sel = "now", len(items)
+			it.Note, sel = "now", len(items)
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, headed("status on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("status on ", r.Ticket.ID), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.note == "now" {
+		if to.Note == "now" {
 			return nil
 		}
-		typ := types[to.value]
-		return m.saveLinear(r, to.label+" now", map[string]any{"state": to.value}, func(r *board.Row) {
-			r.Ticket.State, r.Ticket.Type = to.label, typ
+		typ := types[to.Value]
+		return m.saveLinear(r, to.Label+" now", map[string]any{"state": to.Value}, func(r *board.Row) {
+			r.Ticket.State, r.Ticket.Type = to.Label, typ
 			r.CI = board.TicketFace(r.Ticket)
 			if r.Group == board.Projects {
 				r.Faded = r.Ticket.Assignee != "" && r.Ticket.Assignee != "me" || r.Ticket.Closed()
 			}
 		})
-	}).fixedChoices()
-	m.picker.sel = sel
+	}).FixedChoices()
+	m.picker.Sel = sel
 }
 
 // The priorities, in Linear's order: none first
@@ -140,7 +141,7 @@ var priorities = []struct {
 
 // p: its priority, picked
 func (m *model) setPriority(r *board.Row) tea.Cmd {
-	var items []pickItem
+	var items []ui.PickItem
 	sel, now := 0, 0
 	if r.Head != nil {
 		now = r.Head.Priority
@@ -148,27 +149,27 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 		now = r.Ticket.Priority
 	}
 	for _, p := range priorities {
-		it := pickItem{label: p.name, value: strconv.Itoa(p.n), glyph: faceGlyph(board.PriorityFace(p.n))}
+		it := ui.PickItem{Label: p.name, Value: strconv.Itoa(p.n), Glyph: faceGlyph(board.PriorityFace(p.n))}
 		if p.n == now {
-			it.note, sel = "now", len(items)
+			it.Note, sel = "now", len(items)
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, headed("priority on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("priority on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.note == "now" {
+		if to.Note == "now" {
 			return nil
 		}
-		n, _ := strconv.Atoi(to.value)
-		return m.saveLinear(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
+		n, _ := strconv.Atoi(to.Value)
+		return m.saveLinear(r, lower(to.Label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
 			if r.Head != nil {
 				r.Head.Priority = n
 				return
 			}
 			r.Ticket.Priority, r.Review = n, board.PriorityFace(n)
 		})
-	}).fixedChoices()
-	m.picker.sel = sel
+	}).FixedChoices()
+	m.picker.Sel = sel
 	return nil
 }
 
@@ -191,7 +192,7 @@ const agentPick = "agent:"
 // memberItems: a team's members to pick one of: me, no one, the agents
 // (delegated to; a project's lead: none), the others by name. now: whose it
 // is: me, a name, "" no one's
-func memberItems(lines []string, now string, delegates bool) []pickItem {
+func memberItems(lines []string, now string, delegates bool) []ui.PickItem {
 	type member struct{ id, name string }
 	var me *member
 	var agents, others []member
@@ -211,24 +212,24 @@ func memberItems(lines []string, now string, delegates bool) []pickItem {
 		}
 	}
 	sort.SliceStable(others, func(i, j int) bool { return lower(others[i].name) < lower(others[j].name) })
-	assigned := func(it pickItem) pickItem { // mine by my name: a peek's own ticket
-		if (it.value == "me" && (now == "me" || it.label == now)) || (it.value == noOne && now == "") ||
-			(it.value != "me" && it.value != noOne && now != "me" && it.label == now) {
-			it.note = "assigned"
+	assigned := func(it ui.PickItem) ui.PickItem { // mine by my name: a peek's own ticket
+		if (it.Value == "me" && (now == "me" || it.Label == now)) || (it.Value == noOne && now == "") ||
+			(it.Value != "me" && it.Value != noOne && now != "me" && it.Label == now) {
+			it.Note = "assigned"
 		}
 		return it
 	}
-	person := dim.Render(gAssignee + " ")
-	var items []pickItem
+	person := ui.Dim.Render(gAssignee + " ")
+	var items []ui.PickItem
 	if me != nil {
-		items = append(items, assigned(pickItem{label: me.name, value: "me", glyph: person}))
+		items = append(items, assigned(ui.PickItem{Label: me.name, Value: "me", Glyph: person}))
 	}
-	items = append(items, assigned(pickItem{label: "No one", value: noOne, glyph: dim.Render(gUnassigned + " ")}))
+	items = append(items, assigned(ui.PickItem{Label: "No one", Value: noOne, Glyph: ui.Dim.Render(gUnassigned + " ")}))
 	for _, a := range agents {
-		items = append(items, pickItem{label: a.name, value: agentPick + a.id, glyph: dim.Render(gAppUser + " "), note: "agent"})
+		items = append(items, ui.PickItem{Label: a.name, Value: agentPick + a.id, Glyph: ui.Dim.Render(gAppUser + " "), Note: "agent"})
 	}
 	for _, o := range others {
-		items = append(items, assigned(pickItem{label: o.name, value: o.id, glyph: person}))
+		items = append(items, assigned(ui.PickItem{Label: o.name, Value: o.id, Glyph: person}))
 	}
 	return items
 }
@@ -236,17 +237,17 @@ func memberItems(lines []string, now string, delegates bool) []pickItem {
 func (m *model) openMembers(r *board.Row, lines []string) {
 	now := r.Ticket.Assignee
 	items := memberItems(lines, now, true)
-	m.picker = newPicker(r, headed("assignee on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("assignee on ", r.Ticket.ID), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.note == "assigned" {
+		if to.Note == "assigned" {
 			return nil // as it is
 		}
-		if id, ok := strings.CutPrefix(to.value, agentPick); ok {
-			return m.saveLinear(r, "delegated to "+to.label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.label })
+		if id, ok := strings.CutPrefix(to.Value, agentPick); ok {
+			return m.saveLinear(r, "delegated to "+to.Label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.Label })
 		}
-		var assignee any = to.value // an id, "me"; No one: null
-		name, done := to.label, to.label+"'s now"
-		switch to.value {
+		var assignee any = to.Value // an id, "me"; No one: null
+		name, done := to.Label, to.Label+"'s now"
+		switch to.Value {
 		case noOne:
 			assignee, name, done = nil, "", "no one's now"
 		case "me":
@@ -271,7 +272,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		return tea.Batch(save, listed)
 	})
 	if now == "me" && len(items) > 1 { // mine: No one, to let it go
-		m.picker.sel = 1
+		m.picker.Sel = 1
 	}
 }
 
@@ -490,28 +491,28 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 	for _, l := range r.Ticket.Labels {
 		had[l] = true
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	listed, used := map[string]bool{}, m.used(r.Ticket.Team)
 	for _, l := range labels {
 		if l != "" && !listed[l] {
 			listed[l] = true
-			items = append(items, pickItem{label: l, value: l, checked: had[l], rare: used[l] == 0})
+			items = append(items, ui.PickItem{Label: l, Value: l, Checked: had[l], Rare: used[l] == 0})
 		}
 	}
-	sort.SliceStable(items, func(i, j int) bool { return used[items[i].label] > used[items[j].label] })
+	sort.SliceStable(items, func(i, j int) bool { return used[items[i].Label] > used[items[j].Label] })
 	for _, l := range r.Ticket.Labels {
 		if !listed[l] {
-			items = append(items, pickItem{label: l, value: l, checked: true})
+			items = append(items, ui.PickItem{Label: l, Value: l, Checked: true})
 		}
 	}
-	m.picker = newPicker(r, headed("labels on ", r.Ticket.ID), items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("labels on ", r.Ticket.ID), items, true, func(chosen []ui.PickItem) tea.Cmd {
 		now := map[string]bool{}
 		var keep, add, remove []string
 		for _, it := range chosen {
-			now[it.value] = true
-			keep = append(keep, it.value)
-			if !had[it.value] {
-				add = append(add, it.value)
+			now[it.Value] = true
+			keep = append(keep, it.Value)
+			if !had[it.Value] {
+				add = append(add, it.Value)
 			}
 		}
 		for _, l := range r.Ticket.Labels {
@@ -559,14 +560,14 @@ func labelNote(add, remove []string) string {
 
 // P: its project, picked among those listed, or none: its team's board then
 func (m *model) moveTicket(r *board.Row) tea.Cmd {
-	var items []pickItem
+	var items []ui.PickItem
 	for _, s := range m.status.Spaces {
 		if !s.Team && s.Name != r.Ticket.Project { // its own: in the title
-			items = append(items, pickItem{label: s.Name, value: s.ID, note: s.State})
+			items = append(items, ui.PickItem{Label: s.Name, Value: s.ID, Note: s.State})
 		}
 	}
 	if r.Ticket.Project != "" {
-		items = append(items, pickItem{label: "No project", note: "its team's board"})
+		items = append(items, ui.PickItem{Label: "No project", Note: "its team's board"})
 	}
 	if len(items) == 0 {
 		m.say("No other project listed to move it to")
@@ -574,18 +575,18 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	}
 	title := headed("project for ", r.Ticket.ID)
 	if r.Ticket.Project != "" {
-		title += dim.Render(" · from " + r.Ticket.Project)
+		title += ui.Dim.Render(" · from " + r.Ticket.Project)
 	}
-	m.picker = newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, title, items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
 		var project any // none: null
-		if to.value != "" {
-			project = to.value
+		if to.Value != "" {
+			project = to.Value
 		}
-		return m.saveLinear(r, "in "+to.label+" now", map[string]any{"project": project}, func(r *board.Row) {
+		return m.saveLinear(r, "in "+to.Label+" now", map[string]any{"project": project}, func(r *board.Row) {
 			r.Ticket.Project = ""
-			if to.value != "" {
-				r.Ticket.Project = to.label
+			if to.Value != "" {
+				r.Ticket.Project = to.Label
 			}
 			if r.Group != board.Projects { // in the stages' view: where it was, under its work
 				return
@@ -593,8 +594,8 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 			// Out of its parent's space, under nothing; to a board not
 			// listed (its team not mine): in no space, out of sight
 			r.Space, r.Child, r.Parent = "", false, nil
-			if to.value != "" {
-				r.Space = "project:" + to.value
+			if to.Value != "" {
+				r.Space = "project:" + to.Value
 				return
 			}
 			for _, s := range m.status.Spaces {

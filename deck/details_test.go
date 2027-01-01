@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"regexp"
 	"slices"
@@ -11,14 +12,15 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"deck/board"
 	"deck/source"
 	"deck/transcript"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 const prDetails = `{"checks": [
@@ -224,13 +226,13 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, " Activity │ ", "rspec", "(not counted)", "1 skipped")
+	wantIn(t, v, "Overview │ "+ui.PickDigits[0].Glyph, " Activity │ ", "rspec", "(not counted)", "1 skipped")
 	if strings.Index(v, "rspec") > strings.Index(v, "build") {
 		t.Error("failing check not first")
 	}
 	tab := m.tab
 	press(m, "2", "2")
-	wantIn(t, m.View(), "Activity │ "+pickDigits[0].glyph)
+	wantIn(t, m.View(), "Activity │ "+ui.PickDigits[0].Glyph)
 	m.setTab(tab)
 	calls := len(s.called)
 	showTab(m, tabActivity)
@@ -304,9 +306,9 @@ func TestActivityPushes(t *testing.T) {
 		}}
 	lines, stops := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, gBulletTie+" ada pushed 2 commits · 2h ago", "\n  ├─"+gBulletEnd+" aaa1111 Start it", "\n  ╰─"+gBulletEnd+" bbb2222 Test it", "╭",
-		"dave commented", "Between the pushes", gBullet+" ada force-pushed bbb2222 → ccc3333", "\n\n",
-		gBulletTie+" ada pushed a commit · 1h ago", "\n  ╰─"+gBulletEnd+" ddd4444 Fix it")
+	inOrder(t, v, ui.GlyphBulletTie+" ada pushed 2 commits · 2h ago", "\n  ├─"+ui.GlyphBulletEnd+" aaa1111 Start it", "\n  ╰─"+ui.GlyphBulletEnd+" bbb2222 Test it", "╭",
+		"dave commented", "Between the pushes", ui.GlyphBullet+" ada force-pushed bbb2222 → ccc3333", "\n\n",
+		ui.GlyphBulletTie+" ada pushed a commit · 1h ago", "\n  ╰─"+ui.GlyphBulletEnd+" ddd4444 Fix it")
 	if len(stops) != 1 || stops[0].key != "c1" {
 		t.Errorf("stops: %+v", stops)
 	}
@@ -332,12 +334,12 @@ func TestActivityPushesJoined(t *testing.T) {
 		}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, "ada pushed 3 commits\n", "├─"+gBulletEnd+" aaa1111 Start it · 9h ago\n", "├─"+gBulletEnd+" bbb2222 long", "… · 8h ago\n", "╰─"+gBulletEnd+" ccc3333 Test it · 7h ago\n",
+	inOrder(t, v, "ada pushed 3 commits\n", "├─"+ui.GlyphBulletEnd+" aaa1111 Start it · 9h ago\n", "├─"+ui.GlyphBulletEnd+" bbb2222 long", "… · 8h ago\n", "╰─"+ui.GlyphBulletEnd+" ccc3333 Test it · 7h ago\n",
 		"dave pushed a commit · 6h ago\n", "ddd4444 Help\n",
 		"ada pushed 2 commits\n", "eee5555 Fix it · 5h ago\n", "fff6666 Name it · 3h ago\n", "Between the pushes",
 		"ada pushed a commit · 2h ago\n", "abc7777 Answer\n", "force-pushed abc7777 → abd8888 · 1h ago")
 	for _, l := range lines {
-		if w(l) > 80 {
+		if ui.Width(l) > 80 {
 			t.Errorf("too wide: %q", l)
 		}
 	}
@@ -358,9 +360,9 @@ func TestActivityForcePushes(t *testing.T) {
 	}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─"+gBulletEnd+" aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
-		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─"+gBulletEnd+" bbb2222 Test it", "\n  ╰─"+gBulletEnd+" ccc3333 Fix it",
-		"ada pushed a commit", "\n  ╰─"+gBulletEnd+" ddd4444 Name it")
+	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─"+ui.GlyphBulletEnd+" aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
+		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─"+ui.GlyphBulletEnd+" bbb2222 Test it", "\n  ╰─"+ui.GlyphBulletEnd+" ccc3333 Fix it",
+		"ada pushed a commit", "\n  ╰─"+ui.GlyphBulletEnd+" ddd4444 Name it")
 	if strings.Contains(v, "╭") || strings.Count(v, "\n\n") != 3 {
 		t.Errorf("not 4 events, unboxed:\n%s", v)
 	}
@@ -485,7 +487,7 @@ func TestQueueChecks(t *testing.T) {
 		t.Fatalf("checks: %+v", d)
 	}
 	v := m.View()
-	order := []string{"Overview │ " + pickDigits[0].glyph, "In the merge queue 1 passed", "lockfile", "On the pull request 2 passed"}
+	order := []string{"Overview │ " + ui.PickDigits[0].Glyph, "In the merge queue 1 passed", "lockfile", "On the pull request 2 passed"}
 	inOrder(t, v, order...)
 	d.Checks[0].State = "SUCCESS"
 	if n := checksCount(d.Checks); n != 0 {
@@ -550,9 +552,9 @@ func TestReviewers(t *testing.T) {
 	// Atop the checks, in a card: a team's members under it; full width
 	lines := overviewTab(d, 70)
 	text := strings.Join(lines, "\n")
-	wantIn(t, text, "Approvals", gLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed")
+	wantIn(t, text, "Approvals", ui.GlyphLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed")
 	for _, l := range lines {
-		if n := w(l); n > 70 {
+		if n := ui.Width(l); n > 70 {
 			t.Errorf("%d wide: %q", n, l)
 		}
 	}
@@ -561,7 +563,7 @@ func TestReviewers(t *testing.T) {
 			t.Errorf("a code owner without its shield: %q", l)
 		}
 	}
-	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], gLinkLast) ||
+	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], ui.GlyphLinkLast) ||
 		!strings.Contains(lines[4], "steven") {
 		t.Errorf("approvals, then steven under Accounting:\n%s", text)
 	}
@@ -573,7 +575,7 @@ func TestApprovalBar(t *testing.T) {
 	for _, c := range []struct{ given, required, owners, width int }{{1, 2, 0, 70}, {0, 3, 0, 40}, {3, 3, 0, 41},
 		{1, 5, 0, 6}, {2, 1, 0, 10}, {3, 2, 1, 60}, {0, 0, 2, 30}} {
 		l := approvalLines(c.given, c.required, c.owners, c.width)
-		if n := w(l[1]); n != c.width {
+		if n := ui.Width(l[1]); n != c.width {
 			t.Errorf("%+v: bar %d wide", c, n)
 		}
 		left := max(c.required-c.given, 0) + c.owners
@@ -664,7 +666,7 @@ func TestChecksBar(t *testing.T) {
 		for _, s := range strings.Fields(bar) {
 			got = append(got, strconv.Itoa(utf8.RuneCountInString(s)))
 		}
-		if c.want != "" && w(bar) != c.width || strings.Join(got, " ") != c.want {
+		if c.want != "" && ui.Width(bar) != c.width || strings.Join(got, " ") != c.want {
 			t.Errorf("%d checks, %d skipped, %d wide: %q (%s)", len(c.checks), c.skipped, c.width, bar, strings.Join(got, " "))
 		}
 	}
@@ -705,7 +707,7 @@ func TestOverviewTab(t *testing.T) {
 	resize(m, 160, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabMain)
-	if v := screen(m); !strings.Contains(v, "Overview │ "+pickDigits[0].glyph) || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
+	if v := screen(m); !strings.Contains(v, "Overview │ "+ui.PickDigits[0].Glyph) || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
 		t.Errorf("its tab, the only one of both:\n%s", v)
 	}
 	v := plainText(overviewTab(m.details["pr:acme/api#4127"], 80))
@@ -772,7 +774,7 @@ func TestChecksByWorkflow(t *testing.T) {
 	lines := strings.Split(plainText(checksParts(&detail{Checks: checks}, 50)[0]), "\n")
 	var got []string
 	for i, l := range lines {
-		if n := w(l); n > 50 {
+		if n := ui.Width(l); n > 50 {
 			t.Errorf("%d cells wide: %q", n, l)
 		}
 		if i != 1 { // the bar
@@ -859,7 +861,7 @@ func TestChecksShards(t *testing.T) {
 	}
 	var got []string
 	for _, l := range strings.Split(plainText(checksParts(&detail{Checks: checks}, 60)[0]), "\n")[2:] {
-		if n := w(l); n > 60 {
+		if n := ui.Width(l); n > 60 {
 			t.Errorf("%d cells wide: %q", n, l)
 		}
 		got = append(got, strings.Join(strings.Fields(l)[1:], " "))
@@ -994,11 +996,11 @@ func TestLoadingAlike(t *testing.T) {
 // line, dimmed there too; not known, none
 func TestPaneHeadCreator(t *testing.T) {
 	head := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", "", 60), "\n")
-	if !strings.Contains(head, dim.Render("(Hugo Ferrand)")) || !strings.Contains(head, bold.Render(" Round totals ")) {
+	if !strings.Contains(head, ui.Dim.Render("(Hugo Ferrand)")) || !strings.Contains(head, ui.Bold.Render(" Round totals ")) {
 		t.Errorf("not its creator dimmed after its title:\n%q", head)
 	}
 	wrapped := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", "", 30), "\n")
-	if !strings.Contains(wrapped, dim.Render("(Hugo")) || !strings.Contains(wrapped, dim.Render("Ferrand)")) {
+	if !strings.Contains(wrapped, ui.Dim.Render("(Hugo")) || !strings.Contains(wrapped, ui.Dim.Render("Ferrand)")) {
 		t.Errorf("wrapped, not its creator dimmed on both lines:\n%s\n%q", ansi.Strip(wrapped), wrapped)
 	}
 	if none := plainText(paneHead("", "INV-7", "Round totals", "", "", 60)); strings.Contains(none, "(") {
@@ -1118,8 +1120,8 @@ func TestStickyPrompt(t *testing.T) {
 				t.Fatalf("at %d: %d lines", start, len(got))
 			}
 			for _, l := range got {
-				if w(l) != width {
-					t.Errorf("at %d: %q, %d wide", start, ansi.Strip(l), w(l))
+				if ui.Width(l) != width {
+					t.Errorf("at %d: %q, %d wide", start, ansi.Strip(l), ui.Width(l))
 				}
 			}
 			head := ansi.Strip(got[1])
@@ -1148,9 +1150,9 @@ func TestStickyPrompt(t *testing.T) {
 			t.Errorf("at its end, not pinned: %q", ansi.Strip(lines[1]))
 		}
 	}
-	card := cardBox(append(append(cancelledAfter(wrap(gPrompt+strings.Repeat(" word", 40), width-4, bold), width-4, bold), cardRule),
+	card := cardBox(append(append(cancelledAfter(ui.Wrap(gPrompt+strings.Repeat(" word", 40), width-4, ui.Bold), width-4, ui.Bold), cardRule),
 		strings.Split(strings.Repeat("x\n", 20), "\n")...), width)
-	if got, _ := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || w(got[3]) != width {
+	if got, _ := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || ui.Width(got[3]) != width {
 		t.Errorf("cancelled not told: %q", ansi.Strip(got[3]))
 	}
 	if got, _ := stickyPrompt(card, 1, card[1:13], width); strings.Join(got, "") != strings.Join(card[1:13], "") {
@@ -1207,7 +1209,7 @@ func TestActivityHidden(t *testing.T) {
 func TestActivityApproval(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.ANSI)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
-	line := green.Faint(true)
+	line := ui.Green.Faint(true)
 	card := func(r review) []string {
 		d := &detail{}
 		if r.Hidden != "" {
@@ -1219,21 +1221,21 @@ func TestActivityApproval(t *testing.T) {
 	}
 	for _, why := range []string{"", "resolved"} {
 		got := card(review{ID: "R1", Author: "erin", State: "APPROVED", Body: "Fine by me", Hidden: why})
-		for _, want := range []string{green.Render(gApproved + " "), cyan.Render("erin")} {
+		for _, want := range []string{ui.Green.Render(gApproved + " "), ui.Cyan.Render("erin")} {
 			if !strings.Contains(got[1], want) {
 				t.Errorf("hidden %q: no %q in %q", why, want, got[1])
 			}
 		}
 		for _, l := range got {
-			if !strings.HasPrefix(l, sgrOf(line)) {
+			if !strings.HasPrefix(l, ui.SGR(line)) {
 				t.Errorf("hidden %q: its border: %q", why, l)
 			}
 		}
-		if edge := torn(append(got, got...), 3, 3, 80); !strings.HasPrefix(edge[0], sgrOf(line)) || !strings.HasPrefix(edge[len(edge)-1], sgrOf(line)) {
+		if edge := torn(append(got, got...), 3, 3, 80); !strings.HasPrefix(edge[0], ui.SGR(line)) || !strings.HasPrefix(edge[len(edge)-1], ui.SGR(line)) {
 			t.Errorf("hidden %q: its edges, torn: %q", why, edge)
 		}
 	}
-	if got := card(review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], cyan.Render("erin")) || strings.HasPrefix(got[0], sgrOf(line)) {
+	if got := card(review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], ui.Cyan.Render("erin")) || strings.HasPrefix(got[0], ui.SGR(line)) {
 		t.Errorf("a comment's: %q", got)
 	}
 }
@@ -1289,7 +1291,7 @@ func TestBegins(t *testing.T) {
 	}
 	th := thread{ID: "T1", Path: strings.Repeat("deep/", 20) + "invoice.rb", Line: 3, Resolved: true, Body: "This guard only protects this one endpoint."}
 	lines, _ := threadLinesStops(th, 80, time.Now(), time.Time{})
-	if l := plainText(lines); len(lines) != 1 || w(l) > 80 || !strings.HasPrefix(l, "…") || !strings.Contains(l, "/invoice.rb:3  resolved · This guard only") {
+	if l := plainText(lines); len(lines) != 1 || ui.Width(l) > 80 || !strings.HasPrefix(l, "…") || !strings.Contains(l, "/invoice.rb:3  resolved · This guard only") {
 		t.Errorf("a long path: %q", l)
 	}
 	th.Path = "invoice.rb"

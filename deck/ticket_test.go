@@ -1,18 +1,18 @@
 package main
 
 import (
+	"deck/ui"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"deck/board"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
-
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
+	"github.com/muesli/termenv"
 )
 
 func TestTicketTab(t *testing.T) {
@@ -34,7 +34,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	wantIn(t, view, "Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Activity │ "+pickDigits[1].glyph)
+		"Activity │ "+ui.PickDigits[1].Glyph)
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}
@@ -106,8 +106,8 @@ func TestTicketRelations(t *testing.T) {
 	inOrder(t, pane, "#4127", "├──", gTicketReview+"  blocked by INV-6 Six", "    blocks INV-5 ", faces["TICKET_COMPLETED"].glyph+"  INV-3 Three long",
 		faces["TICKET_UNSTARTED"].glyph+"  duplicate of INV-4 Four", "├──", "Totals round half up")
 	for _, l := range lines {
-		if w(l) != 70 {
-			t.Errorf("%d wide: %q", w(l), l)
+		if ui.Width(l) != 70 {
+			t.Errorf("%d wide: %q", ui.Width(l), l)
 		}
 	}
 	for _, id := range []string{"INV-3", "INV-4", "INV-5", "INV-6"} {
@@ -134,7 +134,7 @@ func TestFetchTicket(t *testing.T) {
 		t.Fatalf("called: %q", s.called)
 	}
 	view := screen(m)
-	wantIn(t, view, "Fresh words", "blocks INV-50", "Activity │ "+pickDigits[0].glyph)
+	wantIn(t, view, "Fresh words", "blocks INV-50", "Activity │ "+ui.PickDigits[0].Glyph)
 	press(m, "ctrl+tab")
 	if view := screen(m); !strings.Contains(view, "Dave") || !strings.Contains(view, "on it?") {
 		t.Errorf("no comment on its Activity tab:\n%s", view)
@@ -226,7 +226,7 @@ func TestShippedTicket(t *testing.T) {
 // A draft drawn as on its own row, not as one open
 func TestDraftGlyph(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
-	for state, want := range map[string]string{"DRAFT": dim.Render(gDraft + " "), "OPEN": green.Render(gPullRequest + " ")} {
+	for state, want := range map[string]string{"DRAFT": ui.Dim.Render(gDraft + " "), "OPEN": ui.Green.Render(gPullRequest + " ")} {
 		if got := prGlyph(state); got != want {
 			t.Errorf("%s: %q, want %q", state, got, want)
 		}
@@ -278,7 +278,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	press(m, "i")
 	var line string
-	for _, l := range strings.Split(placeCursor(m.viewAsk(120, 40)), "\n") {
+	for _, l := range strings.Split(ui.PlaceCursor(m.viewAsk(120, 40)), "\n") {
 		if strings.Contains(ansi.Strip(l), gAgentSpawning) {
 			line = l
 		}
@@ -286,10 +286,10 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	if strings.Contains(line, "\x1b[7") || !strings.Contains(line, "\x1b[2ma") {
 		t.Errorf("placeholder: %q", line)
 	}
-	if got := unreverse("x\x1b[7m"); got != "x" {
+	if got := ui.Unreverse("x\x1b[7m"); got != "x" {
 		t.Errorf("unreverse plain: %q", got)
 	}
-	if got := unreverse("him"); got != "him" {
+	if got := ui.Unreverse("him"); got != "him" {
 		t.Errorf("unreverse text: %q", got)
 	}
 }
@@ -424,7 +424,7 @@ func TestBarRow(t *testing.T) {
 	}
 	// Narrow: the row's block goes first, then where the data stands.
 	m.width = 40
-	if b := bottom(); strings.Contains(b, "api") || w(m.viewBottom()) > 40 {
+	if b := bottom(); strings.Contains(b, "api") || ui.Width(m.viewBottom()) > 40 {
 		t.Errorf("narrow: %q", b)
 	}
 }
@@ -436,12 +436,12 @@ func TestAgeStyle(t *testing.T) {
 	for _, c := range []struct {
 		ago  time.Duration
 		want lipgloss.Style
-	}{{6 * day, plain()}, {8 * day, yellow}, {15 * day, red}} {
+	}{{6 * day, ui.Plain()}, {8 * day, ui.Yellow}, {15 * day, ui.Red}} {
 		if got := ageStyle(now.Add(-c.ago), now).GetForeground(); got != c.want.GetForeground() {
 			t.Errorf("%v ago: %v, want %v", c.ago, got, c.want.GetForeground())
 		}
 	}
-	if yellow.GetForeground() == red.GetForeground() || yellow.GetForeground() == plain().GetForeground() {
+	if ui.Yellow.GetForeground() == ui.Red.GetForeground() || ui.Yellow.GetForeground() == ui.Plain().GetForeground() {
 		t.Fatal("the colors told apart by nothing")
 	}
 }
@@ -491,8 +491,8 @@ func TestTicketPRLinked(t *testing.T) {
 	resize(m, 200, 40)
 	pickKey(t, m, "linear:INV-12")
 	showTab(m, tabMain)
-	for _, s := range noteLinks(m.View()) {
-		if s.url == "https://github.com/acme/api/pull/4127" {
+	for _, s := range ui.NoteLinks(m.View()) {
+		if s.Url == "https://github.com/acme/api/pull/4127" {
 			return
 		}
 	}
@@ -506,8 +506,8 @@ func TestStatesOrdered(t *testing.T) {
 	m.openStates(r, []string{"s5\tDone\tcompleted", "s3\tSupport validation\tstarted", "s1\tIn Progress\tstarted",
 		"s2\tOn Hold\tstarted", "s4\tIn Review\tstarted", "s0\tTodo\tunstarted"})
 	var got []string
-	for _, it := range m.picker.items {
-		got = append(got, it.label)
+	for _, it := range m.picker.Items {
+		got = append(got, it.Label)
 	}
 	if want := "Todo,In Progress,On Hold,In Review,Support validation,Done"; strings.Join(got, ",") != want {
 		t.Errorf("%s, want %s", strings.Join(got, ","), want)
@@ -524,7 +524,7 @@ func TestTabsKeysHint(t *testing.T) {
 			pickKey(t, m, key)
 			lines := strings.Split(m.View(), "\n")
 			top := ansi.Strip(lines[0])
-			if !strings.HasSuffix(top, " g? keys ") || !strings.Contains(lines[0], dim.Render("g? keys")) || w(top) != 200 || strings.Contains(top, " deck") {
+			if !strings.HasSuffix(top, " g? keys ") || !strings.Contains(lines[0], ui.Dim.Render("g? keys")) || ui.Width(top) != 200 || strings.Contains(top, " deck") {
 				t.Errorf("full %v, %s: %q", full, key, top)
 			}
 		}
@@ -548,27 +548,27 @@ func TestBarStale(t *testing.T) {
 	resize(m, 200, 30)
 	block := func(bg string) string {
 		text, _ := m.barStatus()
-		return barStyle(barTones.ink, bg).Render(" " + text + " ")
+		return barStyle(ui.BarTones.Ink, bg).Render(" " + text + " ")
 	}
 	m.loadedAt = m.now.Add(-3 * time.Minute)
 	if text, _ := m.barStatus(); text != gUpdated+" 3m" {
 		t.Errorf("fresh: %q", text)
 	}
-	if b := m.viewBottom(); strings.Contains(b, block(barTones.stale)) {
+	if b := m.viewBottom(); strings.Contains(b, block(ui.BarTones.Stale)) {
 		t.Errorf("3m, yellow: %q", b)
 	}
 	m.loadedAt = m.now.Add(-6 * time.Minute)
-	if b := m.viewBottom(); !strings.Contains(b, block(barTones.stale)) {
+	if b := m.viewBottom(); !strings.Contains(b, block(ui.BarTones.Stale)) {
 		t.Errorf("6m, not yellow: %q", b)
 	}
 	m.refreshing = true
-	if b := m.viewBottom(); strings.Contains(b, block(barTones.stale)) {
+	if b := m.viewBottom(); strings.Contains(b, block(ui.BarTones.Stale)) {
 		t.Errorf("refreshing, yellow: %q", b)
 	}
 	m.refreshing = false
 	m.status.Failed, m.failUntil = "GitHub", m.now.Add(failShown)
 	text, _ := m.barStatus()
-	if b := m.viewBottom(); !strings.Contains(b, barStyle(barTones.fail, "").Render(text)) {
+	if b := m.viewBottom(); !strings.Contains(b, barStyle(ui.BarTones.Fail, "").Render(text)) {
 		t.Errorf("failed, not red: %q", b)
 	}
 }
@@ -605,8 +605,8 @@ func TestTicketEvents(t *testing.T) {
 	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "https://linear.app/acme/issue/INV-1/a-title", 80, now, "", time.Time{})
 	v := plainText(lines)
 	// Each glyph in line with the comments', the line after it
-	first, on, last := func(g string) string { return "  " + g + "  " + gBulletTie + " " }, func(g string) string { return "\n  " + g + "  " + gBulletOn + " " },
-		func(g string) string { return "\n  " + g + "  " + gBulletLast + " " }
+	first, on, last := func(g string) string { return "  " + g + "  " + ui.GlyphBulletTie + " " }, func(g string) string { return "\n  " + g + "  " + ui.GlyphBulletOn + " " },
+		func(g string) string { return "\n  " + g + "  " + ui.GlyphBulletLast + " " }
 	inOrder(t, v, first(gNew)+"Ada created it · 5h ago"+
 		on(gChanges)+"Ada updated the description · 4h ago"+
 		on(gEvents)+"Ada added related issues INV-3, INV-4, INV-5 · 4h ago"+
@@ -616,7 +616,7 @@ func TestTicketEvents(t *testing.T) {
 			on(gTicketReview)+"Bea moved from Todo to In Review · 2h ago"+
 			on(gLabel)+"Bea added label TLS-1 · 1h ago"+
 			on(gMerged)+"Bea linked Fix it · 1h ago"+
-			on(gPaperclip)+"Bea linked Notes · 1h ago"+
+			on(ui.GlyphPaperclip)+"Bea linked Notes · 1h ago"+
 			last(gHigh)+"Bea changed priority from No priority to High · 1h ago")
 	if n := len(lines); lines[n-1] != "" || lines[n-2] == "" {
 		t.Errorf("not one blank line under the last event: %q", lines[n-2:])

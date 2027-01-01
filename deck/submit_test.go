@@ -61,7 +61,7 @@ func TestSubmitReviewDetailsDrafts(t *testing.T) {
 	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Draft: true},
 		thread{ID: "t8", Path: "b.rb", Line: 5, Comments: []comment{{Body: "Sure", Draft: true}}})
 	press(m, "v")
-	if m.picker == nil || !strings.Contains(ansi.Strip(m.picker.title), "2 drafts") {
+	if m.picker == nil || !strings.Contains(ansi.Strip(m.picker.Title), "2 drafts") {
 		t.Errorf("details' drafts: %+v", m.picker)
 	}
 }
@@ -72,8 +72,8 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	withDrafts(t, m, "pr:acme/api#4120", 0)
 	delete(m.details, "pr:acme/api#4120") // not fetched: no matter
 	press(m, "v")
-	if got := strings.Join(pickable(m), ", "); got != "Approve, Request changes, Comment" || ansi.Strip(m.picker.title) != "verdict on acme/api#4120" {
-		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.title))
+	if got := strings.Join(pickable(m), ", "); got != "Approve, Request changes, Comment" || ansi.Strip(m.picker.Title) != "verdict on acme/api#4120" {
+		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.Title))
 	}
 	press(m, "enter", "enter")
 	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE  " || s.last(s.told) != "#4120: approved" {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,13 +12,14 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/textarea"
+
+	"deck/board"
+	"deck/transcript"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
-	"deck/transcript"
 )
 
 // Pending until its transcript has it. Waiting on me: not opened; at work:
@@ -231,18 +233,18 @@ func TestWorkingGlows(t *testing.T) {
 	typed(m, "after that")
 	press(m, "enter")
 	colorsOn(t, termenv.TrueColor)
-	from, to := glowFrom, glowTo
-	defer func() { glowFrom, glowTo = from, to }()
-	glowFrom, glowTo = "#000000", "#6496c8"
+	from, to := ui.GlowFrom, ui.GlowTo
+	defer func() { ui.GlowFrom, ui.GlowTo = from, to }()
+	ui.GlowFrom, ui.GlowTo = "#000000", "#6496c8"
 	start := time.UnixMilli(0)
 	for _, c := range []struct {
 		at   time.Duration
 		want string
-	}{{0, blend(glowTo, glowFrom, glowLow)}, {glowPeriod * 7 / 10, glowTo}, {glowPeriod, blend(glowTo, glowFrom, glowLow)}} {
+	}{{0, ui.Blend(ui.GlowTo, ui.GlowFrom, glowLow)}, {glowPeriod * 7 / 10, ui.GlowTo}, {glowPeriod, ui.Blend(ui.GlowTo, ui.GlowFrom, glowLow)}} {
 		m.glowAt = start.Add(c.at)
 		content := strings.Join(agentLines(m, r, 80), "\n")
 		glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.want))
-		at, sent := strings.LastIndex(content, cardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPromptQueued+" after that")
+		at, sent := strings.LastIndex(content, ui.CardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPromptQueued+" after that")
 		if strings.Contains(content, glow.Render("╭"+strings.Repeat("─", 78)+"╮")) {
 			t.Errorf("at %v: its border glowing too", c.at)
 		}
@@ -277,9 +279,9 @@ func TestWorkingGlows(t *testing.T) {
 		t.Error("no frame due, glowing, or two")
 	}
 	noTones(t)
-	glowTo = ""
-	edge := cardLine.Render("╰─ ")
-	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+blue.Faint(true).Render(thinking)) || m.glowing() {
+	ui.GlowTo = ""
+	edge := ui.CardLine.Render("╰─ ")
+	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+ui.Blue.Faint(true).Render(thinking)) || m.glowing() {
 		t.Error("no theme: not dimmed, still")
 	}
 	r.Agent = "attention"
@@ -692,10 +694,10 @@ func TestShippedGlows(t *testing.T) {
 	r.Blink, r.Ticket.PRs, r.Agent = true, map[string]string{"o/api#1": "MERGED"}, ""
 	m.cols = colsKept{} // its glyph's room: measured again
 	colorsOn(t, termenv.TrueColor)
-	from, to, tones := glowFrom, glowTo, glowTones
-	defer func() { glowFrom, glowTo, glowTones = from, to, tones }()
+	from, to, tones := ui.GlowFrom, ui.GlowTo, ui.GlowTones
+	defer func() { ui.GlowFrom, ui.GlowTo, ui.GlowTones = from, to, tones }()
 	const fg, mag = "#ffffff", "#c864b4"
-	glowFrom, glowTo, glowTones = "#000000", "", map[string]string{"": fg, "5": mag}
+	ui.GlowFrom, ui.GlowTo, ui.GlowTones = "#000000", "", map[string]string{"": fg, "5": mag}
 	start := time.UnixMilli(0)
 	for _, at := range []time.Duration{0, glowPeriod * 7 / 10} {
 		m.glowAt = start.Add(at)
@@ -704,9 +706,9 @@ func TestShippedGlows(t *testing.T) {
 			m.now = time.Unix(sec, 0)
 			v := m.View()
 			for _, c := range []struct{ part, color string }{
-				{gMerged + " ", blend(mag, glowFrom, lit)},
-				{r.Title[:8], blend(fg, glowFrom, lit)},
-				{"(" + r.Author + ")", blend(blend(fg, glowFrom, glowFaint), glowFrom, lit)},
+				{gMerged + " ", ui.Blend(mag, ui.GlowFrom, lit)},
+				{r.Title[:8], ui.Blend(fg, ui.GlowFrom, lit)},
+				{"(" + r.Author + ")", ui.Blend(ui.Blend(fg, ui.GlowFrom, glowFaint), ui.GlowFrom, lit)},
 			} {
 				glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.color))
 				if !strings.Contains(v, strings.TrimSuffix(glow.Render(c.part), "\x1b[0m")) {
@@ -720,9 +722,9 @@ func TestShippedGlows(t *testing.T) {
 		t.Error("no frame due")
 	}
 	m.glowArmed = false
-	glowTones = nil
+	ui.GlowTones = nil
 	m.now = time.Unix(1, 0)
-	if v := m.View(); !strings.Contains(v, magenta.Faint(true).Render(gMerged+" ")) || m.glowing() {
+	if v := m.View(); !strings.Contains(v, ui.Magenta.Faint(true).Render(gMerged+" ")) || m.glowing() {
 		t.Error("no theme's colors: not blinking, or glowing still")
 	}
 }
@@ -730,15 +732,15 @@ func TestShippedGlows(t *testing.T) {
 // Its lines are as wide as the plain card's, none cut short: cardBox once
 // padded them in place, and the card at work padded them again.
 func TestWorkingPromptCardFits(t *testing.T) {
-	glowFrom, glowTo = "#000000", "#6496c8"
-	t.Cleanup(func() { glowFrom, glowTo = "", "" })
+	ui.GlowFrom, ui.GlowTo = "#000000", "#6496c8"
+	t.Cleanup(func() { ui.GlowFrom, ui.GlowTo = "", "" })
 	m, _ := demoModel(t)
 	m.pending["s"] = []pendingPrompt{{id: 1, text: "let's write the release notes (keep the migration out of them) and then open the pull request"}}
 	for _, width := range []int{40, 60, 81} {
 		for _, working := range []bool{false, true} {
 			for _, l := range m.promptTail("s", working, width) {
-				if s := ansi.Strip(l); w(l) != width || strings.Contains(s, "…") {
-					t.Errorf("width %d, working %v: %d wide %q", width, working, w(l), s)
+				if s := ansi.Strip(l); ui.Width(l) != width || strings.Contains(s, "…") {
+					t.Errorf("width %d, working %v: %d wide %q", width, working, ui.Width(l), s)
 				}
 			}
 		}
@@ -822,8 +824,8 @@ func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 // A skill's description a few lines long: on its line alone, cut or not
 func TestSkillDescriptionLines(t *testing.T) {
 	for _, width := range []int{12, 200} {
-		got := cut("Reference for the API.\nTRIGGER: read\r\n\n  it first", width)
-		if strings.ContainsAny(got, "\r\n") || w(got) > width || strings.HasSuffix(got, "…") != (width == 12) {
+		got := ui.Cut("Reference for the API.\nTRIGGER: read\r\n\n  it first", width)
+		if strings.ContainsAny(got, "\r\n") || ui.Width(got) > width || strings.HasSuffix(got, "…") != (width == 12) {
 			t.Errorf("%d wide: %q", width, got)
 		}
 	}
@@ -835,7 +837,7 @@ func TestSkillDescriptionLines(t *testing.T) {
 		t.Fatalf("%d lines, not one a skill in a card:\n%s", len(pop), plainText(pop))
 	}
 	for _, l := range pop {
-		if strings.Contains(l, "\n") || w(l) != 40 {
+		if strings.Contains(l, "\n") || ui.Width(l) != 40 {
 			t.Errorf("%q", ansi.Strip(l))
 		}
 	}
@@ -870,12 +872,12 @@ func TestSkillHint(t *testing.T) {
 		if got := line(); got != whole {
 			t.Errorf("%s, typed: %q", key, got)
 		}
-		cursor := *cursorAt.Load()
+		cursor := *ui.CursorAt.Load()
 		typed(m, " ")
 		if got := line(); got != whole {
 			t.Errorf("%s, a space: %q", key, got)
 		}
-		if at := *cursorAt.Load(); at[0] != cursor[0] || at[1] != cursor[1]+1 {
+		if at := *ui.CursorAt.Load(); at[0] != cursor[0] || at[1] != cursor[1]+1 {
 			t.Errorf("%s: cursor at %v, was %v", key, at, cursor)
 		}
 		typed(m, "4")
@@ -899,7 +901,7 @@ func TestSkillHint(t *testing.T) {
 	for _, width := range []int{8, 10, 11, 14, 40} { // narrow: cut, no wider
 		a.input.SetWidth(width)
 		for _, l := range a.inputLines() {
-			if w(l) != w(strings.Split(a.input.View(), "\n")[0]) {
+			if ui.Width(l) != ui.Width(strings.Split(a.input.View(), "\n")[0]) {
 				t.Errorf("%d: %q", width, ansi.Strip(l))
 			}
 		}

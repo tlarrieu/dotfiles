@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"strings"
 	"testing"
@@ -186,7 +187,7 @@ func TestDiffKept(t *testing.T) {
 	again("a comment edited")
 	press(m, "w")
 	again("a file viewed")
-	m.Update(codeMsg{})
+	m.Update(ui.CodeMsg{})
 	again("the colors")
 	resize(m, m.width-10, m.height)
 	again("the width")

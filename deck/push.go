@@ -1,15 +1,16 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
 	"deck/clean"
 	"deck/work"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // pushing: r's commits on their way: its edit stays past that, until listed
@@ -56,9 +57,9 @@ func commitLines(commits []work.Commit, most int) []string {
 	var out []string
 	for i, c := range commits {
 		if i == most-1 && len(commits) > most {
-			return append(out, dim.Render(fmt.Sprintf("and %d more", len(commits)-i)))
+			return append(out, ui.Dim.Render(fmt.Sprintf("and %d more", len(commits)-i)))
 		}
-		out = append(out, dim.Render(c.ID)+" "+c.Subject)
+		out = append(out, ui.Dim.Render(c.ID)+" "+c.Subject)
 	}
 	return out
 }
@@ -68,7 +69,7 @@ func (m *model) gotToPush(msg toPushMsg) {
 	if len(p.Commits) == 0 {
 		why := ""
 		if p.Changed > 0 {
-			why = " (" + plural(p.Changed, "file") + " not committed)"
+			why = " (" + ui.Plural(p.Changed, "file") + " not committed)"
 		}
 		m.say("%s: nothing to push%s", p.Branch, why)
 		return
@@ -82,12 +83,12 @@ func (m *model) gotToPush(msg toPushMsg) {
 	}
 	if n := len(p.Replaced); n > 0 {
 		yes = "Force push"
-		lines = append(append(lines, "", yellow.Render("Replaced on "+p.To+": "+plural(n, "commit"))), commitLines(p.Replaced, pushShown/2)...)
+		lines = append(append(lines, "", ui.Yellow.Render("Replaced on "+p.To+": "+ui.Plural(n, "commit"))), commitLines(p.Replaced, pushShown/2)...)
 	}
 	if p.Changed > 0 {
-		lines = append(lines, "", dim.Render(plural(p.Changed, "file")+" not committed: not pushed."))
+		lines = append(lines, "", ui.Dim.Render(ui.Plural(p.Changed, "file")+" not committed: not pushed."))
 	}
-	m.confirm = &confirm{about: syncKey(r), title: headed("push "+plural(len(p.Commits), "commit")+" to ", p.To), lines: lines, most: 100, yes: yes,
+	m.confirm = &confirm{about: syncKey(r), title: headed("push "+ui.Plural(len(p.Commits), "commit")+" to ", p.To), lines: lines, most: 100, yes: yes,
 		onYes: func() tea.Cmd { return m.pushNow(r, msg.dir, p) }}
 }
 
@@ -121,6 +122,6 @@ func (m *model) pushNow(r *board.Row, dir string, p work.Push) tea.Cmd {
 		if _, err := sh("work_push", dir, string(data)); err != nil {
 			return doneMsg{note: p.Branch + ": not pushed: " + err.Error(), failed: true, undo: func() { undo(); counted(was) }}
 		}
-		return doneMsg{note: plural(len(p.Commits), "commit") + " pushed to " + p.To, saved: saved, rerun: []string{"local-work"}, edit: edit, shown: true}
+		return doneMsg{note: ui.Plural(len(p.Commits), "commit") + " pushed to " + p.To, saved: saved, rerun: []string{"local-work"}, edit: edit, shown: true}
 	})
 }

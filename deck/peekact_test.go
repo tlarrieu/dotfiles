@@ -1,12 +1,12 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
-
-	"deck/board"
 )
 
 const ownIssue = `{"issue":{"title":"Round the VAT per line","status":"Todo","statusType":"unstarted","priority":{"value":2},"team":"Invoicing","assignee":"Erin"},"comments":[]}`
@@ -60,7 +60,7 @@ func TestPeekActOwn(t *testing.T) {
 		if fails {
 			s.replies["linear_save"] = "!no network"
 		}
-		cmd := m.picker.onDone([]pickItem{{label: "In Progress", value: "s2"}})
+		cmd := m.picker.OnDone([]ui.PickItem{{Label: "In Progress", Value: "s2"}})
 		m.picker = nil
 		screen(m)
 		if r.Ticket.State != "In Progress" {
@@ -191,7 +191,7 @@ func TestPeekActIssue(t *testing.T) {
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	at := slices.IndexFunc(m.picker.items, func(it pickItem) bool { return it.label == "Erin" })
+	at := slices.IndexFunc(m.picker.Items, func(it ui.PickItem) bool { return it.Label == "Erin" })
 	sh := m.sh
 	m.sh = func(fn string, args ...string) (string, error) {
 		if fn == "sentry_update" {
@@ -199,8 +199,8 @@ func TestPeekActIssue(t *testing.T) {
 		}
 		return sh(fn, args...)
 	}
-	own, onDone := m.peekShown().own, m.picker.onDone
-	items := m.picker.items
+	own, onDone := m.peekShown().own, m.picker.OnDone
+	items := m.picker.Items
 	m.picker = nil
 	cmd := onDone(items[at : at+1])
 	if own.Issue.Assignee != "Erin" {

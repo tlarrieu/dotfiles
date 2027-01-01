@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,12 +12,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"deck/source"
+	"deck/transcript"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/source"
-	"deck/transcript"
 )
 
 // Read off the program's goroutine. Claude Code writes a block once whole.
@@ -262,12 +263,12 @@ func (m *model) agentBusy() bool {
 }
 
 func unspawnedTab(why string, width int) []string {
-	out := []string{"", red.Render(gAgentSpawning+" ") + " " + bold.Render("No agent started"), ""}
+	out := []string{"", ui.Red.Render(gAgentSpawning+" ") + " " + ui.Bold.Render("No agent started"), ""}
 	if r, n := utf8.DecodeRuneInString(why); r != utf8.RuneError {
 		why = string(unicode.ToUpper(r)) + why[n:] // agent-pr's, mid-sentence: "could not fetch…"
 	}
-	out = append(out, wrap(why, width, red)...)
-	return append(out, "", dim.Render("x: dismiss  f: try again"))
+	out = append(out, ui.Wrap(why, width, ui.Red)...)
+	return append(out, "", ui.Dim.Render("x: dismiss  f: try again"))
 }
 
 // box: turn's card, its last one's first lines as boxed already: a long turn's
@@ -289,9 +290,9 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	live := m.liveLines(session, max(width-4, 1))
 	switch {
 	case log == nil:
-		return underCard([]string{m.spin.View() + blue.Render("reading its transcript")}, width)
+		return underCard([]string{m.spin.View() + ui.Blue.Render("reading its transcript")}, width)
 	case log.err != "":
-		return underCard(wrap(log.err, width-4, red), width)
+		return underCard(ui.Wrap(log.err, width-4, ui.Red), width)
 	case len(log.entries) == 0 && len(live) > 0 && !running: // why its turn failed, say
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
@@ -315,7 +316,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
 		label := m.thinkingLabel(log.asked, log.spent.Tokens)
 		if e := m.retrying(session); e != nil { // under what it said
-			turn = withLive(turn, wrap(e.Text, max(width-4, 1), red))
+			turn = withLive(turn, ui.Wrap(e.Text, max(width-4, 1), ui.Red))
 			label = gThinking + " Retrying, " + e.Name
 		}
 		last = m.working(log.box(turn, width), label, width)
@@ -328,7 +329,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		if m.older == session {
 			said = "Reading what came before…"
 		}
-		return slices.Concat([]string{dim.Render(cut(said, width))}, log.lines, last)
+		return slices.Concat([]string{ui.Dim.Render(ui.Cut(said, width))}, log.lines, last)
 	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
 }
@@ -404,7 +405,7 @@ func (m *model) working(card []string, label string, width int) []string {
 	room := width - 5
 	label = fitting(label, room)
 	hint := ""
-	if m.canInterrupt() && !m.boxOpen() && w(label+cancelHint) <= room {
+	if m.canInterrupt() && !m.boxOpen() && ui.Width(label+cancelHint) <= room {
 		hint = cancelHint
 	}
 	m.pulse = pulse{label, hint, m.pulsed(label, hint)}
@@ -414,14 +415,14 @@ func (m *model) working(card []string, label string, width int) []string {
 
 // fitting: label without its last parts, as long as it's too wide
 func fitting(label string, room int) string {
-	for i := strings.LastIndex(label, " · "); i > 0 && w(label) > room; i = strings.LastIndex(label, " · ") {
+	for i := strings.LastIndex(label, " · "); i > 0 && ui.Width(label) > room; i = strings.LastIndex(label, " · ") {
 		label = label[:i]
 	}
 	return label
 }
 
 func cardFoot(label string, width int) string {
-	return cardLine.Render("╰─ ") + label + cardLine.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
+	return ui.CardLine.Render("╰─ ") + label + ui.CardLine.Render(" "+strings.Repeat("─", max(width-5-ui.Width(label), 0))+"╯")
 }
 
 func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
@@ -435,8 +436,8 @@ func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, 
 			last = slices.Clone(turn) // cardBox pads them in place
 		}
 		card := cardBox(turn, width)
-		if label := fitting(took[i], width-5); label != "" && w(label) <= width-5 {
-			card[len(card)-1] = cardFoot(dim.Render(label), width)
+		if label := fitting(took[i], width-5); label != "" && ui.Width(label) <= width-5 {
+			card[len(card)-1] = cardFoot(ui.Dim.Render(label), width)
 		}
 		if i == len(turns)-1 {
 			return cards, last, card
@@ -537,10 +538,10 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			if line, failed := toolsSummary(entries[i:end]); line != "" {
 				if failed > 0 {
-					failed := red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
-					line = cut(line, max(width-2-w(failed), 1)) + failed
+					failed := ui.Red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
+					line = ui.Cut(line, max(width-2-ui.Width(failed), 1)) + failed
 				}
-				out = append(out, green.Render(gBullet+" ")+cut(line, max(width-2, 1)), "")
+				out = append(out, ui.Green.Render(ui.GlyphBullet+" ")+ui.Cut(line, max(width-2, 1)), "")
 				calls = append(calls, [2]int{start, len(out)})
 				i = end - 1
 				continue
@@ -548,18 +549,18 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			said := wrapCopied(e.Text, width-2, bold)
+			said := ui.WrapCopied(e.Text, width-2, ui.Bold)
 			if transcript.Cancelled(entries, i) {
-				said = cancelledAfter(said, width-2, bold)
+				said = cancelledAfter(said, width-2, ui.Bold)
 			}
-			hang(bold.Render(gPrompt+" "), "  ", said)
+			hang(ui.Bold.Render(gPrompt+" "), "  ", said)
 			out = append(out, cardRule)
 		case transcript.Text:
-			hang(plain().Render(gBullet+" "), "  ", markdownCopied(e.Text, width-2, plain()))
+			hang(ui.Plain().Render(ui.GlyphBullet+" "), "  ", ui.MarkdownCopied(e.Text, width-2, ui.Plain()))
 			out = append(out, "")
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, outputLines, open) {
-				out = append(out, wrapCopied("  "+l, width, dim)...)
+				out = append(out, ui.WrapCopied("  "+l, width, ui.Dim)...)
 			}
 			out = append(out, "")
 		case transcript.Tool:
@@ -568,24 +569,24 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 				out = append(out, openTool(e, tied, width)...)
 				break
 			}
-			head := toolLead(tied) + bold.Render(e.Name)
+			head := toolLead(tied) + ui.Bold.Render(e.Name)
 			if e.Text != "" {
-				head += " " + cutCopied(e.Text, max(width-w(head)-1, 1), dim)
+				head += " " + ui.CutCopied(e.Text, max(width-ui.Width(head)-1, 1), ui.Dim)
 			}
 			out = append(out, head)
 		case transcript.Result:
-			style := dim
+			style := ui.Dim
 			if e.Error {
-				style = red
+				style = ui.Red
 			}
 			lead, rest := resultLead(entries, i)
 			if open {
 				var lines []string
 				for _, l := range foldLines(e.Text, resultLines, e.Error) {
 					if e.Error {
-						lines = append(lines, wrapCopied(l, max(width-3, 1), style)...)
+						lines = append(lines, ui.WrapCopied(l, max(width-3, 1), style)...)
 					} else {
-						lines = append(lines, cutCopied(l, max(width-3, 1), style))
+						lines = append(lines, ui.CutCopied(l, max(width-3, 1), style))
 					}
 				}
 				hang(lead, rest, lines)
@@ -596,13 +597,13 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			if first == "" {
 				first = "(nothing)"
 			}
-			out = append(out, lead+cutCopied(first, max(width-3, 1), style))
+			out = append(out, lead+ui.CutCopied(first, max(width-3, 1), style))
 			if e.Lines > 1 {
-				out = append(out, rest+dim.Render(fmt.Sprintf("… +%d lines", e.Lines-1))+hintTools())
+				out = append(out, rest+ui.Dim.Render(fmt.Sprintf("… +%d lines", e.Lines-1))+hintTools())
 			}
 			out = append(out, resultGap(entries, i))
 		case transcript.Compacted:
-			out = append(out, dim.Render("— the context got compacted here —"), "")
+			out = append(out, ui.Dim.Render("— the context got compacted here —"), "")
 		}
 		if e.Kind == transcript.Prompt || e.Kind == transcript.Text {
 			said = append(said, [2]int{start, len(out)})
@@ -624,7 +625,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 		}
 	}
-	drawn(said, func(s string) string { return toned(s, past) })
+	drawn(said, func(s string) string { return toned(s, ui.Past) })
 	drawn(calls, softened)
 	drawn(kept, func(s string) string { return s })
 	for j := range out {
@@ -656,13 +657,13 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 		if k+1 < len(starts) {
 			to = starts[k+1]
 		}
-		turn := trimBlank(out[from:to:to])
+		turn := ui.TrimBlank(out[from:to:to])
 		if len(turn) > 0 && turn[len(turn)-1] == cardRule {
 			turn = turn[:len(turn)-1]
 		}
 		for j := 0; j+1 < len(turn); j++ {
 			if turn[j] == cardRule && turn[j+1] == "" {
-				turn = append(turn[:j+1:j+1], trimBlank(turn[j+1:])...)
+				turn = append(turn[:j+1:j+1], ui.TrimBlank(turn[j+1:])...)
 				break
 			}
 		}
@@ -684,14 +685,14 @@ const cancelledAlone = "cancelled"
 func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	n := len(lines) - 1
 	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
-	if w(last)+w(cancelled) > width {
-		return append(lines[:n+1:n+1], markCopy(copyEnd, "")+dim.Render(cut(cancelledAlone, width)))
+	if ui.Width(last)+ui.Width(cancelled) > width {
+		return append(lines[:n+1:n+1], ui.MarkCopy(ui.CopyEnd, "")+ui.Dim.Render(ui.Cut(cancelledAlone, width)))
 	}
 	mark := ""
-	if end := strings.Index(lines[n], copyMarkEnd); strings.HasPrefix(lines[n], copyMark) {
-		mark = lines[n][:end+len(copyMarkEnd)]
+	if end := strings.Index(lines[n], ui.CopyMarkEnd); strings.HasPrefix(lines[n], ui.CopyMark) {
+		mark = lines[n][:end+len(ui.CopyMarkEnd)]
 	}
-	return append(lines[:n:n], mark+style.Render(last)+markCopy(copyEnd, "")+dim.Render(cancelled))
+	return append(lines[:n:n], mark+style.Render(last)+ui.MarkCopy(ui.CopyEnd, "")+ui.Dim.Render(cancelled))
 }
 
 func promptAlone(turn []string) bool {
@@ -705,17 +706,17 @@ func faint(s string) string {
 
 // softened: soft throughout, its colors kept; faint without a theme.
 func softened(s string) string {
-	if colorOn(soft) == "" {
+	if colorOn(ui.Soft) == "" {
 		return faint(s)
 	}
 	dot := ""
-	for _, lead := range []string{gBullet + " ", gBulletTie + " ", gLinkLast + " ", gLinkTee + " ", toolBar} {
-		if rest, ok := strings.CutPrefix(s, green.Render(lead)); ok {
-			dot, s = green.Faint(true).Render(lead), rest
+	for _, lead := range []string{ui.GlyphBullet + " ", ui.GlyphBulletTie + " ", ui.GlyphLinkLast + " ", ui.GlyphLinkTee + " ", ui.ToolBar} {
+		if rest, ok := strings.CutPrefix(s, ui.Green.Render(lead)); ok {
+			dot, s = ui.Green.Faint(true).Render(lead), rest
 			break
 		}
 	}
-	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), soft)
+	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), ui.Soft)
 }
 
 // colorOn: what sets style's color; "" for none, no theme.
@@ -887,13 +888,13 @@ func stickyPrompt(full []string, start int, lines []string, width int) (out []st
 		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
 		tail, last := "", text(prompt[len(prompt)-1])
 		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == cancelledAlone {
-			tail = dim.Render(cancelled)
+			tail = ui.Dim.Render(cancelled)
 		}
 		cutLine := prompt[pinnedPromptLines-1]
 		inner := max(width-2, 1)
-		keep := min(w(text(cutLine)), max(inner-2-w(tail), 0))
+		keep := min(ui.Width(text(cutLine)), max(inner-2-ui.Width(tail), 0))
 		prompt = append(prompt[:pinnedPromptLines-1:pinnedPromptLines-1],
-			cardLine.Render("│")+pad(ansi.Truncate(ansi.Cut(cutLine, 1, 1+inner), keep+1, "…")+tail, inner)+cardLine.Render("│"))
+			ui.CardLine.Render("│")+ui.Pad(ansi.Truncate(ansi.Cut(cutLine, 1, 1+inner), keep+1, "…")+tail, inner)+ui.CardLine.Render("│"))
 	}
 	head := len(prompt) + 2
 	if start+head <= rule { // a long one's last lines in sight still

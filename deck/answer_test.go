@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/agents"
+	"deck/ui"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,8 +14,6 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/agents"
 )
 
 // answerModel: the demo, its agent "api" (session 1) asking req
@@ -52,7 +52,7 @@ func answered(t *testing.T) map[string]any {
 
 // choiceRow: a card's choice, as a small picker's
 func choiceRow(n int, mark, label string) string {
-	return pickDigits[n-1].glyph + " " + mark + " " + label
+	return ui.PickDigits[n-1].Glyph + " " + mark + " " + label
 }
 
 func asJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
@@ -65,10 +65,10 @@ const bashAsk = `{"id":"p1","tool":"Bash","input":{"command":"curl -sI https://e
 func TestAnswerPermission(t *testing.T) {
 	m := answerModel(t, bashAsk)
 	v := screen(m)
-	wantIn(t, v, "Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", choiceRow(1, gHexagon, "Yes"),
-		choiceRow(2, gHexagon, "Yes, and don't ask again for Bash(curl -sI https://example.com)"), choiceRow(3, gHexagon, "No, and tell it what to do instead"), "i to answer it")
+	wantIn(t, v, "Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", choiceRow(1, ui.GlyphHexagon, "Yes"),
+		choiceRow(2, ui.GlyphHexagon, "Yes, and don't ask again for Bash(curl -sI https://example.com)"), choiceRow(3, ui.GlyphHexagon, "No, and tell it what to do instead"), "i to answer it")
 	lipgloss.SetColorProfile(termenv.ANSI) // its border in the accent, faint (waiting on me)
-	card, want := m.requestCard("1", 60), accent.Faint(true).Render("╭")
+	card, want := m.requestCard("1", 60), ui.Accent.Faint(true).Render("╭")
 	lipgloss.SetColorProfile(termenv.Ascii)
 	if !strings.HasPrefix(card[0], strings.TrimSuffix(want, "\x1b[0m")) {
 		t.Errorf("its border not in the accent: %q, want %q…", card[0], want)
@@ -117,9 +117,9 @@ func TestAnswerPermission(t *testing.T) {
 // prompt's
 func TestBoxLit(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	wasLit, wasMuted := boxLit, muted
-	t.Cleanup(func() { boxLit, muted = wasLit, wasMuted })
-	boxLit, muted = fg("#111111"), fg("#222222")
+	wasLit, wasMuted := ui.BoxLit, ui.Muted
+	t.Cleanup(func() { ui.BoxLit, ui.Muted = wasLit, wasMuted })
+	ui.BoxLit, ui.Muted = ui.Fg("#111111"), ui.Fg("#222222")
 	corner := func(card []string, style lipgloss.Style) {
 		t.Helper()
 		if want := strings.TrimSuffix(style.Render("╭"), "\x1b[0m"); !strings.HasPrefix(card[0], want) {
@@ -127,11 +127,11 @@ func TestBoxLit(t *testing.T) {
 		}
 	}
 	m := answerModel(t, bashAsk)
-	corner(m.requestCard("1", 60), accent.Faint(true))
+	corner(m.requestCard("1", 60), ui.Accent.Faint(true))
 	press(m, "i")
-	corner(m.requestCard("1", 60), fg("#111111"))
+	corner(m.requestCard("1", 60), ui.Fg("#111111"))
 	press(m, "esc")
-	corner(m.requestCard("1", 60), accent.Faint(true))
+	corner(m.requestCard("1", 60), ui.Accent.Faint(true))
 
 	several := func(style lipgloss.Style) {
 		t.Helper()
@@ -141,17 +141,17 @@ func TestBoxLit(t *testing.T) {
 	}
 	m.requests["1"] = &agentRequest{ID: "p1", Tool: "AskUserQuestion", Input: json.RawMessage(
 		`{"questions":[{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"}]}]}`)}
-	several(accent.Faint(true))
+	several(ui.Accent.Faint(true))
 	press(m, "i")
-	several(fg("#111111"))
+	several(ui.Fg("#111111"))
 	press(m, "esc")
 
 	m.gotRequest("1", nil)
-	corner(m.agentBox(m.selected(), 60), cardLine)
+	corner(m.agentBox(m.selected(), 60), ui.CardLine)
 	press(m, "i")
-	corner(m.promptCard(m.ask, 60), fg("#222222"))
+	corner(m.promptCard(m.ask, 60), ui.Fg("#222222"))
 	m.ask.bash = true
-	corner(m.promptCard(m.ask, 60), fg("#111111"))
+	corner(m.promptCard(m.ask, 60), ui.Fg("#111111"))
 }
 
 // Questions: one at a time, a choice each (several, ticked, for a multi one),
@@ -162,18 +162,18 @@ func TestAnswerQuestions(t *testing.T) {
 		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"},{"label":"Z"}]},`+
 		`{"question":"Anything else?","header":"Free","options":[{"label":"No"}]}]}}`)
 	if v := screen(m); !strings.Contains(v, "Pick · 1/3") || !strings.Contains(v, "Which one?") ||
-		!strings.Contains(v, choiceRow(1, gHexagon, "A  first")) || !strings.Contains(v, choiceRow(3, gHexagon, "Other")) {
+		!strings.Contains(v, choiceRow(1, ui.GlyphHexagon, "A  first")) || !strings.Contains(v, choiceRow(3, ui.GlyphHexagon, "Other")) {
 		t.Fatalf("its first question:\n%s", v)
 	}
 	press(m, "i", "2")
-	if v := screen(m); !strings.Contains(v, "Many · 2/3") || !strings.Contains(v, choiceRow(1, gHexagon, "X")) {
+	if v := screen(m); !strings.Contains(v, "Many · 2/3") || !strings.Contains(v, choiceRow(1, ui.GlyphHexagon, "X")) {
 		t.Fatalf("its second:\n%s", v)
 	}
 	press(m, " ", "j", "j", " ", "enter")
 	press(m, "j", "enter")
 	typed(m, "all good")
 	press(m, "enter")
-	wantIn(t, screen(m), "Your answers", "X, Z", "all good", choiceRow(1, gHexagonOn, "Send these answers"))
+	wantIn(t, screen(m), "Your answers", "X, Z", "all good", choiceRow(1, ui.GlyphHexagonOn, "Send these answers"))
 	press(m, "enter")
 	d := answered(t)
 	in, _ := d["updatedInput"].(map[string]any)
@@ -206,21 +206,21 @@ func TestAnswerField(t *testing.T) {
 		before, _, _ := strings.Cut(ansi.Strip(lineOf(text)), text)
 		return ansi.StringWidth(before)
 	}
-	if l := lineOf(choiceRow(3, gHexagonOn, "Other  your answer")); !regexp.MustCompile(`\x1b\[2(;[0-9;]+)?my`).MatchString(l) || strings.Contains(l, "\x1b[7") {
+	if l := lineOf(choiceRow(3, ui.GlyphHexagonOn, "Other  your answer")); !regexp.MustCompile(`\x1b\[2(;[0-9;]+)?my`).MatchString(l) || strings.Contains(l, "\x1b[7") {
 		t.Errorf("its first letter: %q", l)
 	}
 	at := col("your answer")
-	if c := cursorAt.Load(); c == nil || c[1] != at {
+	if c := ui.CursorAt.Load(); c == nil || c[1] != at {
 		t.Errorf("the cursor at %v, not on column %d", c, at)
 	}
 	typed(m, "hey")
 	press(m, "home")
-	if l := lineOf(choiceRow(3, gHexagonOn, "Other  hey")); strings.Contains(l, "\x1b[2mh") {
+	if l := lineOf(choiceRow(3, ui.GlyphHexagonOn, "Other  hey")); strings.Contains(l, "\x1b[2mh") {
 		t.Errorf("typed: %q", l)
 	}
 	press(m, "end")
 	typed(m, strings.Repeat(" word", 20)+" last")
-	lineOf(choiceRow(3, gHexagonOn, "Other  hey word"))
+	lineOf(choiceRow(3, ui.GlyphHexagonOn, "Other  hey word"))
 	if l := ansi.Strip(lineOf("last")); strings.Contains(l, "Other") || !strings.HasPrefix(ansi.Cut(l, at, at+4), "word") {
 		t.Errorf("its second line, not under the first:\n%s", screen(m))
 	}
@@ -258,7 +258,7 @@ func TestAnswerPlan(t *testing.T) {
 	plan := `{"id":"p1","tool":"ExitPlanMode","input":{"plan":"## Plan\n\n- fix the clamp"}}`
 	m := answerModel(t, plan)
 	if v := screen(m); !strings.Contains(v, "Ready to code? Its plan") || !strings.Contains(v, "fix the clamp") ||
-		!strings.Contains(v, choiceRow(1, gHexagon, "Yes, and auto-accept edits")) {
+		!strings.Contains(v, choiceRow(1, ui.GlyphHexagon, "Yes, and auto-accept edits")) {
 		t.Fatalf("its plan:\n%s", v)
 	}
 	press(m, "i", "1")
@@ -357,7 +357,7 @@ func TestAnswerBepo(t *testing.T) {
 		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"},{"label":"Z"}]},`+
 		`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]}]}}`)
 	press(m, "i", `"`, "«", "»", "2")
-	wantIn(t, screen(m), "Many · 1/2", choiceRow(1, gHexagonChecked, "X"), choiceRow(2, gHexagon, "Y"), choiceRow(3, gHexagonChecked, "Z"))
+	wantIn(t, screen(m), "Many · 1/2", choiceRow(1, ui.GlyphHexagonChecked, "X"), choiceRow(2, ui.GlyphHexagon, "Y"), choiceRow(3, ui.GlyphHexagonChecked, "Z"))
 	press(m, "(") // Other: beside those ticked
 	typed(m, "W")
 	press(m, "enter", "«", "enter")
@@ -401,13 +401,13 @@ func TestAnswerBack(t *testing.T) {
 	press(m, "enter")
 	wantIn(t, screen(m), "Many · 2/2")
 	press(m, "1", "enter", "left", "left")
-	wantIn(t, screen(m), "Pick · 1/2", choiceRow(1, gHexagonOn, "A  now"))
+	wantIn(t, screen(m), "Pick · 1/2", choiceRow(1, ui.GlyphHexagonOn, "A  now"))
 	press(m, "3")
 	typed(m, "C")
 	press(m, "enter")
-	wantIn(t, screen(m), choiceRow(1, gHexagonChecked, "X"))
+	wantIn(t, screen(m), choiceRow(1, ui.GlyphHexagonChecked, "X"))
 	press(m, "2", "shift+tab")
-	wantIn(t, screen(m), choiceRow(3, gHexagonOn, "Other  now  C"))
+	wantIn(t, screen(m), choiceRow(3, ui.GlyphHexagonOn, "Other  now  C"))
 	press(m, "3")
 	typed(m, "D")
 	press(m, "enter", "tab")
@@ -427,9 +427,9 @@ func TestAnswerLeft(t *testing.T) {
 		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"}]}]}}`
 	m := answerModel(t, ask)
 	press(m, "i", "2", "2", "esc")
-	wantIn(t, screen(m), "Many · 2/2 · i to answer it", choiceRow(2, gHexagonChecked, "Y"))
+	wantIn(t, screen(m), "Many · 2/2 · i to answer it", choiceRow(2, ui.GlyphHexagonChecked, "Y"))
 	press(m, "i")
-	wantIn(t, screen(m), "Many · 2/2", choiceRow(2, gHexagonChecked, "Y"))
+	wantIn(t, screen(m), "Many · 2/2", choiceRow(2, ui.GlyphHexagonChecked, "Y"))
 	press(m, "enter", "enter")
 	in, _ := answered(t)["updatedInput"].(map[string]any)
 	if got := asJSON(in["answers"]); got != `{"Which one?":"B","Which ones?":"Y"}` {

@@ -1,14 +1,15 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // space on a pull request: its open comments and unresolved threads acknowledged,
@@ -66,14 +67,14 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 		case len(f) > 0 && f[0] == "acknowledged":
 			var said []string
 			if n := count(1); n > 0 {
-				said = append(said, plural(n, "comment"))
+				said = append(said, ui.Plural(n, "comment"))
 			}
 			if n := count(2); n > 0 {
-				said = append(said, plural(n, "thread"))
+				said = append(said, ui.Plural(n, "thread"))
 			}
 			return doneMsg{note: pr + ": " + strings.Join(said, ", ") + " acknowledged", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
 		case len(f) > 0 && f[0] == "unacknowledged":
-			return doneMsg{note: pr + ": " + plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
+			return doneMsg{note: pr + ": " + ui.Plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
 		}
 		msg := doneMsg{note: pr + ": nothing to acknowledge", nothing: true, touched: touched}
 		if edit != nil { // its row was behind

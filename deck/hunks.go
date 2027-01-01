@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // þ, ß move between hunks on a diff's tab; the arrow on the hunk stays until
@@ -103,7 +103,7 @@ func hunkArrow(lines []string, start, at int) []string {
 		return lines
 	}
 	lines = slices.Clone(lines)
-	lines[i] = accent.Render(gHunk) + ansi.Cut(lines[i], 1, w(lines[i]))
+	lines[i] = ui.Accent.Render(gHunk) + ansi.Cut(lines[i], 1, ui.Width(lines[i]))
 	return lines
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,13 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"deck/board"
+	"deck/transcript"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
-	"deck/transcript"
 )
 
 // bépo's ", «, », ( too. The chosen tab holds when its row loses another
@@ -117,18 +118,18 @@ func TestTabPillKeys(t *testing.T) {
 		return out
 	}
 	wide := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, 200), " "))
-	if !strings.Contains(wide, tabKeys[tabMain].glyph+" Overview") || !strings.Contains(wide, tabKeys[tabDiff].glyph+" Code") {
+	if !strings.Contains(wide, tabKeys[tabMain].Glyph+" Overview") || !strings.Contains(wide, tabKeys[tabDiff].Glyph+" Code") {
 		t.Fatalf("no keys: %q", wide)
 	}
-	narrow := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, w(wide)-1), " "))
-	if strings.Contains(narrow, tabKeys[tabMain].glyph) || !strings.Contains(narrow, "Code") {
+	narrow := ansi.Strip(strings.Join(m.tabBar(build, ids, tabMain, ui.Width(wide)-1), " "))
+	if strings.Contains(narrow, tabKeys[tabMain].Glyph) || !strings.Contains(narrow, "Code") {
 		t.Fatalf("too wide: keys kept, or a pill dropped: %q", narrow)
 	}
 }
 
 // A pill's count: a numeric glyph up to 9 (0 too), 9+ past it
 func TestPillCount(t *testing.T) {
-	for n, want := range map[int]string{0: " " + gZero + " ", 1: " " + pickDigits[0].glyph + " ", 9: " " + pickDigits[8].glyph + " ", 10: " " + gNinePlus + " ", 142: " " + gNinePlus + " "} {
+	for n, want := range map[int]string{0: " " + gZero + " ", 1: " " + ui.PickDigits[0].Glyph + " ", 9: " " + ui.PickDigits[8].Glyph + " ", 10: " " + gNinePlus + " ", 142: " " + gNinePlus + " "} {
 		if got := pillCount(n); got != want {
 			t.Errorf("%d: %q, want %q", n, got, want)
 		}
@@ -182,10 +183,10 @@ func TestTabEdges(t *testing.T) {
 	if other, was := bar(tabMain, 100); !strings.Contains(other, side(1)) || at != was {
 		t.Errorf("not shown: %q at %d, was %d", other, was, at)
 	}
-	if whole, _ := bar(tabDiff, w(counted)); whole != counted {
+	if whole, _ := bar(tabDiff, ui.Width(counted)); whole != counted {
 		t.Errorf("just enough room: %q", whole)
 	}
-	if tight, _ := bar(tabDiff, w(counted)-1); strings.Contains(tight, side(1)) || !strings.Contains(tight, gCapRight+gCapRight) || !strings.Contains(tight, tabKeys[tabDiff].glyph) {
+	if tight, _ := bar(tabDiff, ui.Width(counted)-1); strings.Contains(tight, side(1)) || !strings.Contains(tight, gCapRight+gCapRight) || !strings.Contains(tight, tabKeys[tabDiff].Glyph) {
 		t.Errorf("no room, its count not the first to go: %q", tight)
 	}
 	whole := m.wholeOf(r)
@@ -373,7 +374,7 @@ func TestSideLit(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	none := loadPalette()
-	t.Cleanup(func() { lipgloss.SetColorProfile(was); none.apply(); useMode(modeNormal) })
+	t.Cleanup(func() { lipgloss.SetColorProfile(was); none.Apply(); ui.UseMode(ui.ModeNormal) })
 	if err := os.MkdirAll(themeDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -381,18 +382,18 @@ func TestSideLit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(themeDir(), "theme.json"), []byte(theme), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	loadPalette().apply()
-	for mode, c := range map[barMode]string{modeNormal: "#d9541c", modeInsert: "#5f7a2a", modeVisual: "#3a5f94", modeCommand: "#b05462", modeLines: "#2f7d6d"} {
-		useMode(mode)
+	loadPalette().Apply()
+	for mode, c := range map[ui.BarMode]string{ui.ModeNormal: "#d9541c", ui.ModeInsert: "#5f7a2a", ui.ModeVisual: "#3a5f94", ui.ModeCommand: "#b05462", ui.ModeLines: "#2f7d6d"} {
+		ui.UseMode(mode)
 		draw := func(on, lit bool) string { return edged(tabPill(tabAgent, "Agent", on, true), pillCount(1), on, lit) }
 		lit, off, other := draw(true, true), draw(true, false), draw(false, false)
-		if !strings.Contains(lit, bandLit.text.Render(pillCount(1))) || bandLit.text.GetBackground() != lipgloss.Color(c) {
+		if !strings.Contains(lit, ui.BandLit.Text.Render(pillCount(1))) || ui.BandLit.Text.GetBackground() != lipgloss.Color(c) {
 			t.Errorf("mode %d, shown: %q", mode, lit)
 		}
-		if soft := lipgloss.Color(blend(c, "#f4ede4", 0.5)); bandSide.GetBackground() != soft || !strings.Contains(off, bandSide.Render(pillCount(1))) {
+		if soft := lipgloss.Color(ui.Blend(c, "#f4ede4", 0.5)); ui.BandSide.GetBackground() != soft || !strings.Contains(off, ui.BandSide.Render(pillCount(1))) {
 			t.Errorf("mode %d, not shown: %q", mode, off)
 		}
-		if !strings.Contains(other, behind.Render(pillCount(1))) {
+		if !strings.Contains(other, ui.Behind.Render(pillCount(1))) {
 			t.Errorf("mode %d, another tab's: %q", mode, other)
 		}
 		if ansi.Strip(lit) != ansi.Strip(off) || ansi.Strip(off) != ansi.Strip(other) {

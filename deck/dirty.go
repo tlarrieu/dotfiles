@@ -1,16 +1,17 @@
 package main
 
 import (
+	"deck/ui"
 	"encoding/json"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-
 	"deck/board"
 	"deck/source"
 	"deck/work"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // The selected row's uncommitted changes, beside its branch, as nvim's
@@ -253,13 +254,13 @@ func changeMarks(count func(int) string, files, added, changed, removed int) []c
 		n     int
 		sign  string
 		style lipgloss.Style
-	}{{added, "+", green}, {changed, "~", yellow}, {removed, "-", red}} {
+	}{{added, "+", ui.Green}, {changed, "~", ui.Yellow}, {removed, "-", ui.Red}} {
 		if c.n > 0 {
 			out = append(out, changeMark{c.sign + count(c.n), c.style})
 		}
 	}
 	if len(out) == 0 && files > 0 {
-		return []changeMark{{gChangesLocal + " " + itoa(files), yellow}}
+		return []changeMark{{gChangesLocal + " " + itoa(files), ui.Yellow}}
 	}
 	return out
 }

@@ -2,6 +2,10 @@ package main
 
 import (
 	"bufio"
+	"deck/board"
+	"deck/files"
+	"deck/source"
+	"deck/ui"
 	"fmt"
 	"maps"
 	"os"
@@ -10,10 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"deck/board"
-	"deck/files"
-	"deck/source"
 )
 
 // What's new since I last looked at a row: its activity, and in its
@@ -209,7 +209,7 @@ func newSince(at, since time.Time, mine bool) string {
 	if mine || since.IsZero() || !at.After(since) {
 		return ""
 	}
-	return accent.Render(" · new")
+	return ui.Accent.Render(" · new")
 }
 
 // seenFile: where the marks are kept, a line each: row key, when, activity,

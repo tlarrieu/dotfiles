@@ -1,11 +1,12 @@
 package main
 
 import (
+	"deck/ui"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/settings"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // gd: on duty, until when picked; on already: off
@@ -36,25 +37,25 @@ const pickDate = "date"
 
 func (m *model) askDuty() {
 	title := headed("on duty until", "")
-	var items []pickItem
+	var items []ui.PickItem
 	for _, e := range dutyEnds(m.now) {
-		items = append(items, pickItem{label: e.label, value: e.at.Format(time.RFC3339), note: e.at.Format("Mon 2 Jan")})
+		items = append(items, ui.PickItem{Label: e.label, Value: e.at.Format(time.RFC3339), Note: e.at.Format("Mon 2 Jan")})
 	}
-	items = append(items, pickItem{label: "Pick a date", value: pickDate}, pickItem{label: "No end date", value: settings.Forever})
+	items = append(items, ui.PickItem{Label: "Pick a date", Value: pickDate}, ui.PickItem{Label: "No end date", Value: settings.Forever})
 	on := func(until string) tea.Cmd {
 		m.say("On duty")
 		return m.setDuty(until)
 	}
-	m.picker = newPicker(nil, title, items, false, func(chosen []pickItem) tea.Cmd {
-		if chosen[0].value != pickDate {
-			return on(chosen[0].value)
+	m.picker = newPicker(nil, title, items, false, func(chosen []ui.PickItem) tea.Cmd {
+		if chosen[0].Value != pickDate {
+			return on(chosen[0].Value)
 		}
 		// From the first Friday the list hasn't
-		m.picker = newCalendar(title, m.now, dayOf(friday(m.now), 14), func(day time.Time) tea.Cmd {
+		m.picker = ui.NewCalendar(title, m.now, ui.DayOf(ui.Friday(m.now), 14), func(day time.Time) tea.Cmd {
 			return on(endOf(day).Format(time.RFC3339))
 		})
 		return nil
-	}).fixedChoices()
+	}).FixedChoices()
 }
 
 func (m *model) setDuty(until string) tea.Cmd {
@@ -79,18 +80,13 @@ func endOf(day time.Time) time.Time {
 	return time.Date(day.Year(), day.Month(), day.Day(), 23, 59, 59, 0, day.Location())
 }
 
-// friday: this week's, today maybe; a weekend's: the next one
-func friday(now time.Time) time.Time {
-	return dayOf(now, (int(time.Friday)-int(now.Weekday())+7)%7)
-}
-
 func dutyEnds(now time.Time) []dutyEnd {
-	this := friday(now)
+	this := ui.Friday(now)
 	ends := []dutyEnd{{"Today", endOf(now)}}
 	if now.Weekday() != time.Friday { // today already
 		ends = append(ends, dutyEnd{"This Friday", endOf(this)})
 	}
-	return append(ends, dutyEnd{"Next Friday", endOf(dayOf(this, 7))})
+	return append(ends, dutyEnd{"Next Friday", endOf(ui.DayOf(this, 7))})
 }
 
 // dutyOver: past its end while deck runs: the board without it at once
@@ -113,7 +109,7 @@ func (m *model) dutyMark() string {
 		return gDuty
 	}
 	day := d.Until.Format("2 Jan")
-	switch n := daysTo(m.now, d.Until); {
+	switch n := ui.DaysTo(m.now, d.Until); {
 	case n == 0:
 		day = "today"
 	case n < 7: // further, its day's name would be today's

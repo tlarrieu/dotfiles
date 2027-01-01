@@ -1,6 +1,8 @@
 package main
 
 import (
+	"deck/board"
+	"deck/ui"
 	"fmt"
 	"strconv"
 	"strings"
@@ -8,8 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
 // Searched as the diff has it: no numbers, no signs, a split line found
@@ -44,19 +44,6 @@ func slidOf(path, id string) slid {
 	return s
 }
 
-// slideTo: the runes to leave out so that rune at shows a third of the way
-// in.
-func slideTo(at, room int) int { return max(at-room/3, 0) }
-
-// slidTo: the runes of text, l's as drawn, left out in room cells. Written to
-// since it slid, it may be shorter: from its start again
-func (l diffLine) slidTo(text string, room int) int {
-	if at := l.show - 1; at >= 0 && at < utf8.RuneCountInString(text) {
-		return slideTo(at, room)
-	}
-	return 0
-}
-
 const textMark = "text"
 
 func (m *diffMarks) markTexts(row string, texts ...rowText) string {
@@ -66,13 +53,13 @@ func (m *diffMarks) markTexts(row string, texts ...rowText) string {
 
 func tailSkip(s string, room int) int {
 	r := []rune(s)
-	if w(s) <= room {
+	if ui.Width(s) <= room {
 		return 0
 	}
 	skip, wide := len(r), 0
-	for skip > 0 && wide+w(string(r[skip-1])) <= room-1 {
+	for skip > 0 && wide+ui.Width(string(r[skip-1])) <= room-1 {
 		skip--
-		wide += w(string(r[skip]))
+		wide += ui.Width(string(r[skip]))
 	}
 	return skip
 }
@@ -123,7 +110,7 @@ func textHits(l searchLine, line int, texts []rowText, q string, shown string) (
 		r := []rune(t.text)
 		lead := b2i(t.skip > 0)
 		seen := t.room
-		if lead+w(string(r[t.skip:])) > t.room {
+		if lead+ui.Width(string(r[t.skip:])) > t.room {
 			seen--
 		}
 		upTo, cells := t.skip, lead // measured so far; past what's seen: no further
@@ -135,10 +122,10 @@ func textHits(l searchLine, line int, texts []rowText, q string, shown string) (
 			}
 			in := false
 			if o >= t.skip && cells <= seen {
-				cells += w(string(r[upTo:o]))
+				cells += ui.Width(string(r[upTo:o]))
 				upTo = o
 				from := cells
-				to := from + w(string(r[o:o+size]))
+				to := from + ui.Width(string(r[o:o+size]))
 				if in = to <= seen; in {
 					h.spans[0].from, h.spans[0].to = rune_(t.col+from), rune_(t.col+to)
 				}
@@ -243,7 +230,7 @@ func codeMatches(f diffFile, q string) int {
 	n := len(occurrences(f.headText(), q))
 	for _, h := range f.hunks {
 		n += len(occurrences(h.in, q))
-		for _, l := range lineTexts(h.lines) {
+		for _, l := range ui.LineTexts(h.lines) {
 			n += len(occurrences(l, q))
 		}
 	}

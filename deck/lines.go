@@ -1,12 +1,13 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // lineRef: a line as GitHub has it: side LEFT (old code) or RIGHT (new, kept
@@ -369,7 +370,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef,
 			return nil
 		})
 		if m.ask != nil {
-			m.ask.lead = dim.Render("note on ")
+			m.ask.lead = ui.Dim.Render("note on ")
 			m.boxIn(m.ask, b)
 		}
 		return cmd
@@ -389,7 +390,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef,
 	if m.ask == nil {
 		return cmd
 	}
-	m.ask.lead = dim.Render("comment on ")
+	m.ask.lead = ui.Dim.Render("comment on ")
 	m.boxIn(m.ask, b)
 	people, read := m.mentionsFor(r)
 	m.ask.people = people
@@ -469,7 +470,7 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 		return out, follow
 	}
 	from, to, _, _ := m.lineRange()
-	back := sgrOf(cursorRow)
+	back := ui.SGR(ui.CursorRow)
 	for i := from; i <= to; i++ {
 		row := m.paneCodes[i]
 		if row.at < 0 || row.at >= len(out) {
@@ -477,12 +478,12 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 		}
 		line := out[row.at]
 		if row.file {
-			if on := sgrOf(bold); on != "" {
-				out[row.at] = strings.Replace(line, on, sgrOf(accent.Bold(true)), 1)
+			if on := ui.SGR(ui.Bold); on != "" {
+				out[row.at] = strings.Replace(line, on, ui.SGR(ui.Accent.Bold(true)), 1)
 			}
 			continue
 		}
-		width := w(line)
+		width := ui.Width(line)
 		inner := width - 4
 		l, r := 2, 2+inner
 		if row.split && row.left.side != "" && row.right.side != "" && (i == c.at || i == c.anchor) {
@@ -510,13 +511,13 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 // backCols: line's columns from to on the background set, its own colors
 // kept; set again after each of its SGR sequences.
 func backCols(line string, from, to int, set string) string {
-	width := w(line)
+	width := ui.Width(line)
 	to = min(to, width)
 	if set == "" || from >= to {
 		return line
 	}
-	mid := sgrSeq.ReplaceAllStringFunc(cutCols(line, from, to), func(s string) string { return s + set })
-	return cutCols(line, 0, from) + set + mid + "\x1b[0m" + cutCols(line, to, width)
+	mid := sgrSeq.ReplaceAllStringFunc(ui.CutCols(line, from, to), func(s string) string { return s + set })
+	return ui.CutCols(line, 0, from) + set + mid + "\x1b[0m" + ui.CutCols(line, to, width)
 }
 
 // lineScroll: the window's top that keeps row in sight, a few lines from its

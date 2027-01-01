@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 	"testing"
@@ -268,7 +269,7 @@ func TestTalkBoxFramed(t *testing.T) {
 	if label < 1 {
 		t.Fatalf("no input, its glyph and two spaces:\n%s", plainText(lines))
 	}
-	if rule := lines[label-1]; !strings.Contains(ansi.Strip(rule), "├─") || !strings.Contains(rule, sgrOf(frameLit)+"├") {
+	if rule := lines[label-1]; !strings.Contains(ansi.Strip(rule), "├─") || !strings.Contains(rule, ui.SGR(ui.FrameLit)+"├") {
 		t.Errorf("the rule over it not in the frame: %q", rule)
 	}
 }
@@ -312,7 +313,7 @@ func TestTalkBoxCursor(t *testing.T) {
 	lineOnStop(t, m, "C5")
 	drawn(m, "c")
 	frame := m.View()
-	at := cursorAt.Load()
+	at := ui.CursorAt.Load()
 	if at == nil {
 		t.Fatal("no cursor")
 	}
@@ -320,7 +321,7 @@ func TestTalkBoxCursor(t *testing.T) {
 	if col := strings.Index(string(l), gComment+"  "); col < 0 || at[1] != len([]rune(string(l)[:col]))+3 {
 		t.Errorf("cursor at %d, not after its glyph: %q", at[1], string(l))
 	}
-	if strings.Contains(frame, cursorMark) {
+	if strings.Contains(frame, ui.CursorMark) {
 		t.Error("a mark left in the frame")
 	}
 }

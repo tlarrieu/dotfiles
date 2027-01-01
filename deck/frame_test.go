@@ -1,12 +1,12 @@
 package main
 
 import (
-	"testing"
-	"time"
-
 	"deck/agentd/wire"
 	"deck/board"
 	"deck/transcript"
+	"deck/ui"
+	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
@@ -15,9 +15,9 @@ import (
 // noTones: as without the theme's colors for the rows
 func noTones(t *testing.T) {
 	t.Helper()
-	tones := glowTones
-	glowTones = nil
-	t.Cleanup(func() { glowTones = tones })
+	tones := ui.GlowTones
+	ui.GlowTones = nil
+	t.Cleanup(func() { ui.GlowTones = tones })
 }
 
 // glowing: a live agent at work, its Thinking label glowing in color
@@ -25,9 +25,9 @@ func glowingModel(t *testing.T) *model {
 	t.Helper()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	noTones(t) // rows don't pulse: the label alone
-	from, to := glowFrom, glowTo
-	glowFrom, glowTo = "#101010", "#4060ff"
-	t.Cleanup(func() { glowFrom, glowTo = from, to; lipgloss.SetColorProfile(termenv.Ascii) })
+	from, to := ui.GlowFrom, ui.GlowTo
+	ui.GlowFrom, ui.GlowTo = "#101010", "#4060ff"
+	t.Cleanup(func() { ui.GlowFrom, ui.GlowTo = from, to; lipgloss.SetColorProfile(termenv.Ascii) })
 	m, _, l := liveModel(t)
 	for range 40 {
 		m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "So it goes"})
@@ -50,10 +50,10 @@ func TestFrameReused(t *testing.T) {
 		"help":        func(m *model) { press(m, "g", "?") },
 		"a picker":    func(m *model) { press(m, "p") },
 		"a note":      func(m *model) { m.say("something") },
-		"a ticket's":  func(m *model) { m.visible[0].Blink = true; glowTones = map[string]string{"": "#ffffff"} },
+		"a ticket's":  func(m *model) { m.visible[0].Blink = true; ui.GlowTones = map[string]string{"": "#ffffff"} },
 		"a picker over it": func(m *model) {
 			m.visible[0].Blink = true
-			glowTones = map[string]string{"": "#ffffff"}
+			ui.GlowTones = map[string]string{"": "#ffffff"}
 			press(m, "p")
 		},
 	} {
@@ -130,9 +130,9 @@ func TestFrameDrawn(t *testing.T) {
 func TestRowsRelit(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
-	tones, from, to := glowTones, glowFrom, glowTo
-	glowTones, glowFrom, glowTo = map[string]string{"": "#ffffff"}, "#101010", "#4060ff"
-	t.Cleanup(func() { glowTones, glowFrom, glowTo = tones, from, to })
+	tones, from, to := ui.GlowTones, ui.GlowFrom, ui.GlowTo
+	ui.GlowTones, ui.GlowFrom, ui.GlowTo = map[string]string{"": "#ffffff"}, "#101010", "#4060ff"
+	t.Cleanup(func() { ui.GlowTones, ui.GlowFrom, ui.GlowTo = tones, from, to })
 	m, _ := demoModel(t)
 	for _, height := range []int{36, 9} { // scrolled, a header stuck on top
 		resize(m, 170, height)

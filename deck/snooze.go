@@ -1,16 +1,17 @@
 package main
 
 import (
+	"deck/ui"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/archive"
 	"deck/board"
 	"deck/files"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // b: a row archived for a time: back then too, whatever happens
@@ -22,7 +23,7 @@ type snoozeTime struct {
 }
 
 func snoozeTimes(now time.Time) []snoozeTime {
-	monday := dayOf(now, (int(time.Monday)-int(now.Weekday())+6)%7+1) // today one: the next
+	monday := ui.DayOf(now, (int(time.Monday)-int(now.Weekday())+6)%7+1) // today one: the next
 	return []snoozeTime{
 		{"1 hour", "1h", now.Add(time.Hour)},
 		{"3 hours", "3h", now.Add(3 * time.Hour)},
@@ -39,14 +40,14 @@ func (m *model) snooze(r *board.Row) tea.Cmd {
 			return nil
 		}
 	}
-	title := headed("snooze ", r.Label(), dim.Render(" until"))
-	var items []pickItem
+	title := headed("snooze ", r.Label(), ui.Dim.Render(" until"))
+	var items []ui.PickItem
 	at := map[string]time.Time{}
 	for _, s := range snoozeTimes(m.now) {
 		at[s.value] = s.at
-		items = append(items, pickItem{label: s.label, value: s.value, note: wakes(m.now, s.at)})
+		items = append(items, ui.PickItem{Label: s.label, Value: s.value, Note: wakes(m.now, s.at)})
 	}
-	items = append(items, pickItem{label: "Pick a date", value: pickDate})
+	items = append(items, ui.PickItem{Label: "Pick a date", Value: pickDate})
 	key := r.Key
 	until := func(choice string, at time.Time) tea.Cmd {
 		i := slices.IndexFunc(m.rows, func(x *board.Row) bool { return x.Key == key }) // read again meanwhile
@@ -61,20 +62,20 @@ func (m *model) snooze(r *board.Row) tea.Cmd {
 		m.resnooze(m.rows[i], at)
 		return nil
 	}
-	p := newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
-		choice := chosen[0].value
+	p := newPicker(r, title, items, false, func(chosen []ui.PickItem) tea.Cmd {
+		choice := chosen[0].Value
 		if choice != pickDate {
 			return until(choice, at[choice])
 		}
-		m.picker = newCalendar(title, m.now, dayOf(m.now, 1), func(day time.Time) tea.Cmd {
+		m.picker = ui.NewCalendar(title, m.now, ui.DayOf(m.now, 1), func(day time.Time) tea.Cmd {
 			return until(choice, archive.MorningOf(day))
 		})
-		m.picker.about = rowKey(r)
-		m.picker.cal.after = 1 // its morning may be over
-		m.picker.cal.to(dayOf(m.now, 1), 1)
+		m.picker.About = rowKey(r)
+		m.picker.Cal.After = 1 // its morning may be over
+		m.picker.Cal.To(ui.DayOf(m.now, 1), 1)
 		return nil
-	}).fixedChoices()
-	p.sel = max(slices.IndexFunc(items, func(it pickItem) bool { return it.value == m.lastSnooze() }), 0)
+	}).FixedChoices()
+	p.Sel = max(slices.IndexFunc(items, func(it ui.PickItem) bool { return it.Value == m.lastSnooze() }), 0)
 	m.picker = p
 	return nil
 }
@@ -117,7 +118,7 @@ func (m *model) keepSnooze(choice string) {
 // wakes: when a snoozed row is back
 func wakes(now, at time.Time) string {
 	clock := at.Format("15:04")
-	switch n := daysTo(now, at); {
+	switch n := ui.DaysTo(now, at); {
 	case n == 0:
 		return clock
 	case n == 1:

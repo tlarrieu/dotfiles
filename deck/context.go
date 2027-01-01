@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"strings"
 
@@ -35,17 +36,17 @@ func (m *model) contextUsed(session string) (percent int, ok bool) {
 func (m *model) contextEdge(card []string, session string, width int, edge, full lipgloss.Style) []string {
 	percent, ok := m.contextUsed(session)
 	label := fmt.Sprintf(" %d%% ", percent)
-	left := (width - 2 - w(label)) / 2
-	right := width - 2 - w(label) - left // a cell more, maybe
+	left := (width - 2 - ui.Width(label)) / 2
+	right := width - 2 - ui.Width(label) - left // a cell more, maybe
 	if !ok || left < 5 {
 		return card
 	}
-	told := dim // as thick as the border: its color alone tells it
+	told := ui.Dim // as thick as the border: its color alone tells it
 	switch {
 	case percent >= contextHot:
-		full, told = red, red.Faint(true)
+		full, told = ui.Red, ui.Red.Faint(true)
 	case percent >= contextWarm:
-		full, told = yellow, yellow.Faint(true)
+		full, told = ui.Yellow, ui.Yellow.Faint(true)
 	}
 	used := func(side int) int { return max((side*percent+50)/100, 1) }
 	l, r := used(left), used(right)

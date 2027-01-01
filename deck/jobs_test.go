@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"deck/transcript"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/transcript"
 )
 
 // The Jobs tab: a card per running job, a line per finished one. In the Agent
@@ -55,8 +56,8 @@ func TestJobsTab(t *testing.T) {
 		"╭─ Over · 2 done, 1 failed ─", "│ "+gFailure+" Run the slow specs", "exit 1")
 	for _, width := range []int{20, 34, 60, 120} {
 		for _, l := range m.jobsContent(r, width) {
-			if w(l) != width {
-				t.Errorf("%d wide, not %d: %q", w(l), width, ansi.Strip(l))
+			if ui.Width(l) != width {
+				t.Errorf("%d wide, not %d: %q", ui.Width(l), width, ansi.Strip(l))
 			}
 		}
 	}

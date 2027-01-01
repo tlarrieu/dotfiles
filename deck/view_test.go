@@ -1,16 +1,17 @@
 package main
 
 import (
+	"deck/ui"
 	"strings"
 	"testing"
 	"time"
+
+	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
 )
 
 func TestDetailNoRule(t *testing.T) {
@@ -31,13 +32,13 @@ func TestDetailNoRule(t *testing.T) {
 			if cell := []rune(line + strings.Repeat(" ", m.width)); strings.ContainsRune("│┃", cell[left]) {
 				t.Fatalf("full %v: a rule on line %d: %q", full, i, line)
 			}
-			if w(line) > m.width {
+			if ui.Width(line) > m.width {
 				t.Fatalf("full %v: line %d wider than the window: %q", full, i, line)
 			}
 		}
 		tabs := string([]rune(lines[0])[left:])
 		lead := "  " + gDollar + " " + gSubagents + " Agent" // a cell of padding; with a theme, the pill's cap instead
-		if pill.GetBackground() != (lipgloss.NoColor{}) {
+		if ui.Pill.GetBackground() != (lipgloss.NoColor{}) {
 			lead = " " + gCapLeft + gDollar + " " + gSubagents + " Agent"
 		}
 		if !strings.HasPrefix(tabs, lead) {
@@ -45,7 +46,7 @@ func TestDetailNoRule(t *testing.T) {
 		}
 		m.setTab(tabMain)
 		at := strings.Index(tabs, "Activity")
-		m.Update(tea.MouseMsg{X: left + w(tabs[:at]), Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.Update(tea.MouseMsg{X: left + ui.Width(tabs[:at]), Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if m.shownTab() != tabActivity {
 			t.Fatalf("full %v: a click on Activity, tab %d", full, m.shownTab())
 		}
@@ -88,9 +89,9 @@ func TestPickerStaysPut(t *testing.T) {
 	lines := strings.Split(frame, "\n")
 	found := false
 	for n, l := range lines {
-		if i := strings.Index(l, gTelescope); i >= 0 { // its bar's: two spaces in
+		if i := strings.Index(l, ui.GlyphTelescope); i >= 0 { // its bar's: two spaces in
 			found = true
-			if left := w(l[:i]) - 2; left != m.width-left-bw && left != m.width-left-bw-1 {
+			if left := ui.Width(l[:i]) - 2; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
 			}
 			if n != len(lines)-1-lipgloss.Height(m.viewPicker(m.width))+1 { // the bar's middle line
@@ -169,9 +170,9 @@ func TestPickerRefilled(t *testing.T) {
 		t.Fatal("closed")
 	}
 	frame := screen(m)
-	if p.filter.Value() != "o" || !strings.Contains(frame, gHexagonChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
-		!strings.Contains(frame, "Ops") || !strings.Contains(frame, gHexagonChecked+" Bob") {
-		t.Errorf("not refilled as it was (typed %q):\n%s", p.filter.Value(), frame)
+	if p.Filter.Value() != "o" || !strings.Contains(frame, ui.GlyphHexagonChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
+		!strings.Contains(frame, "Ops") || !strings.Contains(frame, ui.GlyphHexagonChecked+" Bob") {
+		t.Errorf("not refilled as it was (typed %q):\n%s", p.Filter.Value(), frame)
 	}
 }
 
@@ -265,7 +266,7 @@ func TestBarMode(t *testing.T) {
 		t.Errorf("normal: %q", got)
 	}
 	press(m, "g")
-	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeCommand+" g  "+sepRight) || m.barModeOf() != modeCommand {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeCommand+" g  "+sepRight) || m.barModeOf() != ui.ModeCommand {
 		t.Errorf("g: %q", got)
 	}
 	press(m, "z")
@@ -460,17 +461,17 @@ func TestStaleSaid(t *testing.T) {
 // dimmed (whole words: agents too, not "agentic")
 func TestHelpDescAgent(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	word := magenta.Render("agent")
-	if got, want := helpDesc("prompt agent"), dim.Render("prompt ")+word+dim.Render(""); got != want {
+	word := ui.Magenta.Render("agent")
+	if got, want := helpDesc("prompt agent"), ui.Dim.Render("prompt ")+word+ui.Dim.Render(""); got != want {
 		t.Errorf("prompt agent: %q, want %q", got, want)
 	}
-	if got := helpDesc("close agent / dismiss failed"); !strings.HasPrefix(got, dim.Render("close ")+word) {
+	if got := helpDesc("close agent / dismiss failed"); !strings.HasPrefix(got, ui.Dim.Render("close ")+word) {
 		t.Errorf("close agent: %q", got)
 	}
-	if got := helpDesc("agents"); got != dim.Render("")+magenta.Render("agents")+dim.Render("") {
+	if got := helpDesc("agents"); got != ui.Dim.Render("")+ui.Magenta.Render("agents")+ui.Dim.Render("") {
 		t.Errorf("agents: %q", got)
 	}
-	if got := helpDesc("agentic refresh"); got != dim.Render("agentic refresh") {
+	if got := helpDesc("agentic refresh"); got != ui.Dim.Render("agentic refresh") {
 		t.Errorf("agentic: %q", got)
 	}
 	if ansi.Strip(helpDesc("comment (agent's work: note)")) != "comment (agent's work: note)" {

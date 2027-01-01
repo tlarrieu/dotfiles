@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"strings"
 	"testing"
@@ -32,7 +33,7 @@ func TestPickerClick(t *testing.T) {
 	}
 	n := len(s.called)
 	mouse(m, tea.MouseButtonLeft, screenRow(m, "assign to"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gTelescope))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphTelescope))
 	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if m.picker == nil || len(s.called) != n {
 		t.Fatalf("a click off its items: closed, or saved %q", s.called[n:])
@@ -89,14 +90,14 @@ func TestPickerClickMulti(t *testing.T) {
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Bob"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagonChecked+" Bob"))
 	wantIn(t, screen(m), "reviewers on acme/api#4127 · pick several")
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" robo"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" Invoicing"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Invoicing"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagon+" robo"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagon+" Invoicing"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, ui.GlyphHexagonChecked+" Invoicing"))
 	frame := screen(m)
-	if m.picker == nil || !strings.Contains(frame, gHexagon+" Bob") || !strings.Contains(frame, gHexagonChecked+" robo") ||
-		!strings.Contains(frame, gHexagon+" Invoicing") {
+	if m.picker == nil || !strings.Contains(frame, ui.GlyphHexagon+" Bob") || !strings.Contains(frame, ui.GlyphHexagonChecked+" robo") ||
+		!strings.Contains(frame, ui.GlyphHexagon+" Invoicing") {
 		t.Fatalf("not toggled clicked:\n%s", frame)
 	}
 	press(m, "enter")
@@ -109,21 +110,21 @@ func TestPickerClickMulti(t *testing.T) {
 // don't all fit at once.
 func TestPickerCount(t *testing.T) {
 	m, _ := demoModel(t)
-	items := func(n int) []pickItem {
-		var out []pickItem
+	items := func(n int) []ui.PickItem {
+		var out []ui.PickItem
 		for i := range n {
-			out = append(out, pickItem{label: fmt.Sprintf("item %d", i), value: itoa(i)})
+			out = append(out, ui.PickItem{Label: fmt.Sprintf("item %d", i), Value: itoa(i)})
 		}
 		return out
 	}
-	m.picker = newPicker(nil, "x: pick", items(pickerRows), false, nil)
+	m.picker = newPicker(nil, "x: pick", items(ui.PickerRows), false, nil)
 	if view := ansi.Strip(m.viewPicker(120)); strings.Contains(view, "pick several") {
 		t.Errorf("a single picker told as a multi one:\n%s", view)
 	}
 	if view := ansi.Strip(m.viewPicker(120)); strings.Contains(view, " / ") {
 		t.Errorf("a count, all of them in sight:\n%s", view)
 	}
-	m.picker = newPicker(nil, "x: pick", items(pickerRows+2), false, nil)
+	m.picker = newPicker(nil, "x: pick", items(ui.PickerRows+2), false, nil)
 	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "12 / 12") {
 		t.Errorf("no count:\n%s", view)
 	}
@@ -137,7 +138,7 @@ func TestPickerCount(t *testing.T) {
 func TestPickerTitle(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
-	m.picker = newPicker(nil, bold.Render("INV-31")+": priority", []pickItem{{label: "High"}}, false, nil)
+	m.picker = newPicker(nil, ui.Bold.Render("INV-31")+": priority", []ui.PickItem{{Label: "High"}}, false, nil)
 	view := m.viewPicker(120)
 	lines := strings.Split(ansi.Strip(view), "\n")
 	at, bar := -1, -1
@@ -145,26 +146,26 @@ func TestPickerTitle(t *testing.T) {
 		if strings.Contains(l, "INV-31: priority") {
 			at = i
 		}
-		if strings.Contains(l, gTelescope) {
+		if strings.Contains(l, ui.GlyphTelescope) {
 			bar = i
 		}
 	}
 	if at < 0 || bar < 0 || at != bar+3 || strings.TrimSpace(lines[at-1]+lines[at+1]) != "" || !strings.Contains(lines[at+2], "High") {
 		t.Fatalf("not between the bar and its items, a blank line around it (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
 	}
-	col := func(l, text string) int { return w(l[:strings.Index(l, text)]) }
-	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 {
+	col := func(l, text string) int { return ui.Width(l[:strings.Index(l, text)]) }
+	if col(lines[at], "INV-31") != 1+(ui.PickerMin-ui.Width("INV-31: priority"))/2 {
 		t.Errorf("not centered:\n%s", ansi.Strip(view))
 	}
-	if got := w(lines[bar]); got < pickerMin {
+	if got := ui.Width(lines[bar]); got < ui.PickerMin {
 		t.Errorf("%d wide, under pickerMin:\n%s", got, ansi.Strip(view))
 	}
-	m.picker.fixedChoices()
+	m.picker.FixedChoices()
 	small := strings.Split(ansi.Strip(m.viewPicker(120)), "\n")
 	if strings.TrimSpace(small[0]+small[2]) != "" || !strings.Contains(small[1], "INV-31") || !strings.Contains(small[3], "High") {
 		t.Errorf("no filter: no blank line around it:\n%s", strings.Join(small, "\n"))
 	}
-	got := dimmed(bold.Render("INV-31") + ": priority")
+	got := dimmed(ui.Bold.Render("INV-31") + ": priority")
 	if !strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[0m\x1b[2m: priority") || !strings.HasPrefix(got, "\x1b[2m") {
 		t.Errorf("not dimmed, its bold kept: %q", got)
 	}
@@ -174,18 +175,18 @@ func TestPickerTitle(t *testing.T) {
 func TestPickerFixedChoices(t *testing.T) {
 	m, _ := demoModel(t)
 	var got string
-	items := []pickItem{{label: "Low"}, {label: "Medium"}, {label: "High"}}
-	m.picker = newPicker(nil, headed("priority on ", "INV-1"), items, false, func(c []pickItem) tea.Cmd {
-		got = c[0].label
+	items := []ui.PickItem{{Label: "Low"}, {Label: "Medium"}, {Label: "High"}}
+	m.picker = newPicker(nil, headed("priority on ", "INV-1"), items, false, func(c []ui.PickItem) tea.Cmd {
+		got = c[0].Label
 		return nil
-	}).fixedChoices()
+	}).FixedChoices()
 	v := screen(m)
-	if strings.Contains(v, gTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, pickDigits[2].glyph+" "+gHexagon+" High") {
+	if strings.Contains(v, ui.GlyphTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, ui.PickDigits[2].Glyph+" "+ui.GlyphHexagon+" High") {
 		t.Fatalf("a filter, no title, or not numbered:\n%s", v)
 	}
 	press(m, "h", "i", "j")
-	if m.picker.filter.Value() != "" || m.picker.sel != 1 {
-		t.Fatalf("typed %q, on %d", m.picker.filter.Value(), m.picker.sel)
+	if m.picker.Filter.Value() != "" || m.picker.Sel != 1 {
+		t.Fatalf("typed %q, on %d", m.picker.Filter.Value(), m.picker.Sel)
 	}
 	press(m, "k", "j", "j", "enter")
 	if got != "High" || m.picker != nil {
@@ -193,18 +194,18 @@ func TestPickerFixedChoices(t *testing.T) {
 	}
 	for _, k := range []string{"2", "«"} { // its digit; bépo's, unshifted
 		got = ""
-		m.picker = newPicker(nil, "", items, false, func(c []pickItem) tea.Cmd { got = c[0].label; return nil }).fixedChoices()
+		m.picker = newPicker(nil, "", items, false, func(c []ui.PickItem) tea.Cmd { got = c[0].Label; return nil }).FixedChoices()
 		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)})
 		if got != "Medium" || m.picker != nil {
 			t.Errorf("%s: picked %q", k, got)
 		}
 	}
-	m.picker = newPicker(nil, "", items, false, func([]pickItem) tea.Cmd { return nil }).fixedChoices()
+	m.picker = newPicker(nil, "", items, false, func([]ui.PickItem) tea.Cmd { return nil }).FixedChoices()
 	press(m, "q")
 	if m.picker != nil {
 		t.Fatal("q: still open")
 	}
-	m.picker = newPicker(nil, "", items, false, func(c []pickItem) tea.Cmd { got = c[0].label; return nil }).fixedChoices()
+	m.picker = newPicker(nil, "", items, false, func(c []ui.PickItem) tea.Cmd { got = c[0].Label; return nil }).FixedChoices()
 	mouse(m, tea.MouseButtonLeft, screenRow(m, "Medium"))
 	if got != "Medium" {
 		t.Errorf("clicked: %q", got)
@@ -228,7 +229,7 @@ func TestPickerNoBlankUnder(t *testing.T) {
 	if at := len(lines) - 2; !strings.Contains(lines[at], "20 more below") {
 		t.Errorf("not right over the bottom line:\n%s", strings.Join(lines[at-3:], "\n"))
 	}
-	m.picker = newPicker(nil, "state", []pickItem{{label: "one"}, {label: "two"}}, false, nil).fixedChoices()
+	m.picker = newPicker(nil, "state", []ui.PickItem{{Label: "one"}, {Label: "two"}}, false, nil).FixedChoices()
 	if got := last(); got != "" {
 		t.Errorf("fixed choices: %q right at the edge", got)
 	}
@@ -236,11 +237,11 @@ func TestPickerNoBlankUnder(t *testing.T) {
 
 // !word leaves out what has it, alone or with others; a "!" alone, nothing
 func TestPickerNegativeFilter(t *testing.T) {
-	p := newPicker(nil, "file", []pickItem{
-		{label: "user.rb", find: "app/models/user.rb"},
-		{label: "user_spec.rb", find: "spec/models/user_spec.rb"},
-		{label: "bill.rb", find: "app/models/bill.rb\nviewed"},
-		{label: "users.yml", find: "config/users.yml", rare: true},
+	p := newPicker(nil, "file", []ui.PickItem{
+		{Label: "user.rb", Find: "app/models/user.rb"},
+		{Label: "user_spec.rb", Find: "spec/models/user_spec.rb"},
+		{Label: "bill.rb", Find: "app/models/bill.rb\nviewed"},
+		{Label: "users.yml", Find: "config/users.yml", Rare: true},
 	}, false, nil)
 	for typed, want := range map[string]string{
 		"":              "user.rb user_spec.rb bill.rb",
@@ -256,10 +257,10 @@ func TestPickerNegativeFilter(t *testing.T) {
 		"^app/":         "user.rb bill.rb",
 		"!^app/":        "user_spec.rb",
 	} {
-		p.filter.SetValue(typed)
+		p.Filter.SetValue(typed)
 		var got []string
-		for _, i := range p.shown() {
-			got = append(got, p.items[i].label)
+		for _, i := range p.Shown() {
+			got = append(got, p.Items[i].Label)
 		}
 		if strings.Join(got, " ") != want {
 			t.Errorf("%q: %q, want %q", typed, got, want)

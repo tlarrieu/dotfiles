@@ -36,8 +36,8 @@ func TestServers(t *testing.T) {
 		t.Fatalf("no picker: %s", m.note)
 	}
 	var got []string
-	for _, i := range m.picker.items {
-		got = append(got, i.label+" "+i.note)
+	for _, i := range m.picker.Items {
+		got = append(got, i.Label+" "+i.Note)
 	}
 	if want := "tracker to sign in to|crash ENOENT|docs 2 tools|old off"; strings.Join(got, "|") != want {
 		t.Errorf("servers %q", got)
@@ -47,7 +47,7 @@ func TestServers(t *testing.T) {
 		t.Fatalf("one picked:\n%s", v)
 	}
 	press(m, "1")
-	if m.picker == nil || len(m.picker.items) != 2 || m.picker.items[0].label != "search" {
+	if m.picker == nil || len(m.picker.Items) != 2 || m.picker.Items[0].Label != "search" {
 		t.Fatalf("its tools: %+v", m.picker)
 	}
 

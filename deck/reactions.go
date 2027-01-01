@@ -1,14 +1,15 @@
 package main
 
 import (
+	"deck/ui"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Shown at once, taken back if GitHub refuses. Linear's MCP can't react to a
@@ -27,9 +28,9 @@ func reactionLine(rs []reaction, width int) string {
 			if r.Content != f.content || r.Count <= 0 {
 				continue
 			}
-			style := dim
+			style := ui.Dim
 			if r.Mine {
-				style = accent
+				style = ui.Accent
 			}
 			parts = append(parts, f.emoji+" "+style.Render(strconv.Itoa(r.Count)))
 		}
@@ -37,12 +38,12 @@ func reactionLine(rs []reaction, width int) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return cut(strings.Join(parts, "  "), width)
+	return ui.Cut(strings.Join(parts, "  "), width)
 }
 
 func headReactions(head string, rs []reaction) string {
 	if l := reactionLine(rs, math.MaxInt); l != "" {
-		return head + dim.Render(" · ") + l
+		return head + ui.Dim.Render(" · ") + l
 	}
 	return head
 }
@@ -113,17 +114,17 @@ func (m *model) talkReact(r *board.Row, s stop) {
 	for _, rc := range *reactionsOf(d, s.react) {
 		mine[rc.Content] = rc.Mine
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	for _, f := range reactionFaces {
-		it := pickItem{label: f.emoji + " " + f.name, value: f.content}
+		it := ui.PickItem{Label: f.emoji + " " + f.name, Value: f.content}
 		if mine[f.content] {
-			it.note = "mine"
+			it.Note = "mine"
 		}
 		items = append(items, it)
 	}
 	id := s.react
-	m.picker = newPicker(r, headed("reaction on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
-		content := chosen[0].value
+	m.picker = newPicker(r, headed("reaction on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
+		content := chosen[0].Value
 		add := !mine[content]
 		set := func(to bool) func(*detail) {
 			return func(d *detail) {
@@ -133,5 +134,5 @@ func (m *model) talkReact(r *board.Row, s stop) {
 			}
 		}
 		return m.talkChange(r, set(add), set(!add), "github_react", id, content, strconv.FormatBool(add))
-	}).fixedChoices() // its digits: 1 👍
+	}).FixedChoices() // its digits: 1 👍
 }

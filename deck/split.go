@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"strings"
 	"time"
 
@@ -13,7 +14,7 @@ const splitMinWidth = 160
 
 // splitSep: the rule between the sides, styled at call: theme colors load
 // after deck starts.
-func splitSep() string { return " " + cardLine.Render("│") + " " }
+func splitSep() string { return " " + ui.CardLine.Render("│") + " " }
 
 const splitSepW = 3
 
@@ -33,20 +34,20 @@ func (r splitRow) at(right bool) int {
 
 // splitRows: a hunk's lines paired as the split view shows them. old: its
 // first line's number in the old file.
-func splitRows(lines []diffLine, old int) []splitRow {
+func splitRows(lines []ui.DiffLine, old int) []splitRow {
 	var rows []splitRow
 	for i := 0; i < len(lines); {
-		if lines[i].sign == ' ' {
+		if lines[i].Sign == ' ' {
 			rows = append(rows, splitRow{i, i, old})
 			old++
 			i++
 			continue
 		}
 		var dels, adds []int
-		for ; i < len(lines) && lines[i].sign == '-'; i++ {
+		for ; i < len(lines) && lines[i].Sign == '-'; i++ {
 			dels = append(dels, i)
 		}
-		for ; i < len(lines) && lines[i].sign == '+'; i++ {
+		for ; i < len(lines) && lines[i].Sign == '+'; i++ {
 			adds = append(adds, i)
 		}
 		old += len(dels)
@@ -66,18 +67,18 @@ func splitRows(lines []diffLine, old int) []splitRow {
 
 // splitHunk: a hunk side by side, inner wide. after: threads after each
 // line, by index.
-func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread, old int, file string, inner int,
+func splitHunk(lines []ui.DiffLine, marks []lipgloss.Style, after map[int][]thread, old int, file string, inner int,
 	now, seen time.Time, group *int) ([]string, []stop, []codeRow) {
 	lw := (inner - splitSepW) / 2
 	rw := inner - splitSepW - lw
 	rows := splitRows(lines, old)
 	// Colored once as a whole, as the unified view does: a side's lines come
 	// from it.
-	texts := lineTexts(lines)
-	colored := codeColored(file, strings.Join(texts, "\n"))
+	texts := ui.LineTexts(lines)
+	colored := ui.CodeColored(file, strings.Join(texts, "\n"))
 	texted := make([][]rowText, len(rows))
 	side := func(right bool) []string {
-		ls := make([]diffLine, len(rows))
+		ls := make([]ui.DiffLine, len(rows))
 		ms := make([]lipgloss.Style, len(rows))
 		ts := make([]string, len(rows))
 		var cs []string
@@ -93,16 +94,16 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			if cs != nil && at < len(colored) {
 				cs[k] = colored[at]
 			}
-			if !right && lines[at].sign == ' ' {
-				ls[k].num = r.old
-				ls[k].mark = false // a kept line's marks: the new code's threads, on its right.
+			if !right && lines[at].Sign == ' ' {
+				ls[k].Num = r.old
+				ls[k].Mark = false // a kept line's marks: the new code's threads, on its right.
 			}
 		}
 		width := lw
 		if right {
 			width = rw
 		}
-		lead, from := codeCols(ls, true).lead(), 2
+		lead, from := ui.CodeCols(ls, true).Lead(), 2
 		if right {
 			from += lw + splitSepW
 		}
@@ -112,10 +113,10 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 				continue
 			}
 			t := rowText{text: ts[k], col: from + lead, room: max(width-lead, 1), line: at, slides: true, right: right, again: !right && r.left == r.right}
-			t.skip = ls[k].slidTo(t.text, t.room)
+			t.skip = ls[k].SlidTo(t.text, t.room)
 			texted[k] = append(texted[k], t)
 		}
-		out := diffLinesIn(ls, ts, cs, width, plain(), true, ms)
+		out := ui.DiffLinesIn(ls, ts, cs, width, ui.Plain(), true, ms)
 		for k, r := range rows {
 			if r.at(right) < 0 {
 				out[k] = ""
@@ -129,14 +130,14 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 	var codes []codeRow
 	for k, r := range rows {
 		c := codeRow{at: len(out), split: true, texts: texted[k]}
-		if r.left >= 0 && lines[r.left].sign == '-' {
-			c.left = lineRef{"LEFT", lines[r.left].num}
+		if r.left >= 0 && lines[r.left].Sign == '-' {
+			c.left = lineRef{"LEFT", lines[r.left].Num}
 		}
 		if r.right >= 0 {
-			c.right = lineRef{"RIGHT", lines[r.right].num}
+			c.right = lineRef{"RIGHT", lines[r.right].Num}
 		}
 		codes = append(codes, c)
-		out = append(out, pad(cut(left[k], lw), lw)+splitSep()+right[k])
+		out = append(out, ui.Pad(ui.Cut(left[k], lw), lw)+splitSep()+right[k])
 		for _, s := range []struct {
 			at    int
 			right bool
@@ -163,9 +164,9 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 				stops = append(stops, grouped(shifted(at, len(out)), group)...)
 				for _, l := range inline {
 					if s.right {
-						out = append(out, pad("", lw)+splitSep()+l)
+						out = append(out, ui.Pad("", lw)+splitSep()+l)
 					} else {
-						out = append(out, pad(cut(l, lw), lw)+splitSep())
+						out = append(out, ui.Pad(ui.Cut(l, lw), lw)+splitSep())
 					}
 				}
 			}

@@ -1,33 +1,12 @@
 package main
 
 import (
+	"deck/ui"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 )
-
-// :name: is shown as GitHub shows it, with no skin tone added, outside code,
-// words and times. Unknown names stay as typed.
-func TestEmojiShown(t *testing.T) {
-	for in, want := range map[string]string{
-		"LGTM :+1: :tada:":        "LGTM 👍 🎉",
-		"(:thumbsup:)":            "(👍)",
-		"`:+1:` stays":            ":+1: stays",
-		"at 10:30:45":             "at 10:30:45",
-		"a:b:c":                   "a:b:c",
-		":not_an_emoji: :heart:":  ":not_an_emoji: ❤️",
-		"done :man_technologist:": "done 👨‍💻",
-	} {
-		var got strings.Builder
-		for _, sp := range mdInline(in, plain()) {
-			got.WriteString(sp.text)
-		}
-		if got.String() != want {
-			t.Errorf("%q: %q, want %q", in, got.String(), want)
-		}
-	}
-}
 
 // :word lists the names it starts; a whole :name: becomes its emoji,
 // light-toned
@@ -40,10 +19,10 @@ func TestEmojiTyped(t *testing.T) {
 	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
 		t.Fatalf("list:\n%s", view)
 	}
-	if found := m.ask.emojiPicks(); found[0].name != "thumbsdown" && found[0].name != "thumbsup" {
+	if found := m.ask.emojiPicks(); found[0].Name != "thumbsdown" && found[0].Name != "thumbsup" {
 		t.Fatalf("not those it starts first: %+v", found)
 	}
-	for m.ask.emojiPicks()[m.ask.emojiSel].name != "thumbsup" {
+	for m.ask.emojiPicks()[m.ask.emojiSel].Name != "thumbsup" {
 		press(m, "ctrl+n")
 	}
 	press(m, "tab")
@@ -73,29 +52,29 @@ func TestEmojiTyped(t *testing.T) {
 // Emoji lipgloss counts a cell and kitty draws on two: their base alone on
 // screen, none past the edge; whole in what's sent
 func TestEmojiNarrowed(t *testing.T) {
-	list, _ := emojis()
+	list, _ := ui.Emojis()
 	changed := 0
 	for _, e := range list {
-		for _, g := range []string{e.glyph, e.light} {
-			got := narrowed("a" + g + "b")
+		for _, g := range []string{e.Glyph, e.Light} {
+			got := ui.Narrowed("a" + g + "b")
 			if g == "" || got == "a"+g+"b" {
-				if strings.ContainsRune(g, '\u20e3') || g != "" && w(g) != 2 && strings.ContainsAny(g, "\ufe0f🏻") {
-					t.Errorf("%s: %q as it is, %d wide", e.name, g, w(g))
+				if strings.ContainsRune(g, '\u20e3') || g != "" && ui.Width(g) != 2 && strings.ContainsAny(g, "\ufe0f🏻") {
+					t.Errorf("%s: %q as it is, %d wide", e.Name, g, ui.Width(g))
 				}
 				continue
 			}
-			if changed++; w(got) != 3 || narrowed(got) != got || strings.ContainsAny(got, "\ufe0f\u20e3🏻") {
-				t.Errorf("%s: %q", e.name, got)
+			if changed++; ui.Width(got) != 3 || ui.Narrowed(got) != got || strings.ContainsAny(got, "\ufe0f\u20e3🏻") {
+				t.Errorf("%s: %q", e.Name, got)
 			}
 		}
 	}
 	if changed != 31 {
 		t.Errorf("%d changed", changed)
 	}
-	if got := narrowed("✌ ✌️ 1️⃣"); got != "✌\ufe0e ✌️ 1" {
+	if got := ui.Narrowed("✌ ✌️ 1️⃣"); got != "✌\ufe0e ✌️ 1" {
 		t.Errorf("bare: %q", got)
 	}
-	if got := narrowed("👍🏻 ❤️ 🤔 👨🏻‍💻 3 #1"); got != "👍🏻 ❤️ 🤔 👨🏻‍💻 3 #1" {
+	if got := ui.Narrowed("👍🏻 ❤️ 🤔 👨🏻‍💻 3 #1"); got != "👍🏻 ❤️ 🤔 👨🏻‍💻 3 #1" {
 		t.Errorf("the others: %q", got)
 	}
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"errors"
 	"fmt"
 	"slices"
@@ -8,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // instantModel: a review with my draft, bob's thread and a mention of me, its
@@ -81,7 +82,7 @@ func TestInstant(t *testing.T) {
 		}},
 		"a ticket's status": {ticket, func(m *model, r *board.Row) tea.Cmd {
 			m.openStates(r, []string{"s1\tTodo\tunstarted", "s2\tIn Progress\tstarted"})
-			return m.picker.onDone([]pickItem{{label: "In Progress", value: "s2"}})
+			return m.picker.OnDone([]ui.PickItem{{Label: "In Progress", Value: "s2"}})
 		}, func(m *model, r *board.Row) bool {
 			return r.Ticket.State == "In Progress" && r.CI == board.TicketFace(r.Ticket)
 		}},
@@ -96,7 +97,7 @@ func TestInstant(t *testing.T) {
 		}},
 		"reviewers": {pr, func(m *model, r *board.Row) tea.Cmd {
 			m.openReviewers(r, []string{"user\tcarol\tCarol\tteammate"}, nil)
-			return m.picker.onDone([]pickItem{{label: "Carol", value: "user:carol"}})
+			return m.picker.OnDone([]ui.PickItem{{Label: "Carol", Value: "user:carol"}})
 		}, func(m *model, r *board.Row) bool {
 			all := m.details[detailKey(r)].Reviewers
 			return len(all) == 2 && all[1].Name == "carol" && all[1].State == "REQUESTED"

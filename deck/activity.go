@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"math"
 	"slices"
@@ -51,9 +52,9 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 		if len(threads) == 0 && body == "" && r.State == "COMMENTED" {
 			continue
 		}
-		lines := []string{cut(ackedHead(headReactions(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Reactions), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
+		lines := []string{ui.Cut(ackedHead(headReactions(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Reactions), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
 		if body != "" {
-			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
+			lines = append(append(lines, cardRule), ui.Markdown(body, inner, ui.Plain())...)
 		}
 		// A stop on it even with no body: still one to hide, react to or
 		// acknowledge.
@@ -73,8 +74,8 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 	}
 	if len(mine) > 0 {
 		slices.SortStableFunc(mine, func(a, b thread) int { return a.At.Compare(b.At) })
-		lines := []string{cut(accent.Render(gDraftComment+" ")+" "+authorName(mine[0].Author, false)+" "+
-			accent.Render("pending review")+dim.Render(" · only you see it, until submitted on GitHub"), inner)}
+		lines := []string{ui.Cut(ui.Accent.Render(gDraftComment+" ")+" "+authorName(mine[0].Author, false)+" "+
+			ui.Accent.Render("pending review")+ui.Dim.Render(" · only you see it, until submitted on GitHub"), inner)}
 		var stops []stop
 		for _, t := range mine {
 			lines, stops = withThread(append(lines, cardRule), stops, t)
@@ -105,9 +106,9 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 			continue
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
-		lines[0] = cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
+		lines[0] = ui.Cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
 		if c.Sending {
-			lines = append([]string{dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
+			lines = append([]string{ui.Dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
 		}
 		lines = slices.Insert(lines, 1, cardRule)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
@@ -136,8 +137,8 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 			}
 			lead := "  " // in line with the boxes' text
 			if c.tied {
-				dot := map[[2]bool]string{{false, false}: gBullet, {false, true}: gBulletTie, {true, false}: gBulletLast, {true, true}: gBulletOn}
-				lead += c.mark + " " + cardLine.Render(dot[[2]bool{after, before}]) + " "
+				dot := map[[2]bool]string{{false, false}: ui.GlyphBullet, {false, true}: ui.GlyphBulletTie, {true, false}: ui.GlyphBulletLast, {true, true}: ui.GlyphBulletOn}
+				lead += c.mark + " " + ui.CardLine.Render(dot[[2]bool{after, before}]) + " "
 			}
 			for _, l := range c.lines {
 				out = append(out, lead+l)
@@ -145,9 +146,9 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 			continue
 		}
 		stops = append(stops, boxed(c.stops, len(out))...)
-		line := cardLine
+		line := ui.CardLine
 		if c.ok {
-			line = green.Faint(true)
+			line = ui.Green.Faint(true)
 		}
 		box := cardBoxIn(c.lines, width, line)
 		if c.dash {
@@ -165,7 +166,7 @@ func dashedBox(box []string) []string {
 	out := make([]string, len(box))
 	dash := strings.NewReplacer("─", "┄", "│", "┆")
 	for i, l := range box {
-		width := w(l)
+		width := ui.Width(l)
 		if plain := ansi.Strip(l); strings.HasPrefix(plain, "╭") || strings.HasPrefix(plain, "╰") || isRule(plain) {
 			out[i] = dash.Replace(l)
 			continue
@@ -178,13 +179,13 @@ func dashedBox(box []string) []string {
 // eventCard: what happened, not said: a line, unboxed, what it's made of as
 // branches under its mark (a glyph or a dot, the space after it too)
 func eventCard(mark, said string, at time.Time, under []string, inner int, now time.Time) card {
-	c := card{at: at, bare: true, lines: []string{cut(mark+said+dim.Render(since(at, now)), inner)}}
+	c := card{at: at, bare: true, lines: []string{ui.Cut(mark+said+ui.Dim.Render(since(at, now)), inner)}}
 	for i, l := range under {
-		mark := gLinkTee
+		mark := ui.GlyphLinkTee
 		if i == len(under)-1 {
-			mark = gLinkLast
+			mark = ui.GlyphLinkLast
 		}
-		c.lines = append(c.lines, cut(cardLine.Render(mark+gBulletEnd)+" "+l, inner))
+		c.lines = append(c.lines, ui.Cut(ui.CardLine.Render(mark+ui.GlyphBulletEnd)+" "+l, inner))
 	}
 	return c
 }
@@ -208,7 +209,7 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 		if end := forcedBy(history, i); end >= 0 {
 			flush()
 			h := history[end]
-			cards = append(cards, pushCard(h.Author, dim.Render("force-pushed ")+h.Before+dim.Render(" → ")+h.Oid, h.At, history[i:end], false, inner, now))
+			cards = append(cards, pushCard(h.Author, ui.Dim.Render("force-pushed ")+h.Before+ui.Dim.Render(" → ")+h.Oid, h.At, history[i:end], false, inner, now))
 			i = end
 			continue
 		}
@@ -243,31 +244,31 @@ func runsCard(runs [][]pushed, inner int, now time.Time) card {
 		said = fmt.Sprintf("pushed %d commits", len(commits))
 	}
 	last := commits[len(commits)-1]
-	c := pushCard(last.Author, dim.Render(said), last.At, commits, len(runs) > 1, inner, now)
+	c := pushCard(last.Author, ui.Dim.Render(said), last.At, commits, len(runs) > 1, inner, now)
 	c.runs = runs
 	return c
 }
 
 // pushCard: spread: when on each commit, its title cut before that
 func pushCard(author, said string, at time.Time, commits []pushed, spread bool, inner int, now time.Time) card {
-	room := inner - w(gLinkTee+gBulletEnd+" ")
+	room := inner - ui.Width(ui.GlyphLinkTee+ui.GlyphBulletEnd+" ")
 	var under []string
 	for _, p := range commits {
-		line := dim.Render(p.Oid) + " " + past.Render(p.Headline)
+		line := ui.Dim.Render(p.Oid) + " " + ui.Past.Render(p.Headline)
 		if spread {
-			when := dim.Render(since(p.At, now))
-			line = cut(line, room-w(when)) + when
+			when := ui.Dim.Render(since(p.At, now))
+			line = ui.Cut(line, room-ui.Width(when)) + when
 		}
 		under = append(under, line)
 	}
-	dot, told := gBullet, at
+	dot, told := ui.GlyphBullet, at
 	if len(under) > 0 {
-		dot = gBulletTie
+		dot = ui.GlyphBulletTie
 	}
 	if spread {
 		told = time.Time{}
 	}
-	c := eventCard(cardLine.Render(dot+" "), authorName(author, false)+" "+said, told, under, inner, now)
+	c := eventCard(ui.CardLine.Render(dot+" "), authorName(author, false)+" "+said, told, under, inner, now)
 	c.at = at
 	return c
 }
@@ -296,11 +297,11 @@ const beginsMin = 40
 // line>"; "" nothing said
 func begins(body string) string {
 	said := ""
-	for _, l := range markdown(cleanBody(body), 1000, plain()) { // unwrapped: cut by who shows it
+	for _, l := range ui.Markdown(cleanBody(body), 1000, ui.Plain()) { // unwrapped: cut by who shows it
 		if l = strings.TrimSpace(ansi.Strip(l)); l == "" || strings.Trim(l, "─") == "" {
 			continue
 		}
-		if said = strings.TrimSpace(said + " " + l); w(said) >= beginsMin {
+		if said = strings.TrimSpace(said + " " + l); ui.Width(said) >= beginsMin {
 			break
 		}
 	}
@@ -325,16 +326,16 @@ func hiddenHead(h review, open bool, now time.Time, width int) string {
 		f := reviewFaces[h.State]
 		name := cmp.Or(h.Author, "someone")
 		if _, rest, ok := strings.Cut(head, name); ok {
-			return cut(f.style.Render(f.glyph+" ")+" "+authorName(name, h.Bot)+dim.Render(rest), width)
+			return ui.Cut(f.style.Render(f.glyph+" ")+" "+authorName(name, h.Bot)+ui.Dim.Render(rest), width)
 		}
 	}
-	return cut(dim.Render(head), width)
+	return ui.Cut(ui.Dim.Render(head), width)
 }
 
 func hiddenLines(h review, open bool, now time.Time, width int) []string {
 	lines := []string{hiddenHead(h, open, now, width)}
 	if body := cleanBody(h.Body); open && body != "" {
-		lines = append(append(lines, cardRule), markdown(body, width, plain())...)
+		lines = append(append(lines, cardRule), ui.Markdown(body, width, ui.Plain())...)
 	}
 	return lines
 }
@@ -356,7 +357,7 @@ type said struct {
 func saidLines(s said, width int, now time.Time, n int) []string {
 	lines := []string{saidHead(s.Author, s.Bot, s.State, s.At, now, width)}
 	if body := cleanBody(s.Body); body != "" {
-		lines = append(lines, clipped(markdown(body, width, plain()), n)...)
+		lines = append(lines, clipped(ui.Markdown(body, width, ui.Plain()), n)...)
 	}
 	return lines
 }
@@ -366,21 +367,21 @@ func saidHead(author string, bot bool, state string, at, now time.Time, width in
 	f, ok := reviewFaces[state]
 	switch {
 	case state == "":
-		f = face{gComment, dim, "commented"}
+		f = face{gComment, ui.Dim, "commented"}
 	case !ok:
-		f = face{gComment, dim, lower(state)}
+		f = face{gComment, ui.Dim, lower(state)}
 	case state == "COMMENTED":
 		f.word = "reviewed"
 	}
-	head := f.style.Render(f.glyph+" ") + " " + authorName(author, bot) + " " + f.style.Render(f.word) + dim.Render(since(at, now))
-	return cut(head, width)
+	head := f.style.Render(f.glyph+" ") + " " + authorName(author, bot) + " " + f.style.Render(f.word) + ui.Dim.Render(since(at, now))
+	return ui.Cut(head, width)
 }
 
 func ackedHead(head string, acked bool, width int) string {
 	if !acked {
 		return head
 	}
-	return cut(head+dim.Render(" · "+gChecked+" acknowledged"), width)
+	return ui.Cut(head+ui.Dim.Render(" · "+gChecked+" acknowledged"), width)
 }
 
 // threadLinesStops: a resolved thread is one line; an open one shows its
@@ -397,11 +398,11 @@ func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []sto
 		}
 		at := threadStop(t, 0, 0, 1, 0, 0)
 		at.full = true
-		said, room := begins(t.Body), width-w(state)-2
+		said, room := begins(t.Body), width-ui.Width(state)-2
 		if said != "" { // a long path leaves it half the line
-			room = min(room, max(width/2-w(state)-2, room-w(said)))
+			room = min(room, max(width/2-ui.Width(state)-2, room-ui.Width(said)))
 		}
-		return []string{cut(dim.Render(cutLeft(where, max(room, 1))+"  "+state+said), width)}, []stop{at}
+		return []string{ui.Cut(ui.Dim.Render(ui.CutLeft(where, max(room, 1))+"  "+state+said), width)}, []stop{at}
 	}
 	return threadWithCodeStops(t, width, now, seen)
 }
@@ -415,61 +416,61 @@ type remark struct {
 
 // threadTalk: a remark per comment of t, its first and its replies. more:
 // the replies left on GitHub, "" for none.
-func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk []remark, more string) {
-	at := codeAt{file: t.Path}
+func threadTalk(t thread, code []ui.DiffLine, width int, now, seen time.Time) (talk []remark, more string) {
+	at := ui.CodeAt{File: t.Path}
 	if t.Side != "LEFT" {
 		var commented []string
 		for _, l := range code {
-			if l.mark && l.sign != '-' {
-				commented = append(commented, l.text)
+			if l.Mark && l.Sign != '-' {
+				commented = append(commented, l.Text)
 			}
 		}
-		at.lines = strings.Join(commented, "\n")
+		at.Lines = strings.Join(commented, "\n")
 	}
-	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())})
+	talk = append(talk, remark{lines: ui.MarkdownIn(cleanBody(t.Body), at, width, ui.Plain())})
 	for _, c := range t.Comments {
-		head := headReactions(dim.Render(gReply+" ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)), c.Reactions) + newSince(c.At, seen, c.Mine)
-		said := markdownIn(cleanBody(c.Body), at, width, plain())
+		head := headReactions(ui.Dim.Render(gReply+" ")+authorName(c.Author, c.Bot)+ui.Dim.Render(since(c.At, now)), c.Reactions) + newSince(c.At, seen, c.Mine)
+		said := ui.MarkdownIn(cleanBody(c.Body), at, width, ui.Plain())
 		switch {
 		case c.Sending:
-			head, said = dim.Render(gSending+" sending…"), allDimmed(said)
+			head, said = ui.Dim.Render(gSending+" sending…"), allDimmed(said)
 		case c.Draft:
-			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
+			head += ui.Dim.Render(" · ") + ui.Accent.Render(gDraftComment+" draft")
 		}
 		talk = append(talk, remark{head, said})
 	}
 	if n := t.Replies - len(t.Comments); n > 0 {
-		more = dim.Render(fmt.Sprintf("↳ %d more on GitHub", n))
+		more = ui.Dim.Render(fmt.Sprintf("↳ %d more on GitHub", n))
 	}
 	return talk, more
 }
 
 // hunkLines: the thread's code as diff lines, numbered in its side's file,
 // the commented ones marked.
-func hunkLines(t thread) []diffLine {
+func hunkLines(t thread) []ui.DiffLine {
 	const before = 5
 	left := t.Side == "LEFT"
 	side := func(sign byte) bool { return sign != '+' && left || sign != '-' && !left }
 	old, next := t.HunkOld, t.HunkNew
-	var lines []diffLine
+	var lines []ui.DiffLine
 	for _, l := range t.Hunk {
 		if strings.HasPrefix(l, "@@") || strings.HasPrefix(l, "\\") {
 			continue
 		}
-		d := diffLine{sign: ' ', text: l}
+		d := ui.DiffLine{Sign: ' ', Text: l}
 		if l != "" && strings.ContainsRune("+- ", rune(l[0])) {
-			d.sign, d.text = l[0], l[1:]
+			d.Sign, d.Text = l[0], l[1:]
 		}
 		switch {
-		case side(d.sign) && left:
-			d.num = old
-		case side(d.sign):
-			d.num = next
+		case side(d.Sign) && left:
+			d.Num = old
+		case side(d.Sign):
+			d.Num = next
 		}
-		if d.sign != '+' && old > 0 {
+		if d.Sign != '+' && old > 0 {
 			old++
 		}
-		if d.sign != '-' && next > 0 {
+		if d.Sign != '-' && next > 0 {
 			next++
 		}
 		lines = append(lines, d)
@@ -480,8 +481,8 @@ func hunkLines(t thread) []diffLine {
 	}
 	first := len(lines)
 	for i, n := len(lines)-1, 0; i >= 0 && n < span; i-- {
-		lines[i].mark, first = true, i
-		if side(lines[i].sign) {
+		lines[i].Mark, first = true, i
+		if side(lines[i].Sign) {
 			n++
 		}
 	}
@@ -491,9 +492,9 @@ func hunkLines(t thread) []diffLine {
 func authorName(login string, bot bool) string {
 	login = cmp.Or(login, "someone")
 	if bot {
-		return dim.Render(login)
+		return ui.Dim.Render(login)
 	}
-	return cyan.Render(login)
+	return ui.Cyan.Render(login)
 }
 
 // since: " · <how long> ago", "" not known
@@ -508,13 +509,13 @@ func clipped(lines []string, n int) []string {
 	if len(lines) <= n {
 		return lines
 	}
-	return append(lines[:n:n], dim.Render("…"))
+	return append(lines[:n:n], ui.Dim.Render("…"))
 }
 
 // cleanBody: the body without HTML comments (bots' markers), or a bot's
 // footer.
 func cleanBody(s string) string {
-	s = strings.TrimSpace(htmlComment.ReplaceAllString(s, ""))
+	s = strings.TrimSpace(ui.HtmlComment.ReplaceAllString(s, ""))
 	if i := strings.LastIndex(s, "\n---\n"); i >= 0 {
 		tail := strings.TrimSpace(s[i+5:])
 		if !strings.Contains(tail, "\n") && (strings.HasPrefix(tail, "_") || strings.HasPrefix(tail, "*")) {

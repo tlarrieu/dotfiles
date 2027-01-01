@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"deck/ui"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,10 +14,10 @@ import (
 	"syscall"
 	"time"
 
+	"deck/board"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/sys/unix"
-
-	"deck/board"
 )
 
 // A neovim suspended (ctrl+z in it) is kept as a shell's job: t goes back to
@@ -241,7 +242,7 @@ func (m *model) unsaved() []string {
 		what string
 	}{{drafts, "unsent draft"}, {notes, "unsent note"}, {sending, "change"}} {
 		if c.n > 0 {
-			lost = append(lost, plural(c.n, c.what))
+			lost = append(lost, ui.Plural(c.n, c.what))
 		}
 	}
 	if sending > 0 {
@@ -256,9 +257,9 @@ func (m *model) jobsMark() string {
 	case 0:
 		return ""
 	case 1:
-		return green.Render(gNvim)
+		return ui.Green.Render(gNvim)
 	default:
-		return green.Render(gNvim + " " + itoa(n))
+		return ui.Green.Render(gNvim + " " + itoa(n))
 	}
 }
 

@@ -1,13 +1,14 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // An answer is a reply in its thread (a ticket's, a pull request's open one),
@@ -82,9 +83,9 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 // comment)
 func answerLead(a answer) string {
 	if a.thread != "" || a.quote != "" {
-		return dim.Render("reply on ")
+		return ui.Dim.Render("reply on ")
 	}
-	return dim.Render("comment on ")
+	return ui.Dim.Render("comment on ")
 }
 
 // ticketThreadAnswer: a reply in the thread root, when last said in

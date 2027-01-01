@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"math"
 	"strings"
 	"time"
@@ -163,11 +164,11 @@ func (m *model) spotAt(msg tea.MouseMsg) (spot, bool) {
 // bounds: the first and last lines a selection from line can have
 func (p selectPane) bounds(line int) (first, last int) {
 	first, last = line, line
-	if c := copiedOf(p.lines[line]); c.code() {
-		for first > 0 && copiedOf(p.lines[first]).kind == copyCode {
+	if c := ui.CopiedOf(p.lines[line]); c.Code() {
+		for first > 0 && ui.CopiedOf(p.lines[first]).Kind == ui.CopyCode {
 			first--
 		}
-		for last+1 < len(p.lines) && copiedOf(p.lines[last+1]).kind == copyCode {
+		for last+1 < len(p.lines) && ui.CopiedOf(p.lines[last+1]).Kind == ui.CopyCode {
 			last++
 		}
 		return first, last
@@ -249,7 +250,7 @@ func (m *model) litPicking(session string, lines []string, top, from, n, below i
 	out := append([]string{}, lines...)
 	a, b := s.ends()
 	for i := a.line; i <= b.line; i++ {
-		c := copiedOf(lines[i])
+		c := ui.CopiedOf(lines[i])
 		from, to := 0, math.MaxInt32
 		if i == a.line {
 			from = a.col
@@ -257,21 +258,21 @@ func (m *model) litPicking(session string, lines []string, top, from, n, below i
 		if i == b.line {
 			to = b.col
 		}
-		start := c.own
-		if c.kind == copyStart { // its bullet, as it's copied
-			start = max(2, c.at-w(strings.TrimLeft(c.payload, " ")))
+		start := c.Own
+		if c.Kind == ui.CopyStart { // its bullet, as it's copied
+			start = max(2, c.At-ui.Width(strings.TrimLeft(c.Payload, " ")))
 		}
-		from, to = max(from, start), min(to, c.end)
-		marks, col := []lighting(nil), 0
-		for _, r := range shownRunes(lines[i]) {
-			lit := lighting(0)
+		from, to = max(from, start), min(to, c.End)
+		marks, col := []ui.Lighting(nil), 0
+		for _, r := range ui.ShownRunes(lines[i]) {
+			lit := ui.Lighting(0)
 			if col >= from && col < to {
-				lit = litPicked
+				lit = ui.LitPicked
 			}
-			marks, col = append(marks, lit), col+w(string(r))
+			marks, col = append(marks, lit), col+ui.Width(string(r))
 		}
 		if from < to {
-			out[i] = light(lines[i], marks, "")
+			out[i] = ui.Light(lines[i], marks, "")
 		}
 	}
 	return out
@@ -293,9 +294,9 @@ func (m *model) copyPicked() tea.Cmd {
 		m.picking = nil
 		return nil
 	}
-	clip, said := m.clip, "Copied "+plural(len([]rune(text)), "character")
+	clip, said := m.clip, "Copied "+ui.Plural(len([]rune(text)), "character")
 	if n := strings.Count(text, "\n"); n > 0 {
-		said = "Copied " + plural(n+1, "line")
+		said = "Copied " + ui.Plural(n+1, "line")
 	}
 	return func() tea.Msg {
 		if err := clip(text); err != nil {
@@ -312,7 +313,7 @@ func (p selectPane) text(a, b spot) string {
 		if strings.Contains(p.lines[i], "\x1b_deck-pic;") {
 			continue
 		}
-		c := copiedOf(p.lines[i])
+		c := ui.CopiedOf(p.lines[i])
 		from, to := 0, math.MaxInt32
 		if i == a.line {
 			from = a.col
@@ -321,29 +322,29 @@ func (p selectPane) text(a, b spot) string {
 			to = b.col
 		}
 		if i > a.line {
-			if c.kind == copyMore {
-				out.WriteString(c.payload)
+			if c.Kind == ui.CopyMore {
+				out.WriteString(c.Payload)
 			} else {
 				out.WriteString("\n")
 			}
 		}
-		out.WriteString(c.text(from, to))
+		out.WriteString(c.Text(from, to))
 	}
 	lines := strings.Split(out.String(), "\n")
 	for i := range lines {
 		lines[i] = strings.TrimRight(lines[i], " ")
 	}
-	return strings.Join(trimBlank(lines), "\n")
+	return strings.Join(ui.TrimBlank(lines), "\n")
 }
 
 // wordAt: the word at, a path or a URL whole, over the lines it's wrapped on
 func (m *model) wordAt(at spot) (from, to spot, ok bool) {
 	word := func(i, col int) bool {
-		c := copiedOf(m.agentPane.lines[i])
-		if col < c.at || col >= c.end {
+		c := ui.CopiedOf(m.agentPane.lines[i])
+		if col < c.At || col >= c.End {
 			return false
 		}
-		r := []rune(ansi.Cut(c.shown, col, col+1))
+		r := []rune(ansi.Cut(c.Shown, col, col+1))
 		return len(r) == 0 || unicode.IsLetter(r[0]) || unicode.IsDigit(r[0]) || strings.ContainsRune("@-./_~?&=%+#:", r[0]) // (none: a wide one's second cell)
 	}
 	if !word(at.line, at.col) {
@@ -353,15 +354,15 @@ func (m *model) wordAt(at spot) (from, to spot, ok bool) {
 		if i >= len(m.agentPane.lines) {
 			return false
 		}
-		c := copiedOf(m.agentPane.lines[i])
-		return c.kind == copyMore && c.payload == ""
+		c := ui.CopiedOf(m.agentPane.lines[i])
+		return c.Kind == ui.CopyMore && c.Payload == ""
 	}
 	from, to = at, at
 	for {
 		if word(from.line, from.col-1) {
 			from.col--
-		} else if prev := from.line - 1; joined(from.line) && from.col == copiedOf(m.agentPane.lines[from.line]).at && word(prev, copiedOf(m.agentPane.lines[prev]).end-1) {
-			from = spot{prev, copiedOf(m.agentPane.lines[prev]).end - 1}
+		} else if prev := from.line - 1; joined(from.line) && from.col == ui.CopiedOf(m.agentPane.lines[from.line]).At && word(prev, ui.CopiedOf(m.agentPane.lines[prev]).End-1) {
+			from = spot{prev, ui.CopiedOf(m.agentPane.lines[prev]).End - 1}
 		} else {
 			break
 		}
@@ -369,19 +370,19 @@ func (m *model) wordAt(at spot) (from, to spot, ok bool) {
 	for {
 		if word(to.line, to.col+1) {
 			to.col++
-		} else if next := to.line + 1; joined(next) && to.col == copiedOf(m.agentPane.lines[to.line]).end-1 && word(next, copiedOf(m.agentPane.lines[next]).at) {
-			to = spot{next, copiedOf(m.agentPane.lines[next]).at}
+		} else if next := to.line + 1; joined(next) && to.col == ui.CopiedOf(m.agentPane.lines[to.line]).End-1 && word(next, ui.CopiedOf(m.agentPane.lines[next]).At) {
+			to = spot{next, ui.CopiedOf(m.agentPane.lines[next]).At}
 		} else {
 			break
 		}
 	}
 	for from != to { // a sentence's end: none of it
-		c := copiedOf(m.agentPane.lines[to.line])
-		if !strings.ContainsAny(ansi.Cut(c.shown, to.col, to.col+1), ".:?") {
+		c := ui.CopiedOf(m.agentPane.lines[to.line])
+		if !strings.ContainsAny(ansi.Cut(c.Shown, to.col, to.col+1), ".:?") {
 			break
 		}
-		if to.col--; to.col < c.at {
-			to = spot{to.line - 1, copiedOf(m.agentPane.lines[to.line-1]).end - 1}
+		if to.col--; to.col < c.At {
+			to = spot{to.line - 1, ui.CopiedOf(m.agentPane.lines[to.line-1]).End - 1}
 		}
 	}
 	return from, to, true
@@ -390,10 +391,10 @@ func (m *model) wordAt(at spot) (from, to spot, ok bool) {
 // lineAt: the line at, unwrapped: a paragraph, an item
 func (m *model) lineAt(at spot) (from, to spot, ok bool) {
 	first, last := at.line, at.line
-	for first > 0 && copiedOf(m.agentPane.lines[first]).kind == copyMore {
+	for first > 0 && ui.CopiedOf(m.agentPane.lines[first]).Kind == ui.CopyMore {
 		first--
 	}
-	for last+1 < len(m.agentPane.lines) && copiedOf(m.agentPane.lines[last+1]).kind == copyMore {
+	for last+1 < len(m.agentPane.lines) && ui.CopiedOf(m.agentPane.lines[last+1]).Kind == ui.CopyMore {
 		last++
 	}
 	return spot{first, 0}, spot{last, math.MaxInt32 - 1}, true

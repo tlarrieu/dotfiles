@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"regexp"
 	"slices"
@@ -10,58 +11,16 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"deck/board"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/board"
 )
 
-var sizeStyles = map[string]lipgloss.Style{"XS": green.Faint(true), "S": green, "M": yellow, "L": red, "XL": red.Bold(true)}
+var sizeStyles = map[string]lipgloss.Style{"XS": ui.Green.Faint(true), "S": ui.Green, "M": ui.Yellow, "L": ui.Red, "XL": ui.Red.Bold(true)}
 
-var tints = map[string]lipgloss.Style{"yellow": yellow, "red": red}
-
-func w(s string) int { return lipgloss.Width(s) }
-
-func pad(s string, width int) string {
-	if n := width - w(s); n > 0 {
-		return s + strings.Repeat(" ", n)
-	}
-	return s
-}
-
-func padLeft(s string, width int) string {
-	if n := width - w(s); n > 0 {
-		return strings.Repeat(" ", n) + s
-	}
-	return s
-}
-
-// cut: in time linear in s (a minified file's line, say).
-func cut(s string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	if strings.Contains(s, "\n") { // a skill's description: a line all the same
-		s = lineBreaks.ReplaceAllString(s, " ")
-	}
-	return ansi.Truncate(s, width, "…")
-}
-
-var lineBreaks = regexp.MustCompile(`\s*\n\s*`)
-
-// cutLeft: as cut, from the left (a path keeps its file name)
-func cutLeft(s string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	if n := w(s); n > width {
-		return ansi.TruncateLeft(s, n-width+1, "…")
-	}
-	return s
-}
-
-func plain() lipgloss.Style { return lipgloss.NewStyle() }
+var tints = map[string]lipgloss.Style{"yellow": ui.Yellow, "red": ui.Red}
 
 // when: a ticket's row has no time, but in the projects' view.
 func when(r *board.Row, now time.Time) string {
@@ -111,7 +70,7 @@ func (m *model) draw() string {
 		return ""
 	}
 	m.search.inPane, m.listDrawn = false, ""
-	useMode(m.barModeOf())
+	ui.UseMode(m.barModeOf())
 	listW, detailW := m.panes()
 	var body string
 	switch {
@@ -144,10 +103,10 @@ func (m *model) draw() string {
 	if m.picker != nil {
 		frame = m.overPicker(frame)
 	}
-	frame, spots := notePics(narrowed(frame))
-	m.picSpots = append(spots, noteLinks(frame)...)
-	frame, m.boxAt = unmarkBox(frame)
-	return placeCursor(frame)
+	frame, spots := ui.NotePics(ui.Narrowed(frame))
+	m.picSpots = append(spots, ui.NoteLinks(frame)...)
+	frame, m.boxAt = ui.UnmarkBox(frame)
+	return ui.PlaceCursor(frame)
 }
 
 // overPicker: the picker over frame, as high as it opened (it stays put as
@@ -155,10 +114,10 @@ func (m *model) draw() string {
 func (m *model) overPicker(frame string) string {
 	box := strings.Split(m.viewPicker(m.width), "\n")
 	p := m.picker
-	p.wide = lipgloss.Width(box[0])
-	p.left = max((m.width-p.wide)/2, 0)
-	p.top = max(strings.Count(frame, "\n")-len(box), 1)
-	return overlay(frame, box, p.left, p.top)
+	p.Wide = lipgloss.Width(box[0])
+	p.Left = max((m.width-p.Wide)/2, 0)
+	p.Top = max(strings.Count(frame, "\n")-len(box), 1)
+	return overlay(frame, box, p.Left, p.Top)
 }
 
 func overlay(frame string, box []string, left, top int) string {
@@ -183,18 +142,18 @@ func overlay(frame string, box []string, left, top int) string {
 // keptPill: what an input on the bottom line holds, kept by enter, its glyph
 // first.
 func keptPill(glyph, what string) string {
-	return " " + accent.Render(glyph+" "+what)
+	return " " + ui.Accent.Render(glyph+" "+what)
 }
 
 // pillInk: the color of the active pill's text, the mode's as it is
 func pillInk() lipgloss.Style {
-	if c := band.GetForeground(); c != (lipgloss.NoColor{}) {
+	if c := ui.Band.GetForeground(); c != (lipgloss.NoColor{}) {
 		return lipgloss.NewStyle().Foreground(c)
 	}
-	return accent
+	return ui.Accent
 }
 
-func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Render(gCapRight) }
+func banded(s string) string { return ui.BandCap.Render(gCapLeft) + s + ui.BandCap.Render(gCapRight) }
 
 type tabSpot struct{ x, end, tab int }
 
@@ -212,10 +171,10 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	total := func() int {
 		n := 0
 		for _, t := range tabs {
-			n += w(sides[t])
+			n += ui.Width(sides[t])
 		}
 		for _, p := range pills {
-			n += w(p) + 2
+			n += ui.Width(p) + 2
 		}
 		if len(tabs) > 0 {
 			if _, ok := sides[tabs[len(tabs)-1]]; ok {
@@ -240,15 +199,15 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	m.tabSpots = m.tabSpots[:0]
 	x := 0
 	for i, p := range pills {
-		spot := tabSpot{x, x + w(p), tabs[i]}
+		spot := tabSpot{x, x + ui.Width(p), tabs[i]}
 		if count, ok := sides[tabs[i]]; ok {
 			pills[i] = edged(p, count, tabs[i] == on, tabs[i] == on && newSide(on))
-			spot.end += w(count) + 1
+			spot.end += ui.Width(count) + 1
 		} else if i < len(pills)-1 {
 			pills[i] += " "
 		}
 		m.tabSpots = append(m.tabSpots, spot)
-		x = max(spot.end+1, x+w(p)+2)
+		x = max(spot.end+1, x+ui.Width(p)+2)
 	}
 	return pills
 }
@@ -257,18 +216,18 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 // edge alone). Of the tab shown (on): in the mode's color, whole once lit (its
 // side the one shown), else between the pill's and that; of another: grey
 func edged(p, count string, on, lit bool) string {
-	side, front := behind, pillCap
+	side, front := ui.Behind, ui.PillCap
 	if on {
-		side, front = bandSide, bandCap
+		side, front = ui.BandSide, ui.BandCap
 		if lit {
-			side = bandLit.text
+			side = ui.BandLit.Text
 		}
 	}
 	under, ok := strings.CutSuffix(p, front.Render(gCapRight))
-	if behind.GetBackground() == (lipgloss.NoColor{}) || !ok { // no theme: no two tones to tell the cards apart by
-		side = dim
+	if ui.Behind.GetBackground() == (lipgloss.NoColor{}) || !ok { // no theme: no two tones to tell the cards apart by
+		side = ui.Dim
 		if lit {
-			side = bandCap.Bold(true)
+			side = ui.BandCap.Bold(true)
 		}
 		return p + side.Render(count+")")
 	}
@@ -323,20 +282,20 @@ func (m *model) talkCount(r *board.Row) string {
 // keysHint: how to list the keys, at line's right end when room; none for a peek
 // (its keys are on the bottom line).
 func (m *model) keysHint(line string, width int) string {
-	keys := dim.Render("g? keys")
-	if m.peekOn != nil || w(line)+2+w(keys) > width {
+	keys := ui.Dim.Render("g? keys")
+	if m.peekOn != nil || ui.Width(line)+2+ui.Width(keys) > width {
 		return line
 	}
-	return pad(line, width-w(keys)) + keys
+	return ui.Pad(line, width-ui.Width(keys)) + keys
 }
 
 // tabPill: a tab's name, its count after a bar. The active one on a pill,
 // the others dim, a cell each side with no theme, so none moves. keys: its
 // key's glyph first, dimmed.
 func tabPill(tab int, name string, on, keys bool) string {
-	style, tinted := pill, pill.GetBackground() != (lipgloss.NoColor{})
+	style, tinted := ui.Pill, ui.Pill.GetBackground() != (lipgloss.NoColor{})
 	if on {
-		style = band.Bold(true)
+		style = ui.Band.Bold(true)
 	}
 	mark := ""
 	for r, _ := utf8.DecodeRuneInString(name); r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000; r, _ = utf8.DecodeRuneInString(name) {
@@ -348,23 +307,23 @@ func tabPill(tab int, name string, on, keys bool) string {
 	text := ""
 	if tab, count, ok := strings.Cut(name, " "); ok {
 		bar := style.Render("│")
-		if fadeBg != "" && (on || tinted) {
-			bar = style.Faint(false).Foreground(lipgloss.Color(fadeBg)).Render("│") // not faint: the hole whole
+		if ui.FadeBg != "" && (on || tinted) {
+			bar = style.Faint(false).Foreground(lipgloss.Color(ui.FadeBg)).Render("│") // not faint: the hole whole
 		}
 		text = style.Render(mark+tab+" ") + bar + style.Render(" "+count)
 	} else {
 		text = style.Render(mark + name)
 	}
 	if key, ok := tabKeys[tab]; ok && keys {
-		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // two cells wide: its space styled with it
+		text = style.Bold(false).Faint(true).Render(key.Glyph+" ") + text // two cells wide: its space styled with it
 	}
 	switch {
 	case on:
 		return banded(text)
 	case !tinted:
-		return " " + dim.Render(ansi.Strip(text)) + " "
+		return " " + ui.Dim.Render(ansi.Strip(text)) + " "
 	}
-	return pillCap.Render(gCapLeft) + text + pillCap.Render(gCapRight)
+	return ui.PillCap.Render(gCapLeft) + text + ui.PillCap.Render(gCapRight)
 }
 
 func (m *model) agentContent(r *board.Row, width int) []string {
@@ -380,7 +339,7 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 				text = "Its prompt to " + r.Task + " it on its way, once agent-pr has fetched #" + itoa(r.Number)
 			}
 		}
-		return m.workingCard(wrap(text, max(width-4, 1), dim.Faint(true)), starting, width)
+		return m.workingCard(ui.Wrap(text, max(width-4, 1), ui.Dim.Faint(true)), starting, width)
 	}
 	// At work on a prompt sent, not in its transcript yet: Thinking on that
 	// card, not the last turn's.
@@ -561,7 +520,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	if agent {
 		content, m.agentPane.pinned = stickyPrompt(full, start, content, width)
-		content = uncopied(content)
+		content = ui.Uncopied(content)
 	}
 	if len(head) > 0 {
 		top[len(top)-1] = edgesJoined(top[len(top)-1], head)
@@ -573,7 +532,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 				continue
 			}
 			if on := []rune(ansi.Strip(top[len(top)-1])); col < len(on) && on[col] == '┴' {
-				top[len(top)-1] = ansi.Cut(top[len(top)-1], 0, col) + cardLine.Render("┼") + ansi.Cut(top[len(top)-1], col+1, w(top[len(top)-1]))
+				top[len(top)-1] = ansi.Cut(top[len(top)-1], 0, col) + ui.CardLine.Render("┼") + ansi.Cut(top[len(top)-1], col+1, ui.Width(top[len(top)-1]))
 			} else {
 				top[len(top)-1] = joint(top[len(top)-1], col, "┬")
 			}
@@ -706,7 +665,7 @@ func inCard(line string) bool {
 // unstyled: line from its first character on, for what it starts with: a long
 // turn's lines are asked by the thousand
 func unstyled(line string) string {
-	for n := escapeLen(line); n > 0; n = escapeLen(line) {
+	for n := ui.EscapeLen(line); n > 0; n = ui.EscapeLen(line) {
 		line = line[n:]
 	}
 	return line
@@ -730,7 +689,7 @@ func torn(lines []string, above, below, width int) []string {
 			return dashedIn("╰", "╯", hidden(arrow, n), width, edgeLine(l))
 		}
 		label := hidden(arrow, n)
-		return strings.Repeat(" ", max((width-w(label))/2, 0)) + label
+		return strings.Repeat(" ", max((width-ui.Width(label))/2, 0)) + label
 	}
 	if above > 0 {
 		lines[0] = cellJoined(edge(lines[0], above+1, true), lines[0], '┬')
@@ -742,38 +701,38 @@ func torn(lines []string, above, below, width int) []string {
 }
 
 func hidden(arrow string, n int) string {
-	return dim.Render(arrow + " " + plural(n, "line"))
+	return ui.Dim.Render(arrow + " " + ui.Plural(n, "line"))
 }
 
 func dashed(left, right, label string, width int) string {
-	return dashedIn(left, right, label, width, cardLine)
+	return dashedIn(left, right, label, width, ui.CardLine)
 }
 
 // edgeLine: the style of the border a card's drawn line starts with
 func edgeLine(l string) lipgloss.Style {
-	for _, line := range []lipgloss.Style{green.Faint(true), accent.Faint(true)} {
-		if set := sgrOf(line); set != "" && strings.HasPrefix(l, set) {
+	for _, line := range []lipgloss.Style{ui.Green.Faint(true), ui.Accent.Faint(true)} {
+		if set := ui.SGR(line); set != "" && strings.HasPrefix(l, set) {
 			return line
 		}
 	}
-	return cardLine
+	return ui.CardLine
 }
 
 func dashedIn(left, right, label string, width int, line lipgloss.Style) string {
 	n := max(width-2, 0)
-	if w(label)+4 > n {
+	if ui.Width(label)+4 > n {
 		return line.Render(left + strings.Repeat("┄", n) + right)
 	}
-	side := (n - w(label) - 2) / 2
-	return line.Render(left+strings.Repeat("┄", side)+" ") + label + line.Render(" "+strings.Repeat("┄", n-side-w(label)-2)+right)
+	side := (n - ui.Width(label) - 2) / 2
+	return line.Render(left+strings.Repeat("┄", side)+" ") + label + line.Render(" "+strings.Repeat("┄", n-side-ui.Width(label)-2)+right)
 }
 
 func headBottom(joined bool, width int) string {
 	inner := strings.Repeat("─", max(width-2, 0))
 	if joined {
-		return cardLine.Render("├" + inner + "┤")
+		return ui.CardLine.Render("├" + inner + "┤")
 	}
-	return cardLine.Render("╰" + inner + "╯")
+	return ui.CardLine.Render("╰" + inner + "╯")
 }
 
 // paneHead: the stage's glyph in a cell of its own, a rule parting it; by:
@@ -801,14 +760,14 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 	}
 	cell := ""
 	if glyph != "" {
-		cell = "  " + cardLine.Render("│") + " "
+		cell = "  " + ui.CardLine.Render("│") + " "
 	}
-	full := width - 4 - w(cell)
+	full := width - 4 - ui.Width(cell)
 	room := full
 	var badge, blank string // on its first line; on the others, blank, their edges kept.
 	for _, b := range badges {
-		badge, blank = badge+cardCell+b, blank+cardCell+strings.Repeat(" ", w(b))
-		room -= w(b) + 3
+		badge, blank = badge+cardCell+b, blank+cardCell+strings.Repeat(" ", ui.Width(b))
+		room -= ui.Width(b) + 3
 	}
 	wrapped := func(room int) []string {
 		lines := strings.Split(ansi.Wrap(text, max(room, 1), ""), "\n")
@@ -841,16 +800,16 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 		}
 		lines[i] = ""
 		if body != "" {
-			lines[i] = bold.Render(body)
+			lines[i] = ui.Bold.Render(body)
 		}
 		if head != "" {
-			lines[i] = dim.Render(head) + lines[i]
+			lines[i] = ui.Dim.Render(head) + lines[i]
 		}
 		if end != "" {
-			lines[i] += dim.Render(end)
+			lines[i] += ui.Dim.Render(end)
 		}
 		if i == 0 && glyph != "" {
-			lines[i] = plain().Render(glyph) + cell[1:] + lines[i]
+			lines[i] = ui.Plain().Render(glyph) + cell[1:] + lines[i]
 		} else {
 			lines[i] = cell + lines[i]
 		}
@@ -868,7 +827,7 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 	// My note: under the head, a rule between, as markdown; its glyph dimmed
 	// in the glyph's cell.
 	rule := -1
-	noteW := width - 4 - w(cell)
+	noteW := width - 4 - ui.Width(cell)
 	if glyph == "" { // no glyph: the note's own glyph leads each line, two cells less wide.
 		noteW -= 2
 	}
@@ -878,9 +837,9 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 		for i, l := range body {
 			switch {
 			case i == 0 && glyph != "":
-				l = dim.Render(gAnnotation+" ") + cell[2:] + l // its second cell dimmed too: kitty draws it over both.
+				l = ui.Dim.Render(gAnnotation+" ") + cell[2:] + l // its second cell dimmed too: kitty draws it over both.
 			case i == 0:
-				l = dim.Render(gAnnotation+" ") + l
+				l = ui.Dim.Render(gAnnotation+" ") + l
 			case glyph != "":
 				l = cell + l
 			default:
@@ -905,7 +864,7 @@ func noteLines(note string, width int) []string {
 	if strings.TrimSpace(note) == "" {
 		return nil
 	}
-	return trimBlank(markdown(note, width, plain()))
+	return ui.TrimBlank(ui.Markdown(note, width, ui.Plain()))
 }
 
 const headSplit = 4
@@ -916,7 +875,7 @@ func joint(line string, col int, r string) string {
 	if cells := []rune(ansi.Strip(line)); col >= len(cells) || !strings.ContainsRune("─┄", cells[col]) {
 		return line
 	}
-	return ansi.Cut(line, 0, col) + cardLine.Render(r) + ansi.Cut(line, col+1, w(line))
+	return ansi.Cut(line, 0, col) + ui.CardLine.Render(r) + ansi.Cut(line, col+1, ui.Width(line))
 }
 
 func edgesJoined(rule string, head []string) string {
@@ -935,7 +894,7 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 	if said == "" || len(head) == 0 {
 		return head
 	}
-	box := cardBox(append([]string{cardRule}, clipped(wrap(said, max(width-4, 1), red), 2)...), width)
+	box := cardBox(append([]string{cardRule}, clipped(ui.Wrap(said, max(width-4, 1), ui.Red), 2)...), width)
 	return append(append(head, edgesJoined(box[1], head)), box[2:len(box)-1]...)
 }
 
@@ -1002,9 +961,9 @@ const baseW = 40
 func baseBadge(r *board.Row) []string {
 	switch {
 	case r.On != nil:
-		return []string{dim.Render(gStack + " on " + r.On.Label())}
+		return []string{ui.Dim.Render(gStack + " on " + r.On.Label())}
 	case r.Base != "":
-		return []string{dim.Render(gStack + " on " + cut(r.Base, baseW))}
+		return []string{ui.Dim.Render(gStack + " on " + ui.Cut(r.Base, baseW))}
 	}
 	return nil
 }
@@ -1019,13 +978,13 @@ func (m *model) diffSize(r *board.Row) []string {
 		return nil
 	}
 	counts := func(n [2]int) string {
-		return green.Render(fmt.Sprintf("+%d", n[0])) + " " + red.Render(fmt.Sprintf("−%d", n[1]))
+		return ui.Green.Render(fmt.Sprintf("+%d", n[0])) + " " + ui.Red.Render(fmt.Sprintf("−%d", n[1]))
 	}
 	cell := func(glyph string, n [2]int, shown bool) string {
 		if !shown {
-			return dim.Render(fmt.Sprintf("%s +%d −%d", glyph, n[0], n[1]))
+			return ui.Dim.Render(fmt.Sprintf("%s +%d −%d", glyph, n[0], n[1]))
 		}
-		return dim.Render(glyph+" ") + counts(n)
+		return ui.Dim.Render(glyph+" ") + counts(n)
 	}
 	if d := m.wholeOf(r); d != nil && !d.at.IsZero() && d.left == 0 && (len(d.files) > 0 || !pr) {
 		view := m.codeView(r)
@@ -1058,21 +1017,6 @@ func (m *model) diffSize(r *board.Row) []string {
 		return nil
 	}
 	return []string{counts([2]int{p.Add, p.Del})}
-}
-
-func keyHints(keys [][2]string, room int) string {
-	var out string
-	for _, k := range keys {
-		hint := k[0] + " " + dim.Render(k[1])
-		if out != "" {
-			hint = dim.Render(" · ") + hint
-		}
-		if w(out)+w(hint) > room {
-			break
-		}
-		out += hint
-	}
-	return out
 }
 
 // under a minute in steps, not each second
@@ -1154,24 +1098,24 @@ var agentWord = regexp.MustCompile(`\bagents?\b`)
 func helpDesc(s string) string {
 	out, at := "", 0
 	for _, m := range agentWord.FindAllStringIndex(s, -1) {
-		out += dim.Render(s[at:m[0]]) + magenta.Render(s[m[0]:m[1]])
+		out += ui.Dim.Render(s[at:m[0]]) + ui.Magenta.Render(s[m[0]:m[1]])
 		at = m[1]
 	}
-	return out + dim.Render(s[at:])
+	return out + ui.Dim.Render(s[at:])
 }
 
 func (m *model) viewHelp(h int) string {
 	block := func(g keyGroup, airy bool) string {
 		keyW, tabW := 0, 0
 		for i, k := range g.keys {
-			keyW = max(keyW, w(k[0]))
+			keyW = max(keyW, ui.Width(k[0]))
 			if g.tabs != nil {
-				tabW = max(tabW, w(g.tabs[i])+2)
+				tabW = max(tabW, ui.Width(g.tabs[i])+2)
 			}
 		}
-		name := accent
+		name := ui.Accent
 		if g.name == agentGroup {
-			name = magenta
+			name = ui.Magenta
 		}
 		lines := []string{name.Bold(true).Render(g.name)}
 		if airy {
@@ -1180,15 +1124,15 @@ func (m *model) viewHelp(h int) string {
 		for i, k := range g.keys {
 			tab := ""
 			if g.tabs != nil {
-				tab = pad(bold.Render(g.tabs[i]), tabW)
+				tab = ui.Pad(ui.Bold.Render(g.tabs[i]), tabW)
 			}
-			lines = append(lines, tab+pad(k[0], keyW)+"  "+helpDesc(k[1]))
+			lines = append(lines, tab+ui.Pad(k[0], keyW)+"  "+helpDesc(k[1]))
 		}
 		return strings.Join(lines, "\n")
 	}
 	gutter := 0
 	for _, r := range keyRows {
-		gutter = max(gutter, w(r.name))
+		gutter = max(gutter, ui.Width(r.name))
 	}
 	gutter += 4
 	// the margins drop when too tall for h; still too tall: no line under
@@ -1204,13 +1148,13 @@ func (m *model) viewHelp(h int) string {
 			for at := 0; at < len(blocks); {
 				rest := blocks[at:]
 				n := len(rest)
-				for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...)) > room {
+				for n > 1 && ui.Width(lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...)) > room {
 					n--
 				}
 				at += n
 				lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...))
 			}
-			name := lipgloss.NewStyle().Width(gutter).Render(dim.Bold(true).Render(r.name))
+			name := lipgloss.NewStyle().Width(gutter).Render(ui.Dim.Bold(true).Render(r.name))
 			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, name, lipgloss.JoinVertical(lipgloss.Left, gappedRows(lines)...)))
 		}
 		return lipgloss.JoinVertical(lipgloss.Left, gappedRows(rows)...)
@@ -1326,11 +1270,11 @@ func (m *model) measure() columns {
 		if r.Head != nil {
 			continue
 		}
-		c.ind = max(c.ind, w(m.baseMark(r))+w(m.marks(r, false, plainly, 0)))
+		c.ind = max(c.ind, ui.Width(m.baseMark(r))+ui.Width(m.marks(r, false, plainly, 0)))
 		if !faced(r) && !r.Child {
-			c.lead = max(c.lead, w(m.projectMark(r)))
+			c.lead = max(c.lead, ui.Width(m.projectMark(r)))
 		}
-		c.time = max(c.time, w(m.timeOf(r)))
+		c.time = max(c.time, ui.Width(m.timeOf(r)))
 	}
 	return c
 }
@@ -1377,7 +1321,7 @@ func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipglo
 	out := indicators(m.withSubagents(m.withNewsCounts(r)), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, loader, pulse, g)
 	out = m.verifyMark(r, pulse) + out
 	if put := m.putMark(r); put != "" {
-		return glowed(dim, g).Render(put+" ") + out
+		return glowed(ui.Dim, g).Render(put+" ") + out
 	}
 	return out
 }
@@ -1420,28 +1364,28 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 		}
 	}
 	if r.Auto {
-		out = append(out, paint(dim, gAuto))
+		out = append(out, paint(ui.Dim, gAuto))
 	}
-	count(dim, gQueuePos, r.QueuePos)
+	count(ui.Dim, gQueuePos, r.QueuePos)
 	if r.Mention != "" {
-		out = append(out, paint(map[bool]lipgloss.Style{true: accent, false: dim}[r.Asks()], gMention))
+		out = append(out, paint(map[bool]lipgloss.Style{true: ui.Accent, false: ui.Dim}[r.Asks()], gMention))
 	}
-	count(accent, gDraftComment, r.Drafts)
+	count(ui.Accent, gDraftComment, r.Drafts)
 	if drafted {
-		out = append(out, paint(accent, gPromptUnsent))
+		out = append(out, paint(ui.Accent, gPromptUnsent))
 	}
-	count(dim, gComment, r.Comments)
-	count(dim, gThread, r.Threads)
+	count(ui.Dim, gComment, r.Comments)
+	count(ui.Dim, gThread, r.Threads)
 	// A stacked pull request's place in its stack (1: on the base branch)
 	if r.Stack != "" {
-		out = append(out, paint(dim, gStack+" "+r.Stack))
+		out = append(out, paint(ui.Dim, gStack+" "+r.Stack))
 	}
 	if r.Redone { // to delete, not to push
-		out = append(out, paint(yellow, gLeftover))
+		out = append(out, paint(ui.Yellow, gLeftover))
 	} else if pushing != "" {
-		out = append(out, pushing+paint(blue, itoa(r.Pushing)))
+		out = append(out, pushing+paint(ui.Blue, itoa(r.Pushing)))
 	} else {
-		count(yellow, gUnpushed, r.Ahead)
+		count(ui.Yellow, gUnpushed, r.Ahead)
 	}
 	if r.Changed > 0 {
 		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
@@ -1449,42 +1393,42 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 		}
 	}
 	if nvim {
-		out = append(out, paint(green, gNvim))
+		out = append(out, paint(ui.Green, gNvim))
 	}
 	// Labels' glyphs, projects' view only. Then its assignee: me in the
 	// accent (stages' view: none), someone else by first name.
 	if len(r.Glyphs) > 0 && r.Group == board.Projects {
-		out = append(out, paint(dim, strings.Join(r.Glyphs, " ")))
+		out = append(out, paint(ui.Dim, strings.Join(r.Glyphs, " ")))
 	}
 	if t := r.Ticket; t != nil && t.Assignee != "" && (t.Assignee != "me" || r.Group == board.Projects) {
 		if t.Assignee == "me" {
-			out = append(out, paint(accent, gAssignee+" me"))
+			out = append(out, paint(ui.Accent, gAssignee+" me"))
 		} else {
-			out = append(out, paint(dim, gAssignee+" "+strings.Fields(t.Assignee)[0]))
+			out = append(out, paint(ui.Dim, gAssignee+" "+strings.Fields(t.Assignee)[0]))
 		}
 	}
 	if is := r.Issue; is != nil {
-		count(dim, gEvents, is.Day)
-		count(dim, gUsers, is.Users)
+		count(ui.Dim, gEvents, is.Day)
+		count(ui.Dim, gUsers, is.Users)
 	}
 	// A Linear ticket's due date: red past it, yellow within two days
 	if t := r.Ticket; t != nil && !t.Due.IsZero() {
-		out = append(out, paint(dueStyle(t.Due, time.Now(), dim), gDue+" "+t.Due.Format("Jan 2")))
+		out = append(out, paint(dueStyle(t.Due, time.Now(), ui.Dim), gDue+" "+t.Due.Format("Jan 2")))
 	}
 	if t := r.Ticket; t != nil && t.Subs > 0 {
-		s := dim
+		s := ui.Dim
 		if t.Done == t.Subs {
-			s = green
+			s = ui.Green
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d/%d", gProgress, t.Done, t.Subs)))
 	}
 	// A ticket shipped (its pull requests merged): to mark done, once
 	// landed; still deploying: dim. Under a pull request, its row tells.
 	if t := r.Ticket; t != nil && t.Shipped() && !(r.Child && r.Parent != nil && r.Parent.Number != 0) {
-		out = append(out, paint(map[bool]lipgloss.Style{false: magenta, true: dim}[t.Landing], gMerged))
+		out = append(out, paint(map[bool]lipgloss.Style{false: ui.Magenta, true: ui.Dim}[t.Landing], gMerged))
 	}
 	if r.Subagents > 0 { // lit on a faded row too, as its agent's face
-		out = append(out, pulse(blue).Render(gSubagents+" "+itoa(r.Subagents)+" "))
+		out = append(out, pulse(ui.Blue).Render(gSubagents+" "+itoa(r.Subagents)+" "))
 	}
 	// The agent's face, by its state, last: an egg on its way; a red one not
 	// started.
@@ -1494,14 +1438,14 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	case ok:
 		out = append(out, paint(f.style, f.glyph))
 	case r.Agent != "":
-		out = append(out, paint(dim, gAgentDone))
+		out = append(out, paint(ui.Dim, gAgentDone))
 	case e == eggSpawning:
-		out = append(out, paint(dim, gAgentSpawning))
+		out = append(out, paint(ui.Dim, gAgentSpawning))
 	case e == eggFailed:
-		out = append(out, paint(red, gAgentSpawning))
+		out = append(out, paint(ui.Red, gAgentSpawning))
 	}
 	if unseen != "" {
-		out = append(out, paint(accent, unseen))
+		out = append(out, paint(ui.Accent, unseen))
 	}
 	return strings.Join(out, "")
 }
@@ -1547,12 +1491,12 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	case selected:
 		dot = pillInk().Render(dot)
 	case m.now.Before(m.flash[r.Key]):
-		dot = cyan.Render(dot)
+		dot = ui.Cyan.Render(dot)
 	case !r.NeedsMe:
-		dot = cardLine.Render(dot)
+		dot = ui.CardLine.Render(dot)
 	}
 	if branch != "" { // as faint on a faded row: a line runs through several
-		branch = cardLine.Render(branch)
+		branch = ui.CardLine.Render(branch)
 	}
 
 	size := ""
@@ -1560,7 +1504,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		s := board.PrSize(r.Add, r.Del)
 		st := sizeStyles[s]
 		if r.PlainSize {
-			st = plain()
+			st = ui.Plain()
 		}
 		size = paint(st, sizeGlyphs[s]+" ")
 	}
@@ -1568,12 +1512,12 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	var num string
 	switch {
 	case m.syncing[syncKey(r)] > 0 && !m.pushing(r): // refreshed alone
-		num = pad(m.spin.View(), c.lead)
+		num = ui.Pad(m.spin.View(), c.lead)
 	case r.Issue != nil:
 		f, ok := issueFace(r)
-		num = pad(paintFace(paint, f, ok), c.lead)
+		num = ui.Pad(paintFace(paint, f, ok), c.lead)
 	case r.Ticket != nil:
-		num = pad(named(r.CI), c.lead)
+		num = ui.Pad(named(r.CI), c.lead)
 	case r.Child && !prRow(r):
 		num = strings.Repeat(" ", c.lead)
 	case r.Number != 0:
@@ -1582,9 +1526,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		if checksRunning(r) { // on a faded row too, where a faint blue reads as grey
 			lit = func(s lipgloss.Style, t string) string { return m.pulsing(s).Render(t) }
 		}
-		num = pad(paintFace(lit, f, ok), c.lead)
+		num = ui.Pad(paintFace(lit, f, ok), c.lead)
 	default:
-		num = pad(paint(dim, m.projectMark(r)), c.lead)
+		num = ui.Pad(paint(ui.Dim, m.projectMark(r)), c.lead)
 	}
 	title := r.Title
 	if r.Child && r.Issue == nil && r.Ticket == nil && !prRow(r) {
@@ -1596,13 +1540,13 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		pin = named(r.Review)
 	}
 	if m.noteOf(r) != "" {
-		pin = paint(dim, gAnnotation+" ") + pin
+		pin = paint(ui.Dim, gAnnotation+" ") + pin
 	}
 	if r.Main {
-		pin += paint(dim, gMain+" ")
+		pin += paint(ui.Dim, gMain+" ")
 	}
 	if r.Bot {
-		pin += paint(dim, gAppUser+" ")
+		pin += paint(ui.Dim, gAppUser+" ")
 	}
 	// A ticket's delegate, an agent: its glyph alone (its name in the Ticket
 	// tab), in its session's color
@@ -1621,43 +1565,43 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	waited, late := tints[r.Tint] // a review kept waiting
 	if !late {
-		waited = dim
+		waited = ui.Dim
 	}
 	since = paint(waited, since)
 	if r.Leaving > 0 { // lit on its faded row while it runs
-		since = yellow.Render(gLeaving + " " + timeLeft(r.Leaving))
+		since = ui.Yellow.Render(gLeaving + " " + timeLeft(r.Leaving))
 		if m.cursorOn(r) {
-			since = dim.Render(gPaused + " " + timeLeft(r.Leaving))
+			since = ui.Dim.Render(gPaused + " " + timeLeft(r.Leaving))
 		}
 	}
-	right := "  " + padLeft(paint(dim, m.baseMark(r))+m.marks(r, fade, m.pulsing, g), c.ind) + " " + padLeft(since, c.time)
-	titleW := max(width-w(left)-w(right)-1, 8)
+	right := "  " + ui.PadLeft(paint(ui.Dim, m.baseMark(r))+m.marks(r, fade, m.pulsing, g), c.ind) + " " + ui.PadLeft(since, c.time)
+	titleW := max(width-ui.Width(left)-ui.Width(right)-1, 8)
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
-	ts := plain()
+	ts := ui.Plain()
 	own := ownRow(r)
 	if f, ok := agentFace(own); ok && own.Agent != "idle" {
 		ts = f.style
 	} else if m.eggFor(own) == eggFailed {
-		ts = red
+		ts = ui.Red
 	}
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
 	by := ""
-	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {
-		by = " " + paint(dim, "("+r.Author+")")
+	if r.Author != "" && titleW-ui.Width(pin)-ui.Width(r.Author)-3 >= 8 {
+		by = " " + paint(ui.Dim, "("+r.Author+")")
 	}
-	room := titleW - w(pin) - w(by)
-	title = slide(title, m.filterWords(), room)
-	line := left + pad(pin+paint(ts, cut(title, room))+by, titleW) + right
+	room := titleW - ui.Width(pin) - ui.Width(by)
+	title = ui.Slide(title, m.filterWords(), room)
+	line := left + ui.Pad(pin+paint(ts, ui.Cut(title, room))+by, titleW) + right
 	if selected {
-		line = shade(line, width, cursorRow)
+		line = ui.Shade(line, width, ui.CursorRow)
 	}
 	return line
 }
 
-func cardBox(lines []string, width int) []string { return cardBoxIn(lines, width, cardLine) }
+func cardBox(lines []string, width int) []string { return cardBoxIn(lines, width, ui.CardLine) }
 
 // cardBoxIn: its border in line's style, faint too if it is (lipgloss's
 // borders take a color alone)
@@ -1676,22 +1620,22 @@ func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 			ats := make([]int, len(parts)-1)
 			end := inner
 			for j := len(parts) - 1; j > 0; j-- {
-				ats[j-1] = max(end-w(parts[j])-3, 2*j)
+				ats[j-1] = max(end-ui.Width(parts[j])-3, 2*j)
 				end = ats[j-1]
 			}
 			cells[i] = ats
-			row := pad(cut(" "+parts[0], ats[0]-1), ats[0])
+			row := ui.Pad(ui.Cut(" "+parts[0], ats[0]-1), ats[0])
 			for j, at := range ats {
 				next := inner
 				if j+1 < len(ats) {
 					next = ats[j+1]
 				}
-				row += line.Render("│") + pad(" "+parts[j+1], next-at-1)
+				row += line.Render("│") + ui.Pad(" "+parts[j+1], next-at-1)
 			}
 			padded[i] = row
 			continue
 		}
-		padded[i] = pad(cut(" "+l, inner), inner)
+		padded[i] = ui.Pad(ui.Cut(" "+l, inner), inner)
 	}
 	edge := func(left, join, right string, ats []int) string {
 		b := []rune(strings.Repeat("─", inner))
@@ -1708,8 +1652,8 @@ func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 	}
 	out = append(out, edge("╰", "", "╯", nil))
 	for i, label := range rules {
-		if label = cut(label, inner-2); label != "" {
-			out[i+1] = line.Render("├─") + label + line.Render(strings.Repeat("─", inner-1-w(label))+"┤")
+		if label = ui.Cut(label, inner-2); label != "" {
+			out[i+1] = line.Render("├─") + label + line.Render(strings.Repeat("─", inner-1-ui.Width(label))+"┤")
 			continue
 		}
 		out[i+1] = line.Render("├" + strings.Repeat("─", inner) + "┤")
@@ -1739,22 +1683,11 @@ const cardRule = "\x00rule"
 // dimmed: s faint throughout, its styled parts too. They reset it as they
 // end, so set again after each. No colors: as it is.
 func dimmed(s string) string {
-	set := sgrOf(dim)
+	set := ui.SGR(ui.Dim)
 	if set == "" {
 		return s
 	}
 	return set + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
-}
-
-// shade: line padded to width, on style's background throughout. Its styled
-// parts reset it, so set again after each.
-func shade(line string, width int, style lipgloss.Style) string {
-	set := sgrOf(style)
-	if set == "" {
-		return line
-	}
-	line = pad(line, width)
-	return set + strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
 }
 
 type mode int
@@ -1906,25 +1839,25 @@ func agentWorks(r *board.Row) bool { return r.Agent == "running" && r.Level != b
 // none: the first starts their line. No tree in the focus view.
 func (m *model) treeMark(r *board.Row) (branch, dot string) {
 	if m.flat() {
-		return "", gBullet
+		return "", ui.GlyphBullet
 	}
 	at := slices.Index(m.visible, r)
 	over := at >= 0 && at+1 < len(m.visible) && m.treeOver(m.visible[at+1]) == r // the first under it comes right after
 	if m.treeOver(r) == nil {
 		if over {
-			return "", gBulletTie
+			return "", ui.GlyphBulletTie
 		}
-		return "", gBullet
+		return "", ui.GlyphBullet
 	}
-	branch, dot = gLinkLast, gBulletEnd
+	branch, dot = ui.GlyphLinkLast, ui.GlyphBulletEnd
 	if m.followed(r) {
-		branch = gLinkTee
+		branch = ui.GlyphLinkTee
 	}
 	if r.Parent != nil && m.joins[r.Parent.Joined] != nil && m.joins[r.Parent.Joined].first == r && m.joins[r.Parent.Joined].many {
-		branch = gLinkFirst
+		branch = ui.GlyphLinkFirst
 	}
 	if over {
-		dot = gBulletBend
+		dot = ui.GlyphBulletBend
 	}
 	for p := m.treeOver(r); p != nil && m.treeOver(p) != nil; p = m.treeOver(p) {
 		if m.followed(p) {
@@ -2146,18 +2079,18 @@ func (m *model) viewList(width int) string {
 		if sec.glyph != "" {
 			name = sec.glyph + " " + name
 		}
-		name = cut(name, max(width-2-w(count)-1, 1))
-		room, facts := width-2-w(name)-w(count)-1, ""
+		name = ui.Cut(name, max(width-2-ui.Width(count)-1, 1))
+		room, facts := width-2-ui.Width(name)-ui.Width(count)-1, ""
 		if headed >= 0 {
 			facts = fitted(m.headFacts(m.visible[headed]), room-1)
-			room -= w(facts)
+			room -= ui.Width(facts)
 		}
 		hidden := ""
 		if len(told) > 0 && room > 3 {
-			hidden = cut(" · "+strings.Join(told, " · "), room)
+			hidden = ui.Cut(" · "+strings.Join(told, " · "), room)
 		}
-		gap := strings.Repeat(" ", max(width-2-w(name)-w(hidden)-w(facts)-w(count), 1))
-		ink, faded, edge := band, bandDim, bandCap
+		gap := strings.Repeat(" ", max(width-2-ui.Width(name)-ui.Width(hidden)-ui.Width(facts)-ui.Width(count), 1))
+		ink, faded, edge := ui.Band, ui.BandDim, ui.BandCap
 		blockTop = len(lines)
 		headers = append(headers, len(lines))
 		if headed >= 0 {
@@ -2165,14 +2098,14 @@ func (m *model) viewList(width int) string {
 			on = headed
 			if headed == m.cursor {
 				cursorLine, cursorTop = len(lines), len(lines)
-				ink, faded, edge = bandLit.text, bandLit.dim, bandLit.cap
+				ink, faded, edge = ui.BandLit.Text, ui.BandLit.Dim, ui.BandLit.Cap
 				facts = ansi.Strip(facts)
 			}
 		}
 		if headed >= 0 || len(told) > 0 {
 			rowOf[len(lines)] = on
 		}
-		lines = append(lines, edge.Render(gCapLeft)+ink.Bold(true).Render(name)+faded.Render(hidden+gap)+shade(facts, w(facts), faded)+ink.Bold(true).Render(count)+edge.Render(gCapRight))
+		lines = append(lines, edge.Render(gCapLeft)+ink.Bold(true).Render(name)+faded.Render(hidden+gap)+ui.Shade(facts, ui.Width(facts), faded)+ink.Bold(true).Render(count)+edge.Render(gCapRight))
 		if n > 0 {
 			lines = append(lines, "")
 		}
@@ -2266,7 +2199,7 @@ func (m *model) viewList(width int) string {
 	}
 	lines = lines[m.offset:min(m.offset+h, len(lines))]
 	clip := lipgloss.NewStyle().MaxWidth(width)
-	fit := func(l string) string { return pad(clip.Render(l), width) }
+	fit := func(l string) string { return ui.Pad(clip.Render(l), width) }
 	m.glowRows = map[int]func() string{}
 	for i := range lines {
 		if draw := drawn[m.offset+i]; draw != nil {
@@ -2340,12 +2273,12 @@ func stickyHeader(headers []int, offset, h int) int {
 
 func empty(glyph, text, hint string, width, h int) []string {
 	center := func(s string) string {
-		return strings.Repeat(" ", max((width-w(s))/2, 0)) + s
+		return strings.Repeat(" ", max((width-ui.Width(s))/2, 0)) + s
 	}
-	out := []string{center(accent.Render(glyph + " ")), "", center(dim.Render(text))}
+	out := []string{center(ui.Accent.Render(glyph + " ")), "", center(ui.Dim.Render(text))}
 	top := make([]string, max((h-len(out))/2, 0))
 	if hint != "" {
-		out = append(out, center(dim.Faint(true).Render(hint)))
+		out = append(out, center(ui.Dim.Faint(true).Render(hint)))
 	}
 	return append(top, out...)
 }
@@ -2353,8 +2286,8 @@ func empty(glyph, text, hint string, width, h int) []string {
 // emptyCard: a tab's empty state, lined up with the prompt's card under it
 // on the Agent tab.
 func emptyCard(glyph, text string, width int) []string {
-	s := dim.Render(glyph + "  " + text)
-	return cardBox([]string{strings.Repeat(" ", max((width-4-w(s))/2, 0)) + s}, width)
+	s := ui.Dim.Render(glyph + "  " + text)
+	return cardBox([]string{strings.Repeat(" ", max((width-4-ui.Width(s))/2, 0)) + s}, width)
 }
 
 // detailPane: the details, drawn again when the search unfolds its match, or
@@ -2439,9 +2372,9 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabJobs:
 		content = m.jobsContent(r, inner)
 	case !fetched && d != nil && d.err != "":
-		content = underCard(wrap(d.err, inner-4, red), inner)
+		content = underCard(ui.Wrap(d.err, inner-4, ui.Red), inner)
 	case !fetched:
-		content = underCard([]string{m.spin.View() + blue.Render("fetching it from GitHub")}, inner)
+		content = underCard([]string{m.spin.View() + ui.Blue.Render("fetching it from GitHub")}, inner)
 	case tab == tabMain:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return overviewTab(d, inner) })
 	case tab == tabNews:
@@ -2492,7 +2425,7 @@ func sideBySide(left, right []string, lw, rw int) []string {
 		if i < len(right) {
 			r = right[i]
 		}
-		out[i] = pad(l, lw) + cardCell + pad(r, rw)
+		out[i] = ui.Pad(l, lw) + cardCell + ui.Pad(r, rw)
 	}
 	return out
 }
@@ -2502,20 +2435,20 @@ func sideBySide(left, right []string, lw, rw int) []string {
 func descriptionLines(d *detail, inner int) []string {
 	body := cleanBody(d.Description)
 	if strings.TrimSpace(body) == "" {
-		return []string{dim.Render(gNote + " No description")}
+		return []string{ui.Dim.Render(ui.GlyphNote + " No description")}
 	}
 	hr := strings.Repeat("─", inner)
 	var card []string
-	for _, l := range markdown(body, inner, plain()) {
+	for _, l := range ui.Markdown(body, inner, ui.Plain()) {
 		switch {
 		case ansi.Strip(l) == hr:
-			card = append(trimBlank(card), cardRule)
+			card = append(ui.TrimBlank(card), cardRule)
 		case l == "" && (len(card) == 0 || card[len(card)-1] == cardRule):
 		default:
 			card = append(card, l)
 		}
 	}
-	card = trimBlank(card)
+	card = ui.TrimBlank(card)
 	if len(card) > 0 && card[len(card)-1] == cardRule {
 		card = card[:len(card)-1]
 	}
@@ -2559,18 +2492,14 @@ func (m *model) builtOn(k tabKey, build func() ([]string, []stop)) ([]string, []
 	return m.tabCache.lines, m.tabCache.stops
 }
 
-func wrap(s string, width int, style lipgloss.Style) []string {
-	return strings.Split(style.Width(max(width, 1)).Render(s), "\n")
-}
-
 // pillCount: a tab's count after its name, as a numeric glyph (0 its own);
 // past 9, one telling 9+. A space after it, styled with it, two cells wide.
 func pillCount(n int) string {
 	switch {
 	case n <= 0:
 		return " " + gZero + " "
-	case n <= len(pickDigits):
-		return " " + pickDigits[n-1].glyph + " "
+	case n <= len(ui.PickDigits):
+		return " " + ui.PickDigits[n-1].Glyph + " "
 	}
 	return " " + gNinePlus + " "
 }
@@ -2612,7 +2541,7 @@ func reviewsPart(d *detail, inner int) []string {
 	if len(d.Reviewers) == 0 && d.ApprovalsRequired+d.OwnersMissing == 0 {
 		return nil
 	}
-	head := []string{bold.Render("Reviews")}
+	head := []string{ui.Bold.Render("Reviews")}
 	if d.ApprovalsRequired+d.OwnersMissing > 0 {
 		head = approvalLines(d.Approvals, d.ApprovalsRequired, d.OwnersMissing, inner)
 	}
@@ -2639,12 +2568,12 @@ func checksParts(d *detail, inner int) [][]string {
 	}
 	title := "Checks"
 	if len(queue) > 0 {
-		part(checksPart(bold.Render("In the merge queue"), queue, nil, inner)...)
+		part(checksPart(ui.Bold.Render("In the merge queue"), queue, nil, inner)...)
 		title = "On the pull request"
 	}
-	head := bold.Render(title)
+	head := ui.Bold.Render(title)
 	if len(d.Checks) == 0 {
-		part(head, dim.Render("No checks"))
+		part(head, ui.Dim.Render("No checks"))
 	} else {
 		part(checksPart(head, own, skipped, inner)...)
 	}
@@ -2768,9 +2697,9 @@ func workflowLines(checks []check, most, width int) []string {
 		case most == 0:
 			return ""
 		case n == 0:
-			return strings.Repeat(" ", w(text(most)))
+			return strings.Repeat(" ", ui.Width(text(most)))
 		}
-		return strings.Repeat(" ", w(text(most))-w(text(n))) + text(n)
+		return strings.Repeat(" ", ui.Width(text(most))-ui.Width(text(n))) + text(n)
 	}
 	var mostPassed, mostSkipped int
 	for _, t := range lines {
@@ -2778,13 +2707,13 @@ func workflowLines(checks []check, most, width int) []string {
 	}
 	var out []string
 	for _, t := range lines {
-		f, style := face{glyph: gSkipped, style: dim}, dim
+		f, style := face{glyph: gSkipped, style: ui.Dim}, ui.Dim
 		if t.passed > 0 {
-			f, style = faces["SUCCESS"], plain()
+			f, style = faces["SUCCESS"], ui.Plain()
 		}
 		right := cell(t.passed, mostPassed, "passed") + cell(t.skipped, mostSkipped, "skipped")
-		room := max(width-w(right)-3, 1)
-		out = append(out, f.style.Render(f.glyph+" ")+" "+pad(style.Render(cut(t.name, room)), room)+dim.Render(right))
+		room := max(width-ui.Width(right)-3, 1)
+		out = append(out, f.style.Render(f.glyph+" ")+" "+ui.Pad(style.Render(ui.Cut(t.name, room)), room)+ui.Dim.Render(right))
 	}
 	return out
 }
@@ -2808,7 +2737,7 @@ func checksPart(head string, checks, skipped []check, inner int) []string {
 		counts = append(counts, fmt.Sprintf("%d skipped", len(skipped)))
 	}
 	if len(counts) > 0 {
-		head += " " + dim.Render(strings.Join(counts, ", "))
+		head += " " + ui.Dim.Render(strings.Join(counts, ", "))
 	}
 	return slices.Concat([]string{head, checksBar(checks, len(skipped), inner)}, checkLines(shown, inner), workflowLines(tallied, checksMost-len(shown), inner))
 }
@@ -2819,7 +2748,7 @@ func checksBar(checks []check, skipped, width int) string {
 	states := []struct {
 		state string
 		style lipgloss.Style
-	}{{"SUCCESS", green}, {"SKIPPED", dim}, {"CANCELLED", dim}, {"PENDING", blue}, {"FAILURE", red}}
+	}{{"SUCCESS", ui.Green}, {"SKIPPED", ui.Dim}, {"CANCELLED", ui.Dim}, {"PENDING", ui.Blue}, {"FAILURE", ui.Red}}
 	counts := make([]int, len(states))
 	for _, c := range checks {
 		for i, s := range states {
@@ -2903,26 +2832,26 @@ func stretchBar(segs []barSeg, width int) string {
 func approvalLines(given, required, owners, width int) []string {
 	given = min(given, required) // more than required: all given, owners aside
 	left := required - given + owners
-	note := green.Render("all given")
+	note := ui.Green.Render("all given")
 	if left > 0 {
-		note = dim.Render(fmt.Sprintf("%d still required", left))
+		note = ui.Dim.Render(fmt.Sprintf("%d still required", left))
 	}
 	segs := make([]barSeg, required+owners)
 	for i := range segs {
-		segs[i] = barSeg{1, dim}
+		segs[i] = barSeg{1, ui.Dim}
 		if i < given {
-			segs[i].style = green
+			segs[i].style = ui.Green
 		}
 	}
-	return []string{bold.Render("Approvals") + " " + note, stretchBar(segs, width)}
+	return []string{ui.Bold.Render("Approvals") + " " + note, stretchBar(segs, width)}
 }
 
 var reviewFaces = map[string]face{
-	"REQUESTED":         {gReviewRequired, yellow, "requested"},
+	"REQUESTED":         {gReviewRequired, ui.Yellow, "requested"},
 	"APPROVED":          faces["APPROVED"],
 	"CHANGES_REQUESTED": faces["CHANGES_REQUESTED"],
-	"COMMENTED":         {gComment, dim, "commented"},
-	"DISMISSED":         {gComment, dim, "dismissed"},
+	"COMMENTED":         {gComment, ui.Dim, "commented"},
+	"DISMISSED":         {gComment, ui.Dim, "dismissed"},
 }
 
 // reviewLines: a team's members linked under it
@@ -2932,38 +2861,38 @@ func reviewLines(rs []reviewer, width int) []string {
 	line = func(r reviewer, lead string) {
 		f, ok := reviewFaces[r.State]
 		if !ok {
-			f = face{gReviewRequired, dim, strings.ToLower(r.State)}
+			f = face{gReviewRequired, ui.Dim, strings.ToLower(r.State)}
 		}
 		if r.CodeOwner {
 			f.glyph = gCodeOwner
 		}
 		notes := []string{f.style.Render(f.word)}
 		if r.CodeOwner {
-			notes = append(notes, plain().Render("code owner"))
+			notes = append(notes, ui.Plain().Render("code owner"))
 		}
 		if r.Stale {
-			notes = append(notes, dim.Render("older commit"))
+			notes = append(notes, ui.Dim.Render("older commit"))
 		}
 		if r.Again {
-			notes = append(notes, yellow.Render("asked again"))
+			notes = append(notes, ui.Yellow.Render("asked again"))
 		}
-		right := strings.Join(notes, dim.Render(" · "))
+		right := strings.Join(notes, ui.Dim.Render(" · "))
 		name := r.Name
 		if r.Bot {
 			name += " (bot)"
 		}
-		style := plain()
+		style := ui.Plain()
 		if r.Team {
-			style = bold
+			style = ui.Bold
 		}
 		if r.State != "REQUESTED" && r.State != "CHANGES_REQUESTED" && r.Stale || r.Bot {
-			style = dim
+			style = ui.Dim
 		}
-		room := width - w(right) - w(lead) - 4
+		room := width - ui.Width(right) - ui.Width(lead) - 4
 		out = append(out, lead+f.style.Render(f.glyph+" ")+" "+
-			pad(style.Render(cut(name, max(room, 1))), room+1)+right)
+			ui.Pad(style.Render(ui.Cut(name, max(room, 1))), room+1)+right)
 		for i, m := range r.Members {
-			line(m, dim.Render(map[bool]string{true: gLinkLast, false: gLinkTee}[i == len(r.Members)-1]+" "))
+			line(m, ui.Dim.Render(map[bool]string{true: ui.GlyphLinkLast, false: ui.GlyphLinkTee}[i == len(r.Members)-1]+" "))
 		}
 	}
 	for _, r := range rs {
@@ -2991,26 +2920,26 @@ func checkLines(checks []check, width int) []string {
 			took = board.Span(c.Took, true, false)
 		}
 		name := c.Name
-		style := plain()
+		style := ui.Plain()
 		if c.Ignored {
 			name += " (not counted)"
-			style = dim
+			style = ui.Dim
 		}
-		took = dim.Render(took)
+		took = ui.Dim.Render(took)
 		if c.Shards > 0 {
 			took = strings.TrimRight(style.Render(fmt.Sprintf("%d/%d", c.Done, c.Shards))+"  "+took, " ")
 		}
 		out = append(out, f.style.Render(f.glyph+" ")+" "+
-			pad(style.Render(cut(name, max(width-w(took)-4, 1))), width-w(took)-3)+took)
+			ui.Pad(style.Render(ui.Cut(name, max(width-ui.Width(took)-4, 1))), width-ui.Width(took)-3)+took)
 		// Its log's excerpt, wrapped, behind a bar.
 		for _, l := range c.Log {
 			text := strings.TrimLeft(l.Text, " ")
-			indent, style := l.Text[:len(l.Text)-len(text)], dim
+			indent, style := l.Text[:len(l.Text)-len(text)], ui.Dim
 			if l.Strong {
-				style = plain()
+				style = ui.Plain()
 			}
-			for _, part := range wrap(text, width-5-len(indent), plain()) {
-				out = append(out, dim.Render("   │ ")+style.Render(indent+strings.TrimRight(part, " ")))
+			for _, part := range ui.Wrap(text, width-5-len(indent), ui.Plain()) {
+				out = append(out, ui.Dim.Render("   │ ")+style.Render(indent+strings.TrimRight(part, " ")))
 			}
 		}
 	}

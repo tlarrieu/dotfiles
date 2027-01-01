@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,13 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"deck/board"
+	"deck/work"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/board"
-	"deck/work"
 )
 
 // freshDiff: of linesDiff's code, its last line alone
@@ -192,7 +193,7 @@ func TestLocalLines(t *testing.T) {
 		}
 		v := m.View()
 		for _, l := range strings.Split(v, "\n") {
-			if thick := strings.Contains(l, yellow.Render("┃")); thick != strings.Contains(ansi.Strip(l), "onze") {
+			if thick := strings.Contains(l, ui.Yellow.Render("┃")); thick != strings.Contains(ansi.Strip(l), "onze") {
 				t.Errorf("%d wide, marked local %v: %q", width, thick, ansi.Strip(l))
 			}
 		}
@@ -439,8 +440,8 @@ func TestThreadBars(t *testing.T) {
 	for name, c := range map[string]struct {
 		t    thread
 		want lipgloss.Style
-	}{"a note": {thread{Note: 1}, magenta}, "sent": {thread{Note: 1, NoteSent: true}, dim}, "its box": {thread{MarkOnly: true, ToAgent: true}, magenta},
-		"a thread": {thread{}, cyan}, "a draft": {thread{Draft: true}, cyan}, "resolved": {thread{Resolved: true}, dim}} {
+	}{"a note": {thread{Note: 1}, ui.Magenta}, "sent": {thread{Note: 1, NoteSent: true}, ui.Dim}, "its box": {thread{MarkOnly: true, ToAgent: true}, ui.Magenta},
+		"a thread": {thread{}, ui.Cyan}, "a draft": {thread{Draft: true}, ui.Cyan}, "resolved": {thread{Resolved: true}, ui.Dim}} {
 		if got := threadBar(c.t); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v", name, got)
 		}

@@ -2,16 +2,17 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-
 	"deck/agentd/wire"
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // /mcp in an agent's prompt: its MCP servers, how each is, to pick one:
@@ -25,11 +26,11 @@ var serverFaces = []struct {
 	style         *lipgloss.Style
 	word          string
 }{
-	{"needs-auth", gPending, &yellow, "to sign in to"},
-	{"failed", gFailure, &red, "failed"},
-	{"pending", gPending, &blue, "connecting"},
-	{"connected", gSuccess, &green, ""},
-	{"disabled", gFailure, &dim, "off"},
+	{"needs-auth", gPending, &ui.Yellow, "to sign in to"},
+	{"failed", gFailure, &ui.Red, "failed"},
+	{"pending", gPending, &ui.Blue, "connecting"},
+	{"connected", gSuccess, &ui.Green, ""},
+	{"disabled", gFailure, &ui.Dim, "off"},
 }
 
 var mcpDone = map[string]string{"reconnect": "Reconnected to", "enable": "Turned on", "disable": "Turned off", "logout": "Signed out of"}
@@ -91,9 +92,9 @@ func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
 			}
 		}
 		if len(failed) > 0 {
-			return doneMsg{note: mcpDone[do] + " " + plural(n, "server") + ", not " + strings.Join(failed, ", "), failed: true}
+			return doneMsg{note: mcpDone[do] + " " + ui.Plural(n, "server") + ", not " + strings.Join(failed, ", "), failed: true}
 		}
-		return doneMsg{note: mcpDone[do] + " " + plural(n, "server")}
+		return doneMsg{note: mcpDone[do] + " " + ui.Plural(n, "server")}
 	}
 }
 
@@ -119,17 +120,17 @@ func serverRank(s wire.Server) int {
 	return -1
 }
 
-func serverItem(s wire.Server) pickItem {
-	it := pickItem{value: s.Name, label: s.Name, glyph: dim.Render(gPending + " "), note: s.Status}
+func serverItem(s wire.Server) ui.PickItem {
+	it := ui.PickItem{Value: s.Name, Label: s.Name, Glyph: ui.Dim.Render(gPending + " "), Note: s.Status}
 	if i := serverRank(s); i >= 0 {
 		f := serverFaces[i]
-		it.glyph, it.note = f.style.Render(f.glyph+" "), f.word
+		it.Glyph, it.Note = f.style.Render(f.glyph+" "), f.word
 	}
 	switch {
 	case s.Status == "connected":
-		it.note = plural(len(s.Tools), "tool")
+		it.Note = ui.Plural(len(s.Tools), "tool")
 	case s.Status == "failed" && s.Error != "":
-		it.note = firstLine(s.Error)
+		it.Note = firstLine(s.Error)
 	}
 	return it
 }
@@ -149,28 +150,28 @@ func (m *model) gotServers(msg mcpMsg) {
 	slices.SortStableFunc(servers, func(a, b wire.Server) int {
 		return cmp.Or(serverRank(a)-serverRank(b), strings.Compare(a.Name, b.Name))
 	})
-	var items []pickItem
+	var items []ui.PickItem
 	for _, s := range servers {
 		items = append(items, serverItem(s))
 	}
-	m.picker = newPicker(msg.row, headed("MCP servers of the agent on ", rowRef(msg.row)), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(msg.row, headed("MCP servers of the agent on ", rowRef(msg.row)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		for _, s := range servers {
-			if len(chosen) > 0 && s.Name == chosen[0].value {
+			if len(chosen) > 0 && s.Name == chosen[0].Value {
 				m.pickMCP(msg.row, msg.session, s)
 			}
 		}
 		return nil
-	}).fixedChoices()
+	}).FixedChoices()
 }
 
 func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
-	can := map[string]pickItem{
-		"login":     {value: "login", label: "Sign in", note: "in the browser"},
-		"tools":     {value: "tools", label: "Its tools", note: itoa(len(s.Tools))},
-		"reconnect": {value: "reconnect", label: "Reconnect"},
-		"enable":    {value: "enable", label: "Turn on"},
-		"disable":   {value: "disable", label: "Turn off", note: "in this directory, for its next agents too"},
-		"logout":    {value: "logout", label: "Sign out"},
+	can := map[string]ui.PickItem{
+		"login":     {Value: "login", Label: "Sign in", Note: "in the browser"},
+		"tools":     {Value: "tools", Label: "Its tools", Note: itoa(len(s.Tools))},
+		"reconnect": {Value: "reconnect", Label: "Reconnect"},
+		"enable":    {Value: "enable", Label: "Turn on"},
+		"disable":   {Value: "disable", Label: "Turn off", Note: "in this directory, for its next agents too"},
+		"logout":    {Value: "logout", Label: "Sign out"},
 	}
 	remote := s.Transport != "" && s.Transport != "stdio" // one run here: nothing to sign in to
 	var what []string
@@ -190,32 +191,32 @@ func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
 	default:
 		what = []string{"reconnect", "disable"} // its sign-in gone: told so, reconnected
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	for _, w := range what {
 		items = append(items, can[w])
 	}
 	it := serverItem(s)
-	m.picker = newPicker(r, headed("MCP server ", s.Name, dim.Render("  "+it.note)), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("MCP server ", s.Name, ui.Dim.Render("  "+it.Note)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		if len(chosen) == 0 {
 			return nil
 		}
-		switch chosen[0].value {
+		switch chosen[0].Value {
 		case "tools":
 			m.pickTools(r, s)
 			return nil
 		case "login":
 			return m.signInMCP(session, s.Name)
 		}
-		return m.doMCP(session, chosen[0].value, s.Name)
-	}).fixedChoices()
+		return m.doMCP(session, chosen[0].Value, s.Name)
+	}).FixedChoices()
 }
 
 func (m *model) pickTools(r *board.Row, s wire.Server) {
-	var items []pickItem
+	var items []ui.PickItem
 	for _, t := range s.Tools {
-		items = append(items, pickItem{label: t})
+		items = append(items, ui.PickItem{Label: t})
 	}
-	m.picker = newPicker(r, headed("Tools of ", s.Name), items, false, func([]pickItem) tea.Cmd { return nil })
+	m.picker = newPicker(r, headed("Tools of ", s.Name), items, false, func([]ui.PickItem) tea.Cmd { return nil })
 }
 
 const (
@@ -248,7 +249,7 @@ func (m *model) signInMCP(session, name string) tea.Cmd {
 func (m *model) gotSigned(msg mcpSignedMsg) tea.Cmd {
 	switch s := msg.server; {
 	case s != nil && s.Status == "connected":
-		m.told("Signed in to %s: %s", msg.name, plural(len(s.Tools), "tool"))
+		m.told("Signed in to %s: %s", msg.name, ui.Plural(len(s.Tools), "tool"))
 		return nil
 	case s != nil && s.Status == "failed":
 		m.failed("%s: %s", msg.name, firstLine(cmp.Or(s.Error, "failed")))

@@ -1,13 +1,14 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/agentd/wire"
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // What an agent of the daemon's cost: its session's whole, its subagents
@@ -67,9 +68,9 @@ func (m *model) gotCost(msg costMsg) {
 	if cost := money(msg.spent.Cost); cost != "" {
 		lines = append(costLines(msg.spent, m.modelName), lines...)
 	} else {
-		lines = append([]string{dim.Render("It cost nothing yet")}, lines...)
+		lines = append([]string{ui.Dim.Render("It cost nothing yet")}, lines...)
 	}
-	m.confirm = &confirm{about: syncKey(msg.row), title: headed("cost of the agent on ", rowRef(msg.row), bold.Render("  "+money(msg.spent.Cost))),
+	m.confirm = &confirm{about: syncKey(msg.row), title: headed("cost of the agent on ", rowRef(msg.row), ui.Bold.Render("  "+money(msg.spent.Cost))),
 		lines: lines}
 }
 
@@ -86,21 +87,21 @@ func costLines(s *wire.Spent, name func(id string) string) []string {
 		}
 		row := []string{name(o.Model), cost, tokenCount(o.In) + " in", tokenCount(o.Out) + " out", tokenCount(o.Cached) + " cached"}
 		for i, c := range row {
-			wide[i] = max(wide[i], w(c))
+			wide[i] = max(wide[i], ui.Width(c))
 		}
 		rows = append(rows, row)
 	}
 	var lines []string
 	for _, row := range rows {
-		line := pad(row[0], wide[0]) + "  " + padLeft(row[1], wide[1])
+		line := ui.Pad(row[0], wide[0]) + "  " + ui.PadLeft(row[1], wide[1])
 		for i := 2; i < len(row); i++ {
-			line += dim.Render("   " + padLeft(row[i], wide[i]))
+			line += ui.Dim.Render("   " + ui.PadLeft(row[i], wide[i]))
 		}
 		lines = append(lines, line)
 	}
-	last := dim.Render(lasted(time.Duration(s.Requests)*time.Millisecond) + " of requests in " + lasted(time.Duration(s.Wall)*time.Millisecond))
+	last := ui.Dim.Render(lasted(time.Duration(s.Requests)*time.Millisecond) + " of requests in " + lasted(time.Duration(s.Wall)*time.Millisecond))
 	if s.Added+s.Removed > 0 {
-		last += "   " + green.Render("+"+itoa(s.Added)) + " " + red.Render("−"+itoa(s.Removed))
+		last += "   " + ui.Green.Render("+"+itoa(s.Added)) + " " + ui.Red.Render("−"+itoa(s.Removed))
 	}
 	return append(lines, "", last)
 }

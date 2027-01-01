@@ -60,7 +60,7 @@ func TestWorkNotes(t *testing.T) {
 		t.Fatal("drafted on GitHub")
 	}
 	notes := m.workNotes[m.notesKey(m.selected())]
-	if len(notes) != 1 || notes[0].first != (lineRef{"RIGHT", 2}) || len(notes[0].code) != 1 || notes[0].code[0].text != "deux" {
+	if len(notes) != 1 || notes[0].first != (lineRef{"RIGHT", 2}) || len(notes[0].code) != 1 || notes[0].code[0].Text != "deux" {
 		t.Fatalf("notes: %+v", notes)
 	}
 	lines := strings.Split(screen(m), "\n")

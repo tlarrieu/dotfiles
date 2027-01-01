@@ -1,15 +1,16 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
 	"deck/source"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // claimer: the loader's claims and releases, on a rebuild as the board
@@ -68,7 +69,7 @@ func TestAssignPeekedListedAtOnce(t *testing.T) {
 		if fails {
 			s.replies["linear_save"] = "!no network"
 		}
-		cmd := m.picker.onDone([]pickItem{{label: "Tom Me", value: "me"}})
+		cmd := m.picker.OnDone([]ui.PickItem{{Label: "Tom Me", Value: "me"}})
 		m.picker = nil
 		if c.claimed["INV-90"] == nil {
 			t.Fatal("not claimed")
@@ -114,7 +115,7 @@ func TestAssignClaimsUnlisted(t *testing.T) {
 	r := m.visible[pickKey(t, m, "linear:INV-31")]
 	m.openMembers(r, []string{"u1\tTom Me\tyes", "u2\tBob Durand\t-"})
 	r.Ticket.Assignee = "Bob Durand"
-	drain(m, m.picker.onDone([]pickItem{{label: "Tom Me", value: "me"}}))
+	drain(m, m.picker.OnDone([]ui.PickItem{{Label: "Tom Me", Value: "me"}}))
 	if s.lastOf("linear_save") != `linear_save INV-31 {"assignee":"me"}` || len(c.claimed) != 0 {
 		t.Errorf("listed: saved %q, claimed %v", s.lastOf("linear_save"), c.claimed)
 	}
@@ -134,7 +135,7 @@ func TestUnassignOutAtOnce(t *testing.T) {
 			s.replies["linear_save"] = "!no network"
 		}
 		m.openMembers(r, []string{"u1\tTom Me\tyes", "u2\tBob Durand\t-"})
-		cmd := m.picker.onDone([]pickItem{{label: "No one", value: noOne}})
+		cmd := m.picker.OnDone([]ui.PickItem{{Label: "No one", Value: noOne}})
 		m.picker = nil
 		if !c.released["INV-31"] {
 			t.Fatal("not released")
@@ -161,7 +162,7 @@ func TestUnassignOutAtOnce(t *testing.T) {
 	r := m.visible[pickKey(t, m, board.TicketKey("INV-31"))]
 	r.Ticket.Assignee = "Bob Durand"
 	m.openMembers(r, []string{"u1\tTom Me\tyes", "u2\tBob Durand\t-"})
-	drain(m, m.picker.onDone([]pickItem{{label: "No one", value: noOne}}))
+	drain(m, m.picker.OnDone([]ui.PickItem{{Label: "No one", Value: noOne}}))
 	if len(c.released) != 0 {
 		t.Errorf("Bob's: released %v", c.released)
 	}

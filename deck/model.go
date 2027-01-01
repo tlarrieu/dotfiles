@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"maps"
 	"math"
@@ -15,7 +16,6 @@ import (
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/agentd/wire"
 	"deck/archive"
@@ -25,6 +25,8 @@ import (
 	"deck/settings"
 	"deck/source"
 	"deck/transcript"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 const (
@@ -103,7 +105,7 @@ type model struct {
 	tabSpots  []tabSpot
 	peeks     []*peek    // the links peeked at, the last on top
 	peekOn    *board.Row // the peek's row, while it's drawn or keyed
-	picSpots  []picSpot
+	picSpots  []ui.PicSpot
 	agentPane selectPane // the Agent tab, for the selection
 	picking   *selection // nil: none
 	clicked   struct {   // the last click, and how many there in a row
@@ -172,7 +174,7 @@ type model struct {
 	mode mode
 	// A key waiting for its second (g: gg, gp, g?; z: zz, za; y: yy), else ""
 	chord  string
-	picker *picker
+	picker *ui.Picker
 	pool   *poolView
 	// poolDoing: what a worktrees' action does while it runs (a recreate, a
 	// warm-up), shown under the view's rows, in the bar once closed; told
@@ -183,7 +185,7 @@ type model struct {
 	// When each checkout was last pushed by p
 	pushedAt map[string]time.Time
 	verifies map[string]*verify // by row
-	boxAt    boxSpot            // the text box typed in, as last drawn
+	boxAt    ui.BoxSpot         // the text box typed in, as last drawn
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them: by row key
 	edits map[string][]*rowEdit
@@ -413,7 +415,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	now := time.Now()
 	m := &model{
 		filter: f, search: newSearch(), spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
-			spinner.WithStyle(blue)),
+			spinner.WithStyle(ui.Blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnsBelow: map[string]time.Time{}, spawnPrompts: map[string]string{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
@@ -568,12 +570,12 @@ func (m *model) refilter() {
 // under it, on the first ticket it matches
 func (m *model) typed() {
 	m.refilter()
-	terms := parseTerms(m.filter.Value())
-	if r := m.selected(); m.mode != projectsMode || r == nil || m.filter.Value() == "" || terms.match(r.Search) {
+	terms := ui.ParseTerms(m.filter.Value())
+	if r := m.selected(); m.mode != projectsMode || r == nil || m.filter.Value() == "" || terms.Match(r.Search) {
 		return
 	}
 	for i, r := range m.visible {
-		if i > m.cursor && r.Head == nil && terms.match(r.Search) {
+		if i > m.cursor && r.Head == nil && terms.Match(r.Search) {
 			m.move(i)
 			return
 		}
@@ -605,7 +607,7 @@ func (m *model) listFrom(hold bool, sec string) {
 			keep = there.Key
 		}
 	}
-	typed := parseTerms(m.filter.Value())
+	typed := ui.ParseTerms(m.filter.Value())
 	// The rows a child alone matches under are listed too: under no header,
 	// it wouldn't be drawn
 	shown := map[*board.Row]bool{}
@@ -622,7 +624,7 @@ func (m *model) listFrom(hold bool, sec string) {
 	t := tie(m.rows)
 	m.away = m.awayRows(t)
 	if m.mode == archiveMode {
-		shown = m.groupUp(t, func(r *board.Row) bool { return typed.match(r.Search) })
+		shown = m.groupUp(t, func(r *board.Row) bool { return typed.Match(r.Search) })
 	}
 	for _, r := range m.rows {
 		if m.mode == archiveMode {
@@ -633,7 +635,7 @@ func (m *model) listFrom(hold bool, sec string) {
 		}
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe || r.Leaving > 0 && r.Level.Lit()) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
-			typed.match(r.Search)
+			typed.Match(r.Search)
 		if ok && m.mode != projectsMode && (m.away[r] || m.flat() && m.put(r)) { // the boards show all of theirs
 			if m.put(r) {
 				away = append(away, r)
@@ -684,7 +686,7 @@ func (m *model) listFrom(hold bool, sec string) {
 		}
 		for _, r := range m.rows {
 			if r.Head != nil {
-				shown[r] = full[r.Space] || m.filter.Value() == "" || typed.match(r.Search) ||
+				shown[r] = full[r.Space] || m.filter.Value() == "" || typed.Match(r.Search) ||
 					m.hiddenDone[r.Space]+m.hiddenTaken[r.Space]+m.hiddenOpen[r.Space] > 0
 			}
 		}
@@ -1153,11 +1155,11 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	for _, s := range m.picSpots {
-		if msg.Y == s.y && msg.X >= s.x && msg.X < s.end {
-			if peekOf(s.url) != nil {
-				return tea.Batch(m.openPeek(s.url), func() tea.Msg { return nil })
+		if msg.Y == s.Y && msg.X >= s.X && msg.X < s.End {
+			if peekOf(s.Url) != nil {
+				return tea.Batch(m.openPeek(s.Url), func() tea.Msg { return nil })
 			}
-			return m.browse(s.url, s.url)
+			return m.browse(s.Url, s.Url)
 		}
 	}
 	return nil
@@ -1335,7 +1337,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gen++
 	}
 	switch msg.(type) {
-	case palette, codeMsg, picMsg, tea.WindowSizeMsg: // the colors, the images, a cell's size: all that's drawn with them
+	case ui.Palette, ui.CodeMsg, ui.PicMsg, tea.WindowSizeMsg: // the colors, the images, a cell's size: all that's drawn with them
 		m.paints++
 	}
 	switch msg := msg.(type) {
@@ -1353,9 +1355,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.poolUpdate(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		if pics.on { // the font's size changed, maybe: the images' sizes with it
-			measureCells()
-			forgetRenders()
+		if ui.Pics.On { // the font's size changed, maybe: the images' sizes with it
+			ui.MeasureCells()
+			ui.ForgetRenders()
 		}
 		// Sized (the pane shown, or not): the details fetched at once, not
 		// on the first second
@@ -1367,28 +1369,28 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snoozeOver()
 		m.flushSeen()
 		m.flushLevels()
-		return m, tea.Batch(clock(), lingered, m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
+		return m, tea.Batch(clock(), lingered, m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), ui.FetchPics(),
 			m.dutyOver(), m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew(), m.rowsBehind())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
-	case picsWantedMsg:
-		return m, fetchPics()
+	case ui.PicsWantedMsg:
+		return m, ui.FetchPics()
 	case dirtyMsg:
 		return m, m.gotDirty(msg)
 	case countedMsg:
 		return m, m.gotCounted(msg)
 	case runningMsg:
 		m.gotRunning(msg)
-	case codeWantedMsg:
-		return m, fetchCode()
-	case codeMsg:
-		gotCode(msg)
-		return m, fetchCode() // those wanted meanwhile
+	case ui.CodeWantedMsg:
+		return m, ui.FetchCode()
+	case ui.CodeMsg:
+		ui.GotCode(msg)
+		return m, ui.FetchCode() // those wanted meanwhile
 	case nextMsg:
 		return m, m.goNext(msg.top)
-	case picMsg:
-		gotPic(msg)
+	case ui.PicMsg:
+		ui.GotPic(msg)
 	case answerSentMsg:
 		m.gotAnswerSent(msg)
 	case projectMsg:
@@ -1437,13 +1439,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.prefetchDetails()
 	case spawnMsg:
 		m.gotSpawn(msg)
-	case imageMsg:
+	case ui.ImageMsg:
 		if m.ask != nil {
-			m.ask.addImage(msg.path)
+			m.ask.addImage(msg.Path)
 		}
-	case imageErrMsg:
-		m.failed("%s", msg.err)
-	case pasteTextMsg: // no image: the input pastes the clipboard's text
+	case ui.ImageErrMsg:
+		m.failed("%s", msg.Err)
+	case ui.PasteTextMsg: // no image: the input pastes the clipboard's text
 		if m.ask != nil {
 			return m, m.ask.update(tea.KeyMsg{Type: tea.KeyCtrlV})
 		}
@@ -1460,10 +1462,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case notesMsg:
 		m.notes = msg
 		return m, m.reload // the flags they tell to enable
-	case palette:
-		msg.apply()
-		forgetRenders()
-		forgetCode()
+	case ui.Palette:
+		msg.Apply()
+		ui.ForgetRenders()
+		ui.ForgetCode()
 	case touchedMsg:
 		return m, m.gotTouched(msg)
 	case settingsMsg:

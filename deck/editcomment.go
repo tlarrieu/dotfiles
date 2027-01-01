@@ -1,13 +1,14 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // Edits a comment of mine in its place, drafts of a pending review too. Enter
@@ -16,7 +17,7 @@ import (
 func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea.Cmd {
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
-	a.lead = dim.Render("edit on ")
+	a.lead = ui.Dim.Render("edit on ")
 	a.input.SetValue(mine.body)
 	m.talkBoxed(a, r, key, true, mine.body)
 	people, read := m.mentionsFor(r)

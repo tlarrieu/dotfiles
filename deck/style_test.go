@@ -1,13 +1,11 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestCountGlyph(t *testing.T) {
@@ -29,12 +27,12 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gSuccess", gSuccess, 0xF05E1},
 		{"gNvim", gNvim, 0xF36F},
 		{"gVerify", gVerify, 0xF0D9A},
-		{"gBullet", gBullet, 0xF5EE},
-		{"gBulletTie", gBulletTie, 0xF5F6},
-		{"gBulletEnd", gBulletEnd, 0xF5F2},
-		{"gBulletBend", gBulletBend, 0xF5FE},
-		{"gBulletLast", gBulletLast, 0xF5F8},
-		{"gBulletOn", gBulletOn, 0xF5FA},
+		{"gBullet", ui.GlyphBullet, 0xF5EE},
+		{"gBulletTie", ui.GlyphBulletTie, 0xF5F6},
+		{"gBulletEnd", ui.GlyphBulletEnd, 0xF5F2},
+		{"gBulletBend", ui.GlyphBulletBend, 0xF5FE},
+		{"gBulletLast", ui.GlyphBulletLast, 0xF5F8},
+		{"gBulletOn", ui.GlyphBulletOn, 0xF5FA},
 		{"gSearch", gSearch, 0xF0349},
 		{"gMention", gMention, 0xF0065},
 		{"gLeaving", gLeaving, 0xF051B},
@@ -42,12 +40,12 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gHealth", gHealth, 0xF05F6},
 		{"gPaused", gPaused, 0xF03E4},
 		{"gSending", gSending, 0xF1165},
-		{"gNote", gNote, 0xF449},
+		{"gNote", ui.GlyphNote, 0xF449},
 		{"gAnnotation", gAnnotation, 0xEB26},
-		{"gTip", gTip, 0xF400},
-		{"gImportant", gImportant, 0xF50A},
-		{"gWarning", gWarning, 0xF421},
-		{"gCaution", gCaution, 0xF46E},
+		{"gTip", ui.GlyphTip, 0xF400},
+		{"gImportant", ui.GlyphImportant, 0xF50A},
+		{"gWarning", ui.GlyphWarning, 0xF421},
+		{"gCaution", ui.GlyphCaution, 0xF46E},
 		{"gFailure", gFailure, 0xF015A},
 		{"gCanceled", gCanceled, 0xF073A},
 		{"gSkipped", gSkipped, 0xEC6A},
@@ -68,8 +66,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gNoiseHidden", gNoiseHidden, 0xF0613},
 		{"gViewed", gViewed, 0xF0D05},
 		{"gNextFile", gNextFile, 0xF090},
-		{"gHexagonChecked", gHexagonChecked, 0xF0058},
-		{"gTelescope", gTelescope, 0xE209},
+		{"gHexagonChecked", ui.GlyphHexagonChecked, 0xF0058},
+		{"gTelescope", ui.GlyphTelescope, 0xE209},
 		{"gWorktree", gWorktree, 0xEC7E},
 		{"gModeNormal", gModeNormal, 0xF0E7B},
 		{"gModeInsert", gModeInsert, 0xF03EA},
@@ -87,8 +85,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"sepLeft", sepLeft, 0xE0BE},
 		{"sepThinRight", sepThinRight, 0xE0BF},
 		{"sepThin", sepThin, 0xE0BD},
-		{"gHexagon", gHexagon, 0xF02D9},
-		{"gHexagonOn", gHexagonOn, 0xF0AC8},
+		{"gHexagon", ui.GlyphHexagon, 0xF02D9},
+		{"gHexagonOn", ui.GlyphHexagonOn, 0xF0AC8},
 		{"gHunk", gHunk, 0xF0DA},
 		{"gReviewRequired", gReviewRequired, 0xF06D0},
 		{"gCodeOwner", gCodeOwner, 0xF0A12},
@@ -112,7 +110,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gThread", gThread, 0xEC37},
 		{"gStack", gStack, 0xF0328},
 		{"gComment", gComment, 0xEA6B},
-		{"gPaperclip", gPaperclip, 0xF03E2},
+		{"gPaperclip", ui.GlyphPaperclip, 0xF03E2},
 		{"gReply", gReply, 0xF0F20},
 		{"gDraftComment", gDraftComment, 0xEA73},
 		{"gMain", gMain, 0xEC43},
@@ -178,13 +176,13 @@ func TestGlyphsPinned(t *testing.T) {
 		}
 	}
 	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabActivity: 0xF0CA2, tabDiff: 0xF0CA4, tabNew: 0xF0CA4, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on
-		if r := []rune(tabKeys[tab].glyph); len(r) != 1 || r[0] != want {
-			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].glyph, want)
+		if r := []rune(tabKeys[tab].Glyph); len(r) != 1 || r[0] != want {
+			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].Glyph, want)
 		}
 	}
-	for i, d := range pickDigits { // a small picker's numbers: md numeric 1 on
-		if want := rune(0xF0B3A + i); []rune(d.glyph)[0] != want {
-			t.Errorf("pickDigits[%d]: %U, want %U", i, []rune(d.glyph)[0], want)
+	for i, d := range ui.PickDigits { // a small picker's numbers: md numeric 1 on
+		if want := rune(0xF0B3A + i); []rune(d.Glyph)[0] != want {
+			t.Errorf("pickDigits[%d]: %U, want %U", i, []rune(d.Glyph)[0], want)
 		}
 	}
 }
@@ -193,30 +191,6 @@ func TestGlyphsPinned(t *testing.T) {
 func TestSpinFrames(t *testing.T) {
 	if want := []string{"󰫃 ", "󰫄 ", "󰫅 ", "󰫆 ", "󰫇 ", "󰫈 "}; !slices.Equal(spinFrames, want) {
 		t.Errorf("frames %q, want %q", spinFrames, want)
-	}
-}
-
-// cut and cutLeft stay within the width, an ellipsis for what's left out,
-// each style closed so what follows isn't in it; a long line at once.
-func TestCut(t *testing.T) {
-	colorsOn(t, termenv.TrueColor)
-	s := cyan.Render("someone-with-a-long-name") + dim.Render(" · 2h ago")
-	for name, got := range map[string]string{"cut": cut(s, 20), "cutLeft": cutLeft(s, 20)} {
-		if w(got) != 20 || !strings.Contains(got, "…") || !strings.HasSuffix(got, "\x1b[0m") {
-			t.Errorf("%s: %q, width %d", name, got, w(got))
-		}
-	}
-	if got := ansi.Strip(cutLeft("app/models/money.rb", 10)); got != "…/money.rb" {
-		t.Errorf("cutLeft: %q", got)
-	}
-	if cut("short", 10) != "short" || cut("x", 0) != "" {
-		t.Error("cut: short, or no room")
-	}
-	start := time.Now()
-	cut(strings.Repeat("x", 80000), 70)
-	cutLeft(strings.Repeat("x", 80000), 70)
-	if took := time.Since(start); took > 100*time.Millisecond {
-		t.Errorf("80 KB cut in %s", took)
 	}
 }
 

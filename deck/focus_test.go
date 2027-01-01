@@ -1,14 +1,14 @@
 package main
 
 import (
+	"deck/settings"
+	"deck/ui"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-
-	"deck/settings"
 )
 
 // focusModel: the demo, its pull request's Code tab full screen on diff
@@ -287,7 +287,7 @@ func TestFocusPicker(t *testing.T) {
 	m.gen++
 	_ = m.View()
 	press(m, "ctrl+t")
-	if m.picker == nil || len(m.picker.items) != 4 || !strings.Contains(m.picker.items[3].glyph, "(noise)") {
+	if m.picker == nil || len(m.picker.Items) != 4 || !strings.Contains(m.picker.Items[3].Glyph, "(noise)") {
 		t.Fatalf("no picker of all of them: %+v", m.picker)
 	}
 	typed(m, "f3")
@@ -306,15 +306,15 @@ func TestFocusPicker(t *testing.T) {
 	drawn(m, "ctrl+p", "w")
 	press(m, "ctrl+t")
 	var got []string
-	for _, it := range m.picker.items {
-		got = append(got, strings.TrimSpace(ansi.Strip(it.glyph)+it.label+" "+it.note))
+	for _, it := range m.picker.Items {
+		got = append(got, strings.TrimSpace(ansi.Strip(it.Glyph)+it.Label+" "+it.Note))
 	}
 	rb, png := fileKinds[".rb"].glyph+" ", fileKinds[".png"].glyph+" "
 	want := []string{rb + "f1.rb", rb + "f2.rb", rb + "(viewed) f3.rb", png + "(noise) logo.png"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("items %q, want %q", got, want)
 	}
-	if sel := m.picker.items[m.picker.sel].value; sel != shownFile(t, m) {
+	if sel := m.picker.Items[m.picker.Sel].Value; sel != shownFile(t, m) {
 		t.Errorf("not on the file shown (%s): %s", shownFile(t, m), sel)
 	}
 }
@@ -371,7 +371,7 @@ func TestFocusPickerRows(t *testing.T) {
 	press(m, "ctrl+t")
 	view := ansi.Strip(m.viewPicker(150))
 	rb, md := fileKinds[".rb"].glyph, fileKinds[".md"].glyph
-	for _, row := range []string{gHexagonOn + " " + md + " README.md\n", gHexagon + " " + rb + " rate.rb lib\n", gHexagon + " " + rb + " (viewed) invoice.rb app/models"} {
+	for _, row := range []string{ui.GlyphHexagonOn + " " + md + " README.md\n", ui.GlyphHexagon + " " + rb + " rate.rb lib\n", ui.GlyphHexagon + " " + rb + " (viewed) invoice.rb app/models"} {
 		if !strings.Contains(strings.ReplaceAll(view, " \n", "\n"), strings.TrimSuffix(row, "\n")) {
 			t.Errorf("no %q:\n%s", row, view)
 		}
@@ -395,7 +395,7 @@ func TestPickFileBeside(t *testing.T) {
 	}
 	drain(m, m.fetchDetails())
 	_ = m.View()
-	if m.picker == nil || len(m.picker.items) != 3 {
+	if m.picker == nil || len(m.picker.Items) != 3 {
 		t.Fatalf("no picker once drawn: %+v (%q)", m.picker, m.note)
 	}
 	typed(m, "f3")
@@ -405,7 +405,7 @@ func TestPickFileBeside(t *testing.T) {
 		t.Fatalf("not on f3, beside the list (atop %d, full %v)", at, m.full())
 	}
 	press(m, "ctrl+t")
-	if m.picker == nil || m.picker.items[m.picker.sel].value != "f3.rb" {
+	if m.picker == nil || m.picker.Items[m.picker.Sel].Value != "f3.rb" {
 		t.Errorf("not on the file atop: %+v", m.picker)
 	}
 }

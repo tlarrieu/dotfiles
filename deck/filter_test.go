@@ -1,30 +1,13 @@
 package main
 
 import (
+	"deck/ui"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 )
-
-func TestTerms(t *testing.T) {
-	const text = "#12\nacme/api\nround the totals\n:review\n:agent"
-	for typed, want := range map[string]bool{
-		"": true, "!": true, "^": true, "$": true, "!^": true, "^$": true,
-		"round totals": true, "round missing": false, "!missing": true, "!totals": false, "ROUND": true,
-		"^round": true, "^totals": false, "totals$": true, "round$": false, "^#12$": true, "^#1$": false,
-		"!^totals": true, "!^round": false, "!round$": true, "!totals$": false, "!^:review$": false, "!^:rev$": true,
-		"^api": false, "api$": true, "round !^:local": true,
-	} {
-		if got := parseTerms(typed).match(text); got != want {
-			t.Errorf("%q: %v", typed, got)
-		}
-	}
-	if lit := parseTerms("^Round !not totals$ ^x$").lit(); !slices.Equal(lit, []string{"round", "totals", "x"}) {
-		t.Errorf("lit: %q", lit)
-	}
-}
 
 // ctrl+f takes them as the pickers do; what's left out isn't lit
 func TestFilterTerms(t *testing.T) {
@@ -64,17 +47,17 @@ func TestTermsHint(t *testing.T) {
 	for _, key := range []string{"ctrl+f", "a"} {
 		pick(t, m, "#4127")
 		press(m, key)
-		if v := screen(m); !strings.Contains(v, termsHint) {
+		if v := screen(m); !strings.Contains(v, ui.TermsHint) {
 			t.Errorf("%s: no hint:\n%s", key, v)
 		}
 		typed(m, "x")
-		if strings.Contains(screen(m), termsHint) {
+		if strings.Contains(screen(m), ui.TermsHint) {
 			t.Errorf("%s: hint kept, typing", key)
 		}
 		press(m, "esc")
 	}
 	press(m, "é")
-	if !m.search.typing || strings.Contains(screen(m), termsHint) {
+	if !m.search.typing || strings.Contains(screen(m), ui.TermsHint) {
 		t.Error("the search's: told")
 	}
 }

@@ -1,16 +1,17 @@
 package main
 
 import (
+	"deck/ui"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
+	"deck/transcript"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
-
-	"deck/transcript"
 )
 
 const longLine = "go test ./track -run TestSomethingWithAVeryLongName -count=1 | tail -20"
@@ -40,8 +41,8 @@ func TestCopiedText(t *testing.T) {
 		for _, width := range []int{34, 50, 90} {
 			_, _, card := renderTurns(entries, width, turnsView{})
 			for i, l := range card {
-				if w(l) != width {
-					t.Errorf("%d wide: line %d: %d: %q", width, i, w(l), ansi.Strip(l))
+				if ui.Width(l) != width {
+					t.Errorf("%d wide: line %d: %d: %q", width, i, ui.Width(l), ansi.Strip(l))
 				}
 			}
 			p := selectPane{lines: card}
@@ -50,7 +51,7 @@ func TestCopiedText(t *testing.T) {
 			if want := "Why does it fail, and since when does it? Look\n  at the logs    first\n\n" + copiedPlain; got != want {
 				t.Errorf("%d wide:\n%s\nwant:\n%s", width, got, want)
 			}
-			if left := strings.Join(uncopied(card), ""); strings.Contains(left, copyMark) {
+			if left := strings.Join(ui.Uncopied(card), ""); strings.Contains(left, ui.CopyMark) {
 				t.Errorf("marks left: %q", left)
 			}
 		}
@@ -92,7 +93,7 @@ func textAt(t *testing.T, m *model, text string) (x, y int) {
 	t.Helper()
 	for y, l := range strings.Split(screen(m), "\n") {
 		if i := strings.Index(l, text); i >= 0 {
-			return w(l[:i]), y
+			return ui.Width(l[:i]), y
 		}
 	}
 	t.Fatalf("no %q on:\n%s", text, screen(m))
@@ -179,7 +180,7 @@ func TestSelect(t *testing.T) {
 	if m.picking != nil {
 		t.Error("a key: still lit")
 	}
-	if strings.Contains(m.View(), copyMark) {
+	if strings.Contains(m.View(), ui.CopyMark) {
 		t.Error("marks shown")
 	}
 }
@@ -272,15 +273,15 @@ func TestCopiedTools(t *testing.T) {
 		_, _, card := renderTurns(entries, 50, turnsView{open: open})
 		p := selectPane{lines: card}
 		for i, l := range card {
-			switch c := copiedOf(l); {
+			switch c := ui.CopiedOf(l); {
 			case strings.Contains(l, "grep"):
 				if got := p.text(spot{i, 0}, spot{i, 50}); got != "Bash "+command {
 					t.Errorf("open %v, all: %q", open, got)
 				}
-				if got := p.text(spot{i, c.at + 5}, spot{i, 50}); got != command[5:] {
+				if got := p.text(spot{i, c.At + 5}, spot{i, 50}); got != command[5:] {
 					t.Errorf("open %v, from its middle: %q", open, got)
 				}
-				if got := p.text(spot{i, 0}, spot{i, c.at + 4}); got != "Bash grep" {
+				if got := p.text(spot{i, 0}, spot{i, c.At + 4}); got != "Bash grep" {
 					t.Errorf("open %v, its start: %q", open, got)
 				}
 			case strings.Contains(l, "a result"):

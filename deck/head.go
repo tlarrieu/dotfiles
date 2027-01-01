@@ -2,17 +2,18 @@ package main
 
 import (
 	"cmp"
+	"deck/ui"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-
 	"deck/board"
 	"deck/clean"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // The rows heading the projects' view's sections: a Linear project, a team's
@@ -54,13 +55,13 @@ func projectFace(s board.Space) string {
 func healthSaid(health string) (string, lipgloss.Style) {
 	switch health {
 	case "onTrack":
-		return "on track", green
+		return "on track", ui.Green
 	case "atRisk":
-		return "at risk", yellow
+		return "at risk", ui.Yellow
 	case "offTrack":
-		return "off track", red
+		return "off track", ui.Red
 	}
-	return health, dim
+	return health, ui.Dim
 }
 
 // projectDetail: its page; its updates (their comments their replies) and
@@ -220,7 +221,7 @@ func (m *model) projectTab(r *board.Row, d *projectDetail, width int) []string {
 		var stones, linked []string
 		names := 0
 		for _, ms := range p.Milestones {
-			names = max(names, w(ms.Name))
+			names = max(names, ui.Width(ms.Name))
 		}
 		for _, ms := range p.Milestones {
 			face := map[string]string{"done": "TICKET_COMPLETED", "next": "TICKET_STARTED"}[ms.Status]
@@ -229,32 +230,32 @@ func (m *model) projectTab(r *board.Row, d *projectDetail, width int) []string {
 				f = faces["TICKET_UNSTARTED"]
 			}
 			told := "  " + progressMark(ms.Progress) + " "
-			due := span{}
+			due := ui.Span{}
 			if at, err := time.ParseInLocation("2006-01-02", ms.TargetDate, time.Local); err == nil {
-				style := dim
+				style := ui.Dim
 				if ms.Status != "done" {
-					style = dueStyle(at, m.now, dim)
+					style = dueStyle(at, m.now, ui.Dim)
 				}
-				due = span{"  " + gDue + " " + at.Format("Jan 2"), style, ""}
+				due = ui.Span{Text: "  " + gDue + " " + at.Format("Jan 2"), Style: style, Url: ""}
 			}
-			room := max(min(names, inner-3-w(told)-w("  "+gDue+" Jan 02")), 1)
-			name := pad(hyperlink(plain().Render(cut(ms.Name, room)), ms.URL), room)
-			stones = append(stones, cut(f.style.Render(f.glyph+" ")+" "+name+f.style.Render(told)+due.style.Render(due.text), inner))
+			room := max(min(names, inner-3-ui.Width(told)-ui.Width("  "+gDue+" Jan 02")), 1)
+			name := ui.Pad(ui.Hyperlink(ui.Plain().Render(ui.Cut(ms.Name, room)), ms.URL), room)
+			stones = append(stones, ui.Cut(f.style.Render(f.glyph+" ")+" "+name+f.style.Render(told)+due.Style.Render(due.Text), inner))
 		}
 		for _, l := range append(slices.Clone(p.Documents), p.Links...) {
-			linked = append(linked, dim.Render(gPaperclip+" ")+" "+hyperlink(plain().Render(cut(cmp.Or(l.Title, l.URL), max(inner-3, 1))), l.URL))
+			linked = append(linked, ui.Dim.Render(ui.GlyphPaperclip+" ")+" "+ui.Hyperlink(ui.Plain().Render(ui.Cut(cmp.Or(l.Title, l.URL), max(inner-3, 1))), l.URL))
 		}
 		if p.Description != "" {
-			part(wrap(p.Description, inner, soft))
+			part(ui.Wrap(p.Description, inner, ui.Soft))
 		}
 		part(titled("Milestones", stones))
 		part(titled("Documents and links", linked))
 	}
 	part(m.countTickets(s.Key, inner))
 	if state == nil {
-		desc := []string{dim.Render("No description")}
+		desc := []string{ui.Dim.Render("No description")}
 		if text := strings.TrimSpace(d.Project.Content); text != "" {
-			desc = markdown(text, inner, plain())
+			desc = ui.Markdown(text, inner, ui.Plain())
 		}
 		part(desc)
 	}
@@ -262,7 +263,7 @@ func (m *model) projectTab(r *board.Row, d *projectDetail, width int) []string {
 }
 
 // progressSlices: a hexagon by sixths done: none, one…, all
-var progressSlices = [...]string{gHexagon, "󰫃", "󰫄", "󰫅", "󰫆", "󰫇", gHexagonOn}
+var progressSlices = [...]string{ui.GlyphHexagon, "󰫃", "󰫄", "󰫅", "󰫆", "󰫇", ui.GlyphHexagonOn}
 
 // progressMark: some done shows, and full is all done only
 func progressMark(pct int) string {
@@ -282,18 +283,18 @@ func titled(name string, lines []string) []string {
 	if lines == nil {
 		return nil
 	}
-	return append([]string{dim.Bold(true).Render(name)}, lines...)
+	return append([]string{ui.Dim.Bold(true).Render(name)}, lines...)
 }
 
 func (m *model) projectFacts(r *board.Row, d *projectDetail, inner int) []string {
 	s := r.Head
 	var head []string
-	bar := plain()
+	bar := ui.Plain()
 	if f, ok := faces[projectFace(*s)]; ok {
 		bar = f.style
 		head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(strings.ToLower(s.State)))
 	} else if s.State != "" {
-		head = append(head, plain().Render(strings.ToLower(s.State)))
+		head = append(head, ui.Plain().Render(strings.ToLower(s.State)))
 	}
 	if s.Progress >= 0 {
 		head = append(head, bar.Render(progressMark(s.Progress)+" "))
@@ -303,19 +304,19 @@ func (m *model) projectFacts(r *board.Row, d *projectDetail, inner int) []string
 	}
 	switch s.Lead {
 	case "":
-		head = append(head, dim.Render(gUnassigned+" "))
+		head = append(head, ui.Dim.Render(gUnassigned+" "))
 	case "me":
-		head = append(head, accent.Render(gAssignee+" me"))
+		head = append(head, ui.Accent.Render(gAssignee+" me"))
 	default:
-		head = append(head, dim.Render(gAssignee+" ")+plain().Render(s.Lead))
+		head = append(head, ui.Dim.Render(gAssignee+" ")+ui.Plain().Render(s.Lead))
 	}
 	if said, style := healthSaid(s.Health); said != "" {
 		head = append(head, style.Render(said))
 	}
 	if d != nil && len(d.Project.Labels) > 0 {
-		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(d.Project.Labels, ", ")))
+		head = append(head, ui.Dim.Render(gLabel+" ")+ui.Plain().Render(strings.Join(d.Project.Labels, ", ")))
 	}
-	out := []string{cut(strings.Join(head, dim.Render(" · ")), inner)}
+	out := []string{ui.Cut(strings.Join(head, ui.Dim.Render(" · ")), inner)}
 	var where, when facts
 	if s.Teams != "" {
 		where.add(val(s.Teams))
@@ -332,15 +333,15 @@ func (m *model) projectFacts(r *board.Row, d *projectDetail, inner int) []string
 		}
 	}
 	if !s.Due.IsZero() {
-		style := plain()
+		style := ui.Plain()
 		if s.Type != "completed" && s.Type != "canceled" {
 			style = dueStyle(s.Due, m.now, style)
 		}
-		when.add(lab("due "), span{s.Due.Format("Jan 2, 2006"), style, ""})
+		when.add(lab("due "), ui.Span{Text: s.Due.Format("Jan 2, 2006"), Style: style, Url: ""})
 	}
 	for _, f := range []facts{where, when} {
 		if len(f) > 0 {
-			out = append(out, mdWrap(f, inner, "", "")...)
+			out = append(out, ui.MdWrap(f, inner, "", "")...)
 		}
 	}
 	return out
@@ -377,22 +378,22 @@ func (m *model) countTickets(space string, width int) []string {
 		}
 	}
 	if len(all) == 0 {
-		return []string{dim.Render("No open ticket")}
+		return []string{ui.Dim.Render("No open ticket")}
 	}
 	slices.SortStableFunc(all, func(a, b *status) int {
 		return cmp.Or(slices.Compare(a.rank[:], b.rank[:]), strings.Compare(a.name, b.name))
 	})
 	wide, most := 0, 0
 	for _, s := range all {
-		wide, most = max(wide, w(s.name)), max(most, len(itoa(s.n)))
+		wide, most = max(wide, ui.Width(s.name)), max(most, len(itoa(s.n)))
 	}
 	out := titled("Tickets", []string{})
 	for _, s := range all {
 		f := faces[s.face]
-		out = append(out, cut(f.style.Render(f.glyph+" ")+" "+pad(plain().Render(s.name), wide)+"  "+plain().Render(fmt.Sprintf("%*d", most, s.n)), width))
+		out = append(out, ui.Cut(f.style.Render(f.glyph+" ")+" "+ui.Pad(ui.Plain().Render(s.name), wide)+"  "+ui.Plain().Render(fmt.Sprintf("%*d", most, s.n)), width))
 	}
 	if cycle > 0 {
-		out = append(out, "", cut(dim.Render("current cycle: ")+plain().Render(plural(cycle, "ticket"))+dim.Render(fmt.Sprintf(", %d closed", over)), width))
+		out = append(out, "", ui.Cut(ui.Dim.Render("current cycle: ")+ui.Plain().Render(ui.Plural(cycle, "ticket"))+ui.Dim.Render(fmt.Sprintf(", %d closed", over)), width))
 	}
 	return out
 }
@@ -403,7 +404,7 @@ func (m *model) countTickets(space string, width int) []string {
 func (m *model) headFacts(r *board.Row) []string {
 	marks := m.marks(r, false, plainly, 0)
 	if m.noteOf(r) != "" {
-		marks = dim.Render(gAnnotation+" ") + marks
+		marks = ui.Dim.Render(gAnnotation+" ") + marks
 	}
 	if m.syncing[syncKey(r)] > 0 {
 		marks = m.spin.View() + marks
@@ -414,7 +415,7 @@ func (m *model) headFacts(r *board.Row) []string {
 	}
 	if s.Type == "completed" || s.Type == "canceled" {
 		if s.Duty || s.Pinned { // that glyph in its status's place
-			return []string{marks, bandDim.Render(strings.ToLower(s.State) + " ")}
+			return []string{marks, ui.BandDim.Render(strings.ToLower(s.State) + " ")}
 		}
 		return []string{marks}
 	}
@@ -423,10 +424,10 @@ func (m *model) headFacts(r *board.Row) []string {
 		health = style.Render(said) + "  "
 	}
 	if s.Progress >= 0 {
-		progress = bandDim.Render(progressMark(s.Progress) + " ")
+		progress = ui.BandDim.Render(progressMark(s.Progress) + " ")
 	}
 	if !s.Due.IsZero() {
-		style := dueStyle(s.Due, m.now, bandDim)
+		style := dueStyle(s.Due, m.now, ui.BandDim)
 		due = style.Render(fmt.Sprintf("%s %s ", gDue, s.Due.Format("Jan 02")))
 	}
 	return []string{marks, health, due, progress}
@@ -435,7 +436,7 @@ func (m *model) headFacts(r *board.Row) []string {
 // fitted: the parts that fit in room, the last ones left out first
 func fitted(parts []string, room int) string {
 	for ; len(parts) > 0; parts = parts[:len(parts)-1] {
-		if s := strings.Join(parts, ""); w(s) <= room {
+		if s := strings.Join(parts, ""); ui.Width(s) <= room {
 			return s
 		}
 	}
@@ -457,7 +458,7 @@ func (m *model) editSpace(k string, r *board.Row) tea.Cmd {
 		return m.withList(r, "members", "members", m.openLeads)
 	case "l":
 		if d := m.projects[r.Key]; d == nil || !d.has() {
-			m.say("%s: not fetched yet", cut(r.Head.Name, 40))
+			m.say("%s: not fetched yet", ui.Cut(r.Head.Name, 40))
 			return nil
 		}
 		return m.withList(r, "project_labels", "labels", m.openProjectLabels)
@@ -471,7 +472,7 @@ func (m *model) editSpace(k string, r *board.Row) tea.Cmd {
 }
 
 func (m *model) openProjectStates(r *board.Row, lines []string) {
-	var items []pickItem
+	var items []ui.PickItem
 	types, sel := map[string]string{}, 0
 	for _, l := range lines {
 		f := strings.Split(l, "\t") // id, name, type
@@ -479,35 +480,35 @@ func (m *model) openProjectStates(r *board.Row, lines []string) {
 			continue
 		}
 		types[f[0]] = f[2]
-		it := pickItem{label: f[1], value: f[0], glyph: faceGlyph(projectFace(board.Space{State: f[1], Type: f[2]}))}
+		it := ui.PickItem{Label: f[1], Value: f[0], Glyph: faceGlyph(projectFace(board.Space{State: f[1], Type: f[2]}))}
 		if f[1] == r.Head.State {
-			it.note, sel = "now", len(items)
+			it.Note, sel = "now", len(items)
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.note == "now" {
+		if to.Note == "now" {
 			return nil
 		}
-		return m.saveLinear(r, to.label+" now", map[string]any{"status": to.value}, func(r *board.Row) {
-			r.Head.State, r.Head.Type = to.label, types[to.value]
+		return m.saveLinear(r, to.Label+" now", map[string]any{"status": to.Value}, func(r *board.Row) {
+			r.Head.State, r.Head.Type = to.Label, types[to.Value]
 		})
-	}).fixedChoices()
-	m.picker.sel = sel
+	}).FixedChoices()
+	m.picker.Sel = sel
 }
 
 func (m *model) openLeads(r *board.Row, lines []string) {
-	m.picker = newPicker(r, headed("lead on ", rowRef(r)), memberItems(lines, r.Head.Lead, false), false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("lead on ", rowRef(r)), memberItems(lines, r.Head.Lead, false), false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		var lead any = to.value // an id, "me"; No one: null
-		name, done := to.label, "led by "+to.label+" now"
+		var lead any = to.Value // an id, "me"; No one: null
+		name, done := to.Label, "led by "+to.Label+" now"
 		switch {
-		case to.note == "assigned":
+		case to.Note == "assigned":
 			return nil
-		case to.value == noOne:
+		case to.Value == noOne:
 			lead, name, done = nil, "", "no lead now"
-		case to.value == "me":
+		case to.Value == "me":
 			name, done = "me", "led by me now"
 		}
 		return m.saveLinear(r, done, map[string]any{"lead": lead}, func(r *board.Row) { r.Head.Lead = name })
@@ -520,30 +521,30 @@ func (m *model) openProjectLabels(r *board.Row, lines []string) {
 	for _, l := range d.Project.Labels {
 		had[l] = true
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	for _, l := range lines {
 		if id, name, ok := strings.Cut(l, "\t"); ok && !listed[name] {
 			listed[name] = true
-			items = append(items, pickItem{label: name, value: id, checked: had[name]})
+			items = append(items, ui.PickItem{Label: name, Value: id, Checked: had[name]})
 		}
 	}
 	for _, l := range d.Project.Labels { // another team's, say
 		if !listed[l] {
-			items = append(items, pickItem{label: l, checked: true})
+			items = append(items, ui.PickItem{Label: l, Checked: true})
 		}
 	}
 	if len(items) == 0 {
 		m.say("No label for projects in %s", linearTeam(r))
 		return
 	}
-	m.picker = newPicker(r, headed("labels on ", rowRef(r)), items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("labels on ", rowRef(r)), items, true, func(chosen []ui.PickItem) tea.Cmd {
 		now := map[string]bool{}
 		var keep, add, ids, remove []string
 		for _, it := range chosen {
-			now[it.label] = true
-			keep = append(keep, it.label)
-			if !had[it.label] {
-				add, ids = append(add, it.label), append(ids, it.value)
+			now[it.Label] = true
+			keep = append(keep, it.Label)
+			if !had[it.Label] {
+				add, ids = append(add, it.Label), append(ids, it.Value)
 			}
 		}
 		for _, l := range d.Project.Labels {
@@ -576,7 +577,7 @@ func (m *model) describeProject(r *board.Row) tea.Cmd {
 		return nil
 	}
 	if d == nil || !d.has() {
-		m.say("%s: not fetched yet", cut(r.Head.Name, 40))
+		m.say("%s: not fetched yet", ui.Cut(r.Head.Name, 40))
 		return nil
 	}
 	id, title, body := r.Head.ID, cmp.Or(d.Project.Name, r.Head.Name), d.Project.Content
@@ -594,7 +595,7 @@ func (m *model) describeProject(r *board.Row) tea.Cmd {
 		apply := func(t, b string) func() {
 			return func() { d.Project.Name, d.Project.Content = t, b }
 		}
-		return m.describeSave(r, cut(title, 40), t, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
+		return m.describeSave(r, ui.Cut(title, 40), t, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
 	})
 }
 
@@ -606,24 +607,24 @@ func (m *model) updateProject(r *board.Row) tea.Cmd {
 		m.say("A team's board: no status to update")
 		return nil
 	}
-	var items []pickItem
+	var items []ui.PickItem
 	sel := 0
 	for i, h := range healths {
 		said, style := healthSaid(h)
-		it := pickItem{label: strings.ToUpper(said[:1]) + said[1:], value: h, glyph: style.Render(gHealth + " ")}
+		it := ui.PickItem{Label: strings.ToUpper(said[:1]) + said[1:], Value: h, Glyph: style.Render(gHealth + " ")}
 		if h == r.Head.Health {
-			it.note, sel = "now", i
+			it.Note, sel = "now", i
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, headed("status update on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
-		health, key := chosen[0].value, "update\x00"+r.Key
+	m.picker = newPicker(r, headed("status update on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
+		health, key := chosen[0].Value, "update\x00"+r.Key
 		cmd := m.openText(rowRef(r), "a status update, in markdown", func(text string) tea.Cmd {
 			sh := m.sh
 			edit := func(r *board.Row) { r.Head.Health = health }
 			unedit := m.editNow(syncKey(r), edit)
 			return m.workOn(r, func() tea.Msg {
-				what := cut(r.Head.Name, 40)
+				what := ui.Cut(r.Head.Name, 40)
 				if out, err := sh("linear_update_project", r.Head.ID, health, text); err != nil {
 					return doneMsg{note: what + ": update not posted (v again: back to it): " + whyOf(out, err), failed: true,
 						undo: func() { unedit(); m.leave(key, leftText{text: text}) }}
@@ -631,14 +632,14 @@ func (m *model) updateProject(r *board.Row) tea.Cmd {
 				return doneMsg{note: what + ": update posted", rerun: commentTrackers(r), edit: edit, shown: true}
 			})
 		})
-		m.ask.lead = dim.Render(lower(chosen[0].label) + ", status update on ")
+		m.ask.lead = ui.Dim.Render(lower(chosen[0].Label) + ", status update on ")
 		m.ask.glyphPrompt(gComment)
 		m.backTo(key)
 		people, read := m.mentionsFor(r)
 		m.ask.people = people
 		return tea.Batch(cmd, read)
-	}).fixedChoices()
-	m.picker.sel = sel
+	}).FixedChoices()
+	m.picker.Sel = sel
 	return nil
 }
 

@@ -1,9 +1,11 @@
 package main
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	"deck/ui"
 
 	"deck/board"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // prStatus: the cursor starts on the next sensible step; Close is never it.
@@ -21,22 +23,22 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	}
 	pr := prName(r)
 	queued := r.Stage == board.StQueued
-	var items []pickItem
+	var items []ui.PickItem
 	add := func(value, label, glyph string, now bool, off string) {
-		it := pickItem{label: label, value: value, glyph: glyph}
+		it := ui.PickItem{Label: label, Value: value, Glyph: glyph}
 		switch {
 		case off != "":
-			it.off, it.note = true, off
+			it.Off, it.Note = true, off
 		case now:
-			it.note = "now"
+			it.Note = "now"
 		}
 		items = append(items, it)
 	}
 	sel := func() int { return max(len(items)-1, 0) }
 	at := 0
 	if r.Closed {
-		add("closed", "Closed", red.Render(gPullClosed+" "), true, "")
-		add("reopen", "Reopen", green.Render(gPullRequest+" "), false, "")
+		add("closed", "Closed", ui.Red.Render(gPullClosed+" "), true, "")
+		add("reopen", "Reopen", ui.Green.Render(gPullRequest+" "), false, "")
 	} else {
 		inQueue := ""
 		if queued {
@@ -46,7 +48,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 		if r.Draft {
 			at = sel()
 		}
-		add("ready", "Ready for review", green.Render(gPullRequest+" "), !r.Draft && !queued, inQueue)
+		add("ready", "Ready for review", ui.Green.Render(gPullRequest+" "), !r.Draft && !queued, inQueue)
 		if !r.Draft && !queued {
 			at = sel()
 		}
@@ -65,34 +67,34 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 		case q == "page":
 			add("page", "Merge on GitHub", faceGlyph("MERGED"), false, "")
 		}
-		add("close", "Close", red.Render(gPullClosed+" "), false, "")
+		add("close", "Close", ui.Red.Render(gPullClosed+" "), false, "")
 	}
 	title := headed("status on ", rowRef(r))
 	if queued {
-		title += dim.Render(" · in the merge queue")
+		title += ui.Dim.Render(" · in the merge queue")
 	}
-	m.picker = newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, title, items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.note == "now" {
+		if to.Note == "now" {
 			return nil
 		}
-		switch to.value {
+		switch to.Value {
 		case "draft", "ready":
-			return m.setDraft(r, pr, to.value == "draft")
+			return m.setDraft(r, pr, to.Value == "draft")
 		case "queue", "dequeue", "page":
 			return m.merge(r)
 		case "close", "reopen":
-			return m.closePR(r, pr, to.value == "reopen")
+			return m.closePR(r, pr, to.Value == "reopen")
 		}
 		return nil
-	}).fixedChoices()
+	}).FixedChoices()
 	for i := at + 1; i < len(items); i++ {
-		if !items[i].off && items[i].value != "close" {
+		if !items[i].Off && items[i].Value != "close" {
 			at = i
 			break
 		}
 	}
-	m.picker.sel = at
+	m.picker.Sel = at
 	return nil
 }
 

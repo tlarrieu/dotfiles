@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/ui"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,8 +14,8 @@ import (
 // Hunk rows side by side: removed lines pair with added ones, first with
 // first; the side with fewer gets blanks.
 func TestSplitRows(t *testing.T) {
-	lines := []diffLine{{' ', 10, "a", false, 0, false}, {'-', 11, "b", false, 0, false}, {'-', 12, "c", false, 0, false}, {'+', 11, "B", false, 0, false},
-		{' ', 12, "d", false, 0, false}, {'+', 13, "e", false, 0, false}, {'-', 14, "f", false, 0, false}}
+	lines := []ui.DiffLine{{Sign: ' ', Num: 10, Text: "a", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 11, Text: "b", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 12, Text: "c", Mark: false, Show: 0, Local: false}, {Sign: '+', Num: 11, Text: "B", Mark: false, Show: 0, Local: false},
+		{Sign: ' ', Num: 12, Text: "d", Mark: false, Show: 0, Local: false}, {Sign: '+', Num: 13, Text: "e", Mark: false, Show: 0, Local: false}, {Sign: '-', Num: 14, Text: "f", Mark: false, Show: 0, Local: false}}
 	got := fmt.Sprint(splitRows(lines, 10))
 	if want := "[{0 0 10} {1 3 0} {2 -1 0} {4 4 13} {-1 5 0} {6 -1 0}]"; got != want {
 		t.Errorf("%s, want %s", got, want)
@@ -24,7 +25,7 @@ func TestSplitRows(t *testing.T) {
 func inStop(lines []string, s stop) string {
 	var out []string
 	for _, l := range lines[s.from:s.to] {
-		out = append(out, strings.TrimSpace(ansi.Strip(ansi.Cut(l, s.left, w(l)-s.right))))
+		out = append(out, strings.TrimSpace(ansi.Strip(ansi.Cut(l, s.left, ui.Width(l)-s.right))))
 	}
 	return strings.Join(out, " ")
 }
@@ -47,7 +48,7 @@ func TestSplitHunk(t *testing.T) {
 		t.Fatalf("no %q:\n%s", s, strings.Join(plainLines, "\n"))
 		return -1
 	}
-	half := w(lines[0]) / 2
+	half := ui.Width(lines[0]) / 2
 	kept, changed := plainLines[find("def total")], plainLines[find("lines.sum")]
 	if strings.Count(kept, "def total") != 2 || !strings.Contains(changed, "amount = lines.sum") ||
 		strings.Index(changed, "lines.sum(&:amount)") > half || strings.Index(changed, "amount = lines") < half {
@@ -81,19 +82,19 @@ func TestSplitHunk(t *testing.T) {
 // A split hunk is colored once, for both sides.
 func TestSplitColored(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
-	startCode()
-	t.Cleanup(func() { codes.on = false })
+	ui.StartCode()
+	t.Cleanup(func() { ui.Codes.On = false })
 	d := parseDiff(sampleDiff)
 	_ = diffTab(d, nil, 100, time.Time{}, time.Time{})
-	key := codeKey{"app/models/invoice.rb", strings.Join(lineTexts(d.files[0].hunks[0].lines), "\n")}
-	if !codes.wanted[key] {
-		t.Fatalf("not asked as a block: %v", codes.wanted)
+	key := ui.CodeKey{Lang: "app/models/invoice.rb", Text: strings.Join(ui.LineTexts(d.files[0].hunks[0].lines), "\n")}
+	if !ui.Codes.Wanted[key] {
+		t.Fatalf("not asked as a block: %v", ui.Codes.Wanted)
 	}
-	fetchCode()
-	gotCode(codeMsg{keys: []codeKey{key}, lines: [][]string{{"TOTAL", "OLD", "NEW", "MAX", "END"}}})
+	ui.FetchCode()
+	ui.GotCode(ui.CodeMsg{Keys: []ui.CodeKey{key}, Lines: [][]string{{"TOTAL", "OLD", "NEW", "MAX", "END"}}})
 	split := plainText(diffTab(d, nil, splitMinWidth+4, time.Time{}, time.Time{}))
-	if len(codes.wanted) != 0 || strings.Count(split, "TOTAL") != 2 || !strings.Contains(split, "OLD") || !strings.Contains(split, "NEW") {
-		t.Errorf("not colored as the unified hunk (asked %v):\n%s", codes.wanted, split)
+	if len(ui.Codes.Wanted) != 0 || strings.Count(split, "TOTAL") != 2 || !strings.Contains(split, "OLD") || !strings.Contains(split, "NEW") {
+		t.Errorf("not colored as the unified hunk (asked %v):\n%s", ui.Codes.Wanted, split)
 	}
 	for _, l := range strings.Split(split, "\n") {
 		if strings.Contains(l, "OLD") && (!strings.Contains(l, "NEW") || strings.Index(l, "OLD") > strings.Index(l, "NEW")) {
@@ -107,7 +108,7 @@ func TestSplitMarksKept(t *testing.T) {
 	now := time.Now()
 	threads := []thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}
 	lines, _ := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
-	half := w(lines[0]) / 2
+	half := ui.Width(lines[0]) / 2
 	for _, l := range strings.Split(plainText(lines), "\n") {
 		if !strings.Contains(l, "def total") {
 			continue
