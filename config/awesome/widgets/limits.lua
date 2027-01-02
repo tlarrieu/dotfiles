@@ -89,7 +89,10 @@ local update = function()
         or stale and colors.fg.dimmer
         or colors.fg.dim
     glyph.set(gauge.icon, ('<span font="%s 16" color="%s">%s</span>'):format(beautiful.icon_font, color, glyph.progress(pct)))
-    gauge.text.markup = ('<span color="%s">%d%%</span>'):format(color, pct)
+    -- The session's: when it resets, beside (within hours: no day needed). The week's: on hover only
+    local reset = gauge.key == 'session' and resets > now
+        and (' <span fgalpha="60%%">(%s)</span>'):format(os.date('%H:%M', resets)) or ''
+    gauge.text.markup = ('<span color="%s">%d%%%s</span>'):format(color, pct, reset)
 
     table.insert(hover, ('%s: %d%% used%s'):format(gauge.name, pct,
       over and ', reset ' .. clock(resets) or resets > 0 and ', resets ' .. clock(resets) or ''))
