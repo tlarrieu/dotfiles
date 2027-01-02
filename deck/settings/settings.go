@@ -64,7 +64,8 @@ type Settings struct {
 		Token string
 	}
 	Linear struct {
-		// mcp: the MCP portal reaching Linear
+		// mcp: the MCP portal reaching Linear; without one, Linear's own
+		// server: https://mcp.linear.app/mcp (needs node)
 		MCP string `json:"mcp"`
 		// pinned: projects (or teams) I focus on, by name: first in
 		// deck's projects view, in this order (gp in deck)

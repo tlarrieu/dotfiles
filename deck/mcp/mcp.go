@@ -326,25 +326,56 @@ func (s *session) renew(ctx context.Context) error {
 	return nil
 }
 
-// Call: once more in a new session, the kept one expired
+// Call: a tool's answer, its texts a line each. Linear's own server has no
+// codemode: run here (see direct.go)
 func Call(ctx context.Context, tool string, arguments any) (string, error) {
 	u, err := portal()
 	if err != nil {
 		return "", err
 	}
+	if tool == codemode && direct(u) {
+		var code string
+		switch a := arguments.(type) {
+		case map[string]string:
+			code = a["code"]
+		case map[string]any:
+			code = str(a["code"])
+		}
+		return execute(ctx, u, code)
+	}
+	a, err := callTool(ctx, u, tool, arguments)
+	switch {
+	case err != nil:
+		return "", err
+	case len(a.texts) > 0:
+		return strings.Join(a.texts, "\n"), nil
+	case len(a.structured) > 0:
+		return string(a.structured), nil
+	}
+	return string(a.whole), nil
+}
+
+type answer struct {
+	texts             []string
+	structured, whole json.RawMessage
+}
+
+// callTool: once more in a new session, the kept one expired
+func callTool(ctx context.Context, u, tool string, arguments any) (*answer, error) {
 	token, err := access(ctx, u)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	s := &session{url: u, token: token, n: rand.Int64N(1 << 40)}
 	if err := s.take(); err != nil {
-		return "", err
+		return nil, err
 	}
 	defer s.release()
 	if kept := load(s.file()); str(kept["portal"]) == u && str(kept["id"]) != "" {
 		s.id = str(kept["id"])
+	} else if direct(u) { // (Linear's keeps no session: none to open)
 	} else if err := s.renew(ctx); err != nil {
-		return "", err
+		return nil, err
 	}
 	params := map[string]any{"name": tool, "arguments": arguments}
 	result, err := s.send(ctx, "tools/call", params, false)
@@ -354,7 +385,7 @@ func Call(ctx context.Context, tool string, arguments any) (string, error) {
 		}
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var r struct {
 		Content []struct {
@@ -364,7 +395,7 @@ func Call(ctx context.Context, tool string, arguments any) (string, error) {
 		StructuredContent json.RawMessage `json:"structuredContent"`
 	}
 	if err := json.Unmarshal(result, &r); err != nil {
-		return "", failed("tools/call: %v", err)
+		return nil, failed("tools/call: %v", err)
 	}
 	var texts []string
 	for _, c := range r.Content {
@@ -374,15 +405,9 @@ func Call(ctx context.Context, tool string, arguments any) (string, error) {
 	}
 	if r.IsError {
 		if len(texts) == 0 {
-			return "", failed("%s", result)
+			return nil, failed("%s", result)
 		}
-		return "", failed("%s", strings.Join(texts, "; "))
+		return nil, failed("%s", strings.Join(texts, "; "))
 	}
-	if len(texts) > 0 {
-		return strings.Join(texts, "\n"), nil
-	}
-	if len(r.StructuredContent) > 0 {
-		return string(r.StructuredContent), nil
-	}
-	return string(result), nil
+	return &answer{texts, r.StructuredContent, result}, nil
 }
