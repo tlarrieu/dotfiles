@@ -63,9 +63,6 @@ func TestPRApartFromTicket(t *testing.T) {
 			t.Setenv("XDG_STATE_HOME", t.TempDir())
 			asAda(t)
 			asked := w.daemon(t)
-			for _, k := range []string{"AGENT_CONTEXT", "AGENT_PR", "AGENT_DIR", "AGENT_IN_PLACE", "AGENT_AT", "AGENT_BRANCH", "DECK_SPAWN"} {
-				t.Setenv(k, "")
-			}
 			origin, clone, theirs := filepath.Join(t.TempDir(), "acme", "app"), filepath.Join(w.home, "dev", "app"), filepath.Join(t.TempDir(), "theirs")
 			run(t, ".", "init", "-q", "-b", "main", origin)
 			run(t, origin, "commit", "-q", "--allow-empty", "-m", "base")

@@ -30,9 +30,14 @@ func newWorld(t *testing.T, list string) *world {
 		"PATH": w.bin + ":" + os.Getenv("PATH"), "AGENT_HARNESS": ""} {
 		t.Setenv(k, v)
 	}
-	// (never my systemd, nor my fish's configuration)
+	// (what PR and Spawn leave set)
+	for _, k := range []string{"AGENT_CONTEXT", "AGENT_PR", "AGENT_DIR", "AGENT_IN_PLACE", "AGENT_AT", "AGENT_BRANCH", "AGENT_NOTIFICATION", "DECK_SPAWN"} {
+		t.Setenv(k, "")
+	}
+	// (never my systemd, nor my fish's configuration, nor what my environment
+	// holds: a test failing prints it)
 	_ = os.WriteFile(filepath.Join(w.bin, "systemctl"), []byte("#!/bin/sh\necho no unit\nexit 5\n"), 0o755)
-	_ = os.WriteFile(filepath.Join(w.bin, "fish"), []byte("#!/bin/sh\nFROM_FISH=yes exec env -0\n"), 0o755)
+	_ = os.WriteFile(filepath.Join(w.bin, "fish"), []byte("#!/bin/sh\nexec env -i \"PATH=$PATH\" FROM_FISH=yes env -0\n"), 0o755)
 	_ = os.MkdirAll(source.AgentsDir(), 0o755)
 	return w
 }
