@@ -378,12 +378,3 @@ func rowShown(m *model, key string) string {
 	}
 	return ""
 }
-
-func renderTranscript(entries []transcript.Entry, width int) []string {
-	cards, _, last := renderTurns(entries, width, turnsView{})
-	return append(cards, last...)
-}
-
-func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
-	return turnsIn(entries, width, turnsView{open: open})
-}

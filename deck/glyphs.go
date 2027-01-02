@@ -34,9 +34,7 @@ const (
 	// agents in the assign picker, GitHub's bots among the reviewers)
 	gAppUser      = string(rune(0xF0D70))
 	gThinking     = "󰧑" // md brain: an agent at work
-	gPrompt       = "󰝗" // md format quote open: a prompt of mine, atop its turn's card
 	gPromptUnsent = "󰘎" // md form textbox: text left in its agent's box
-	gPromptQueued = "" // cod layers: my prompt waiting for its agent's turn to end
 	gShell        = "󱆃" // md bash: the inline prompt a shell command (! typed)
 	gDollar       = "󰇁" // md currency usd: the Agent tab's key ($)
 

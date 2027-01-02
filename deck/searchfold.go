@@ -1,14 +1,11 @@
 package main
 
 import (
-	"deck/theme"
-	"deck/transcript"
+	"deck/turns"
 	"deck/ui"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/charmbracelet/lipgloss"
 )
 
 // What the search finds in folded text: tool runs, a command's output, a
@@ -52,134 +49,6 @@ func (m *model) searchPartial() bool {
 	return log != nil && !log.whole && !log.static && !log.waiting && log.err == ""
 }
 
-// turnsView: open: tools unfolded; whole: the run unfolded, by runID;
-// marked: lines carry fold marks; first: entries before these.
-type turnsView struct {
-	open   bool
-	whole  string
-	marked bool
-	first  int
-	asked  time.Time // the last prompt, gone from the entries maybe
-	midway bool      // the last turn waits for me, not over
-}
-
-func runID(at int) string { return "run" + strconv.Itoa(at) }
-
-func foldRuns(entries []transcript.Entry) map[int]int {
-	tool := func(e transcript.Entry) bool { return e.Kind == transcript.Tool || e.Kind == transcript.Result }
-	runs := map[int]int{}
-	for i := 0; i < len(entries); {
-		end := i + 1
-		switch {
-		case tool(entries[i]):
-			for end < len(entries) && tool(entries[end]) {
-				end++
-			}
-			runs[i] = end
-		case entries[i].Kind == transcript.Output:
-			runs[i] = end
-		}
-		i = end
-	}
-	return runs
-}
-
-// runLine: lead, rest: what's before it, its first line's or its others';
-// name: how much of text is a tool's name, bold.
-type runLine struct {
-	lead, rest string
-	text       string
-	style      lipgloss.Style
-	name       int
-}
-
-func runLines(entries []transcript.Entry) []runLine {
-	var out []runLine
-	for at, e := range entries {
-		switch e.Kind {
-		case transcript.Tool:
-			rest := toolRest(toolTied(entries, at))
-			r, what := toolCall(e)
-			for i, l := range untabbed(what) {
-				if i == 0 {
-					out = append(out, runLine{toolLead(toolTied(entries, at)), rest, e.Name + " " + l, theme.Dim, len(e.Name)})
-				} else {
-					out = append(out, runLine{rest, rest, l, theme.Dim, 0})
-				}
-			}
-			for _, c := range changesAsked(r) {
-				style := theme.Red
-				if strings.HasPrefix(c, "+") {
-					style = theme.Green
-				}
-				out = append(out, runLine{rest, rest + "  ", c, style, 0})
-			}
-		case transcript.Result:
-			style := theme.Dim
-			if e.Error {
-				style = theme.Red
-			}
-			lead, rest := resultLead(entries, at)
-			for _, l := range foldLines(e.Text, 0, true) {
-				out = append(out, runLine{lead, rest, l, style, 0})
-				lead = rest
-			}
-			gap := resultGap(entries, at)
-			out = append(out, runLine{lead: gap, rest: gap})
-		case transcript.Output:
-			for _, l := range foldLines(e.Text, 0, true) {
-				out = append(out, runLine{"  ", "  ", l, theme.Dim, 0})
-			}
-			out = append(out, runLine{})
-		}
-	}
-	return out
-}
-
-func runWhole(entries []transcript.Entry, width int) []string {
-	var out []string
-	for _, l := range runLines(entries) {
-		if l.text == "" && l.lead == "" {
-			out = append(out, "")
-			continue
-		}
-		style := l.style
-		if l.name > 0 {
-			style = theme.Plain()
-		}
-		for i, part := range ui.Wrap(l.text, max(width-max(ui.Width(l.lead), ui.Width(l.rest)), 1), style) {
-			lead := l.rest
-			if i == 0 {
-				lead = l.lead
-				if l.name > 0 {
-					if name, rest, ok := strings.Cut(part, " "); ok && len(name) == l.name {
-						part = theme.Bold.Render(name) + theme.Dim.Render(" "+rest)
-					}
-				}
-			} else if l.name > 0 {
-				part = theme.Dim.Render(part)
-			}
-			out = append(out, lead+part)
-		}
-	}
-	return out
-}
-
-func changesAsked(r *agentRequest) []string {
-	var out []string
-	for _, e := range editsAsked(r) {
-		for _, side := range []struct{ text, sign string }{{e.Old, "- "}, {e.New, "+ "}} {
-			if side.text == "" {
-				continue
-			}
-			for _, l := range untabbed(strings.TrimSuffix(side.text, "\n")) {
-				out = append(out, side.sign+l)
-			}
-		}
-	}
-	return out
-}
-
 // runText: a run's text, whole, as searched folded; entries: how many, more
 // coming: read again.
 type runText struct {
@@ -192,11 +61,7 @@ func (log *agentLog) runMatches(i, end int, q string) int {
 	id := log.first + i
 	t, ok := log.texts[id]
 	if !ok || t.entries != end-i {
-		var lines []string
-		for _, l := range runLines(log.entries[i:end]) {
-			lines = append(lines, strings.TrimSpace(l.text))
-		}
-		text := strings.Join(lines, "\n")
+		text := turns.RunText(log.entries[i:end])
 		t = runText{end - i, text, ui.LowerRunes(text)}
 		if log.texts == nil {
 			log.texts = map[int]runText{}
@@ -241,7 +106,7 @@ func (m *model) agentFolds(log *agentLog, lines []ui.SearchLine, q string) []ui.
 	}
 	counted := map[string]int{}
 	for i, end := range log.runs() {
-		counted[runID(log.first+i)] = log.runMatches(i, end, q)
+		counted[turns.RunID(log.first+i)] = log.runMatches(i, end, q)
 	}
 	for i := range folds {
 		folds[i].N = counted[folds[i].Id]
@@ -252,7 +117,7 @@ func (m *model) agentFolds(log *agentLog, lines []ui.SearchLine, q string) []ui.
 // runs: log's runs, kept till its entries change
 func (log *agentLog) runs() map[int]int {
 	if log.runsOf == nil || log.runsIn != len(log.entries) {
-		log.runsOf, log.runsIn = foldRuns(log.entries), len(log.entries)
+		log.runsOf, log.runsIn = turns.Runs(log.entries), len(log.entries)
 	}
 	return log.runsOf
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"deck/agents"
 	"deck/board"
+	"deck/glyphs"
 	"deck/source"
 	"deck/theme"
 	"deck/ui"
@@ -356,12 +357,12 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		on = m.sending(session)
 	}
 	for i, p := range m.pending[session] {
-		lead := gPrompt + " "
+		lead := glyphs.Prompt + " "
 		if strings.HasPrefix(p.text, "! ") {
 			lead = ""
 		}
 		if p.queued {
-			lead = gPromptQueued + " "
+			lead = glyphs.PromptQueued + " "
 		}
 		lines := ui.Wrap(lead+p.text, inner, faint)
 		card := ui.CardBox(lines, width)

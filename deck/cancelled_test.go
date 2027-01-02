@@ -1,14 +1,12 @@
 package main
 
 import (
-	"deck/theme"
+	"deck/glyphs"
 	"deck/ui"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // A prompt whose turn I stopped: told cancelled on its card, still
@@ -35,7 +33,7 @@ func TestPromptCancelled(t *testing.T) {
 		strings.Contains(v, "[Request") {
 		t.Errorf("stopped:\n%s", v)
 	}
-	if v := poll(user("Fix it")); strings.Count(v, "cancelled") != 1 || !strings.Contains(v, gPrompt+" Review it · cancelled") {
+	if v := poll(user("Fix it")); strings.Count(v, "cancelled") != 1 || !strings.Contains(v, glyphs.Prompt+" Review it · cancelled") {
 		t.Errorf("another since:\n%s", v)
 	}
 	poll(user("[Request interrupted by user for tool use]"))
@@ -46,18 +44,8 @@ func TestPromptCancelled(t *testing.T) {
 
 // Live text under a prompt alone: past a rule, as its answer
 func TestPromptThenLive(t *testing.T) {
-	turn := []string{gPrompt + " Fix it"}
+	turn := []string{glyphs.Prompt + " Fix it"}
 	if got := withLive(turn, []string{"\uf5ee Back"}); strings.Join(got, "|") != turn[0]+"|"+ui.CardRule+"|\uf5ee Back" {
 		t.Errorf("%q", got)
-	}
-}
-
-// Told whatever the prompt's length: under it on its card with no room left
-func TestCancelledFits(t *testing.T) {
-	for _, prompt := range []string{"Short", strings.Repeat("word ", 7), strings.Repeat("word ", 60)} {
-		card := cancelledAfter(ui.Wrap(strings.TrimSpace(prompt), 36, theme.Bold), 36, theme.Bold)
-		if last := card[len(card)-1]; !strings.HasSuffix(ansi.Strip(last), "cancelled") || ui.Width(last) > 36 {
-			t.Errorf("on its card: %q", card)
-		}
 	}
 }

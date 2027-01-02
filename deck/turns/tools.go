@@ -1,22 +1,17 @@
-package main
+package turns
 
 import (
-	"cmp"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/transcript"
 	"deck/ui"
-	"encoding/json"
 	"fmt"
 	"strings"
 )
 
-// An Agent tab's tools: folded to a line; h unfolds them: each call whole,
-// what an edit changes, what it returned (its first lines; a failure whole)
-
 const (
-	resultLines = 12
-	outputLines = 20
+	resultLines = 12 // a result's shown, tools unfolded (a failure: whole)
+	outputLines = 20 // a command's of mine
 )
 
 // toolsHint: after a failure, or lines left out, folded: the key unfolding them
@@ -26,18 +21,60 @@ const toolsHint = " · h to show"
 // plain faint, softened takes off)
 func hintTools() string { return theme.Soft.Faint(true).Render(toolsHint) }
 
-func (m *model) toggleTools() {
-	m.toolsOpen = !m.toolsOpen
-	m.search.open = "" // the run it unfolded: as the others
+type toolVerb struct{ verb, one, many string }
+
+var toolVerbs = map[string]toolVerb{
+	"Bash":         {"ran", "command", "commands"},
+	"Read":         {"read", "file", "files"},
+	"Edit":         {"edited", "file", "files"},
+	"MultiEdit":    {"edited", "file", "files"},
+	"Write":        {"wrote", "file", "files"},
+	"NotebookEdit": {"edited", "notebook", "notebooks"},
+	"Grep":         {"searched for", "pattern", "patterns"},
+	"Glob":         {"searched for", "pattern", "patterns"},
+	"WebFetch":     {"fetched", "page", "pages"},
+	"WebSearch":    {"searched the web", "time", "times"},
+	"Task":         {"ran", "agent", "agents"},
+	"Agent":        {"ran", "agent", "agents"},
 }
 
-func toolCall(e transcript.Entry) (r *agentRequest, what string) {
-	r = toolInput(e.Name, json.RawMessage(e.Input))
-	return r, cmp.Or(toolAsk(r), e.Text)
-}
-
-func untabbed(text string) []string {
-	return strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
+// toolsSummary: the line as Claude Code folds them, "Ran 3 commands, read 2
+// files", and how many failed; "" for fewer than two tools.
+func toolsSummary(run []transcript.Entry) (line string, failed int) {
+	var order []toolVerb
+	counts := map[toolVerb]int{}
+	tools := 0
+	for _, e := range run {
+		switch e.Kind {
+		case transcript.Tool:
+			tools++
+			v, ok := toolVerbs[e.Name]
+			if !ok {
+				v = toolVerb{"used", "tool", "tools"}
+			}
+			if counts[v] == 0 {
+				order = append(order, v)
+			}
+			counts[v]++
+		case transcript.Result:
+			if e.Error {
+				failed++
+			}
+		}
+	}
+	if tools < 2 {
+		return "", 0
+	}
+	var parts []string
+	for _, v := range order {
+		noun := v.many
+		if counts[v] == 1 {
+			noun = v.one
+		}
+		parts = append(parts, fmt.Sprintf("%s %d %s", v.verb, counts[v], noun))
+	}
+	line = strings.Join(parts, ", ")
+	return strings.ToUpper(line[:1]) + line[1:], failed
 }
 
 // toolTied: whether entries[i], a call or a result, has a result under it
@@ -77,7 +114,7 @@ func resultGap(entries []transcript.Entry, i int) string {
 }
 
 func openTool(e transcript.Entry, tied bool, width int) []string {
-	r, what := toolCall(e)
+	c, what := callOf(e)
 	lines := untabbed(what)
 	out := []string{toolLead(tied) + theme.Bold.Render(e.Name) + " " + ui.CutCopied(lines[0], max(width-3-ui.Width(e.Name), 1), theme.Dim)}
 	for _, l := range lines[1:] {
@@ -85,14 +122,18 @@ func openTool(e transcript.Entry, tied bool, width int) []string {
 			out = append(out, toolRest(tied)+part)
 		}
 	}
-	more, _ := restAsked(r, max(width-3, 1), false)
-	change, _ := changeAsked(r, max(width-3, 1), false)
+	more, _ := c.Rest(max(width-3, 1), false)
+	change, _ := c.Change(max(width-3, 1), false)
 	for _, l := range append(more, change...) {
 		if l != "" {
 			out = append(out, toolRest(tied)+l)
 		}
 	}
 	return out
+}
+
+func untabbed(text string) []string {
+	return strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
 }
 
 // foldLines: text's lines, most of them, how many more told (all: whole)

@@ -8,7 +8,6 @@ import (
 	"deck/clean"
 	"deck/theme"
 	"deck/ui"
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -262,9 +261,4 @@ func (m *model) modelName(id string) string {
 		}
 	}
 	return id
-}
-
-// toolInput: a tool's input, cleaned (others' text, maybe)
-func toolInput(name string, input json.RawMessage) *agentRequest {
-	return liveRequest(&wire.Ask{Tool: name, Input: input})
 }

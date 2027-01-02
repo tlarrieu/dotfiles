@@ -2,8 +2,10 @@ package main
 
 import (
 	"deck/agentd/wire"
+	"deck/glyphs"
 	"deck/source"
 	"deck/transcript"
+	"deck/turns"
 	"deck/ui"
 	"encoding/json"
 	"net"
@@ -44,12 +46,12 @@ func events(m *model, l *liveAgent, e ...wire.Event) string {
 // has it: then once, from there
 func TestLiveText(t *testing.T) {
 	m, _, l := liveModel(t)
-	if v := events(m, l, wire.Event{Kind: wire.State, State: "running"}); !strings.Contains(v, gPrompt+" Tell me") {
+	if v := events(m, l, wire.Event{Kind: wire.State, State: "running"}); !strings.Contains(v, glyphs.Prompt+" Tell me") {
 		t.Fatalf("nothing said yet:\n%s", v)
 	}
 	v := events(m, l, wire.Event{Kind: wire.Delta, Text: "The light"}, wire.Event{Kind: wire.Delta, Text: "house \x1b[31mstood"},
 		wire.Event{Kind: wire.Delta, Text: "SUBAGENT", Parent: "t1"})
-	if !strings.Contains(v, "\uf5ee The lighthouse [31mstood") || strings.Count(v, gPrompt+" Tell me") != 1 || strings.Contains(v, "SUBAGENT") {
+	if !strings.Contains(v, "\uf5ee The lighthouse [31mstood") || strings.Count(v, glyphs.Prompt+" Tell me") != 1 || strings.Contains(v, "SUBAGENT") {
 		t.Errorf("writing:\n%s", v)
 	}
 	v = events(m, l, wire.Event{Kind: wire.Message, Text: "The lighthouse stood."}, wire.Event{Kind: wire.Delta, Text: "Then"})
@@ -372,7 +374,7 @@ func TestLiveBox(t *testing.T) {
 	entries := []transcript.Entry{{Kind: transcript.Prompt, Text: "Tell me"}}
 	for range 2 {
 		log := &agentLog{}
-		log.lines, log.last, log.lastCard = renderTurns(entries, 60, turnsView{})
+		log.lines, log.last, log.lastCard = turns.Draw(entries, 60, turns.View{})
 		was := slices.Clone(log.lastCard)
 		for _, live := range [][]string{nil, {"One"}, {"One", "", "Two"}} {
 			turn := withLive(log.last, live)

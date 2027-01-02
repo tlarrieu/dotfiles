@@ -593,7 +593,7 @@ func TestPromptJump(t *testing.T) {
 		for i := range lines {
 			lines[i] = strings.TrimSpace(lines[i])
 		}
-		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, gPrompt+" "+p) })
+		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, glyphs.Prompt+" "+p) })
 		return at > 0 && strings.HasPrefix(lines[at-1], "╭") && strings.HasPrefix(lines[at+1], "├") && strings.Contains(lines[at+2], "\uf5ee A line")
 	}
 	if !strings.Contains(screen(m), "End of Third") {

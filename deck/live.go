@@ -8,6 +8,7 @@ import (
 	"deck/glyphs"
 	"deck/theme"
 	"deck/transcript"
+	"deck/turns"
 	"deck/ui"
 	"encoding/json"
 	"os"
@@ -321,7 +322,7 @@ func withLive(turn, live []string) []string {
 		return slices.Clone(live)
 	}
 	apart := ""
-	if promptAlone(turn) {
+	if turns.PromptAlone(turn) {
 		apart = ui.CardRule
 	}
 	return append(append(slices.Clone(turn), apart), live...)

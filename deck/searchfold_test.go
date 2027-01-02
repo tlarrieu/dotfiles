@@ -3,6 +3,7 @@ package main
 import (
 	"deck/pullrequest"
 	"deck/transcript"
+	"deck/turns"
 	"deck/ui"
 	"fmt"
 	"os"
@@ -81,7 +82,7 @@ func TestSearchFolds(t *testing.T) {
 		if line < m.paneFrom || line >= m.paneTo {
 			t.Errorf("n, %d: out of sight", i+1)
 		}
-		if tools := i < 5; tools != (s.open == runID(2)) || !tools && i != 6 && len(s.Lines) != folded {
+		if tools := i < 5; tools != (s.open == turns.RunID(2)) || !tools && i != 6 && len(s.Lines) != folded {
 			t.Errorf("n, %d: unfolded %q, %d lines (folded: %d)", i+1, s.open, len(s.Lines), folded)
 		}
 		if strings.Contains(m.View(), ui.FoldMark) {
@@ -153,7 +154,7 @@ func TestFoldCounts(t *testing.T) {
 		n := log.runMatches(0, len(run), q)
 		for _, width := range []int{24, 61, 80, 200} {
 			var lines []ui.SearchLine
-			for _, l := range runWhole(run, width) {
+			for _, l := range turns.WholeRun(run, width) {
 				lines = append(lines, ui.NewSearchLine(l, width))
 			}
 			if got := len(ui.FindAll(lines, q)); got != n {

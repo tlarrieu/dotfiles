@@ -21,6 +21,8 @@ func TestGlyphsPinned(t *testing.T) {
 		got  string
 		want rune
 	}{
+		{"Prompt", Prompt, 0xF0757},
+		{"PromptQueued", PromptQueued, 0xEBD2},
 		{"Success", Success, 0xF05E1},
 		{"Nvim", Nvim, 0xF36F},
 		{"Bullet", Bullet, 0xF5EE},

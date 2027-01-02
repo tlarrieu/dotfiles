@@ -5,6 +5,7 @@ import (
 	"deck/diff"
 	"deck/glyphs"
 	"deck/theme"
+	"deck/turns"
 	"deck/ui"
 	"fmt"
 	"math"
@@ -34,8 +35,8 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 		return unspawnedTab(m.unspawnedWhy(r), width)
 	case r.Session == "":
 		// Not known yet (agent-pr's, once it fetched the pull request).
-		text := gPrompt + " " + m.spawnPrompt(r)
-		if text == gPrompt+" " {
+		text := glyphs.Prompt + " " + m.spawnPrompt(r)
+		if text == glyphs.Prompt+" " {
 			text = "Its prompt on its way"
 			if r.Task != "" && r.Number != 0 {
 				text = "Its prompt to " + r.Task + " it on its way, once agent-pr has fetched #" + itoa(r.Number)
@@ -262,7 +263,7 @@ func (m *model) cutPane(p *paneDraw) {
 		content = hunkArrow(content, start, m.hunkShown(start, start+len(content)))
 	}
 	if p.agent {
-		content, m.agentPane.Pinned = stickyPrompt(full, start, content, p.width)
+		content, m.agentPane.Pinned = turns.PinPrompt(full, start, content, p.width)
 		content = ui.Uncopied(content)
 	}
 	if len(p.head) > 0 {

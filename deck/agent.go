@@ -1,10 +1,10 @@
 package main
 
 import (
-	"deck/glyphs"
 	"deck/source"
 	"deck/theme"
 	"deck/transcript"
+	"deck/turns"
 	"deck/ui"
 	"errors"
 	"fmt"
@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -40,7 +39,7 @@ type agentLog struct {
 	// Rendered for this width: rendering it all each frame is too slow.
 	lines, last, lastCard []string
 	width                 int // 0: not rendered yet
-	view                  turnsView
+	view                  turns.View
 	paints                int // the model's then: colors, images come since
 
 	// For the search: the entries let go of since, and the runs' texts and
@@ -263,6 +262,13 @@ func (m *model) agentBusy() bool {
 	return r.Session != "" && m.logs[r.Session] == nil
 }
 
+// toggleTools: folded to a line, or each call whole, what an edit changes, what
+// it returned (its first lines; a failure whole)
+func (m *model) toggleTools() {
+	m.toolsOpen = !m.toolsOpen
+	m.search.open = "" // the run it unfolded: as the others
+}
+
 func unspawnedTab(why string, width int) []string {
 	out := []string{"", theme.Red.Render(gAgentSpawning+" ") + " " + theme.Bold.Render("No agent started"), ""}
 	if r, n := utf8.DecodeRuneInString(why); r != utf8.RuneError {
@@ -304,13 +310,13 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		}
 		return ui.EmptyCard(gAgentSilent, "Nothing said yet", width)
 	}
-	view := turnsView{open: m.toolsOpen, first: log.first, asked: log.asked}
+	view := turns.View{Open: m.toolsOpen, First: log.first, Asked: log.asked}
 	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent {
-		view.midway = r.Agent == "attention"
-		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.Searching() != ""
+		view.Midway = r.Agent == "attention"
+		view.Whole, view.Marked = m.searchOpen(), m.searchesAgent(session) && m.search.Searching() != ""
 	}
 	if log.width != width || log.view != view || log.paints != m.paints {
-		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, view)
+		log.lines, log.last, log.lastCard = turns.Draw(log.entries, width, view)
 		log.width, log.view, log.paints = width, view, m.paints
 	}
 	last := log.lastCard
@@ -371,24 +377,7 @@ func (m *model) thinkingLabel(since time.Time, tokens int) string {
 	if since.IsZero() || d < thinkingShort {
 		return thinking
 	}
-	return thinking + " · " + tookLabel(d, tokens)
-}
-
-func tookLabel(d time.Duration, tokens int) string {
-	label := spelled(d)
-	if tokens > 0 {
-		count := tokenCount(int64(tokens))
-		if tokens >= 1000 && tokens < 999_500 { // a decimal: seen to grow
-			count = fmt.Sprintf("%.1fk", float64(tokens)/1000)
-		}
-		label += " · " + count + " tokens"
-	}
-	return label
-}
-
-// spelled: as Claude Code tells its turns: "42s", "1m 5s", "1h 2m 5s".
-func spelled(d time.Duration) string {
-	return strings.NewReplacer("h", "h ", "m", "m ").Replace(d.Truncate(time.Second).String())
+	return thinking + " · " + turns.Took(d, tokens)
 }
 
 const starting = gAgentSpawning + " Starting its agent"
@@ -412,375 +401,6 @@ func (m *model) working(card []string, label string, width int) []string {
 	m.pulse = pulse{label, hint, m.pulsed(label, hint)}
 	card[len(card)-1] = ui.CardFoot(m.pulse.drawn, width)
 	return card
-}
-
-func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
-	turns, took := turnsIn(entries, max(width-4, 1), view), turnsTook(entries, view.asked)
-	took = took[len(took)-len(turns):] // what came before the first prompt may have no card
-	if view.midway && len(took) > 0 {
-		took[len(took)-1] = ""
-	}
-	for i, turn := range turns {
-		if i == len(turns)-1 {
-			last = slices.Clone(turn) // ui.CardBox pads them in place
-		}
-		card := ui.CardBox(turn, width)
-		if label := ui.Fitting(took[i], width-5); label != "" && ui.Width(label) <= width-5 {
-			card[len(card)-1] = ui.CardFoot(theme.Dim.Render(label), width)
-		}
-		if i == len(turns)-1 {
-			return cards, last, card
-		}
-		cards = append(cards, card...)
-	}
-	return cards, nil, nil
-}
-
-// turnsTook: how long each turn took, and its tokens, to the last thing that
-// came of it. "": nothing did, or not known. asked: when the last one's prompt
-// was taken, gone from entries maybe. Its wait for what it ran in the
-// background, its answer given, left out
-func turnsTook(entries []transcript.Entry, asked time.Time) []string {
-	var out []string
-	var from, to time.Time
-	var idle time.Duration
-	tokens := 0
-	end := func() {
-		label := ""
-		if !from.IsZero() && to.After(from) {
-			label = tookLabel(to.Sub(from)-idle, tokens)
-		}
-		out = append(out, label)
-	}
-	for i, e := range entries {
-		switch e.Kind {
-		case transcript.Prompt:
-			if i > 0 {
-				end()
-			}
-			from, to, tokens, idle = e.At, time.Time{}, 0, 0
-		case transcript.Text, transcript.Tool, transcript.Result, transcript.Interrupted:
-			if !to.IsZero() && e.Woken.After(to) {
-				idle += e.Woken.Sub(to)
-			}
-			to, tokens = e.At, e.Tokens
-		}
-	}
-	if len(entries) > 0 {
-		if from.IsZero() {
-			from = asked
-		}
-		end()
-	}
-	return out
-}
-
-// turnsIn: a turn's card as Claude Code shows it, roughly. What came before
-// a prompt gets a card of its own.
-func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
-	open := view.open
-	var out []string
-	var starts []int
-	hang := func(first, rest string, lines []string) {
-		for i, l := range lines {
-			lead := rest
-			if i == 0 {
-				lead = first
-			}
-			out = append(out, lead+l)
-		}
-	}
-	// [start, end) ranges in out: the last prompt's answers (kept), the tools
-	// since (calls), earlier prompts' answers (said). The rest is faint.
-	var kept, calls, said [][2]int
-	var runs map[int]int
-	var runAt [][2]int
-	if view.marked || view.whole != "" {
-		runs = foldRuns(entries)
-	}
-	runEnds := map[int]int{}
-	for i := 0; i < len(entries); i++ {
-		e := entries[i]
-		if i == 0 || e.Kind == transcript.Prompt {
-			starts = append(starts, len(out))
-		}
-		start := len(out)
-		if n := len(runAt); n > 0 && i >= runs[runAt[n-1][0]] {
-			if _, ended := runEnds[runAt[n-1][0]]; !ended {
-				runEnds[runAt[n-1][0]] = start
-			}
-		}
-		if end, ok := runs[i]; ok {
-			runAt = append(runAt, [2]int{i, start})
-			if runID(view.first+i) == view.whole {
-				out = append(out, runWhole(entries[i:end], width)...)
-				calls = append(calls, [2]int{start, len(out)})
-				i = end - 1
-				continue
-			}
-		}
-		// Tools in a row are told in one line, as Claude Code folds them.
-		if e.Kind == transcript.Tool && !open {
-			end := i
-			for end < len(entries) && (entries[end].Kind == transcript.Tool || entries[end].Kind == transcript.Result) {
-				end++
-			}
-			if line, failed := toolsSummary(entries[i:end]); line != "" {
-				if failed > 0 {
-					failed := theme.Red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
-					line = ui.Cut(line, max(width-2-ui.Width(failed), 1)) + failed
-				}
-				out = append(out, theme.Green.Render(glyphs.Bullet+" ")+ui.Cut(line, max(width-2, 1)), "")
-				calls = append(calls, [2]int{start, len(out)})
-				i = end - 1
-				continue
-			}
-		}
-		switch e.Kind {
-		case transcript.Prompt:
-			said := ui.WrapCopied(e.Text, width-2, theme.Bold)
-			if transcript.Cancelled(entries, i) {
-				said = cancelledAfter(said, width-2, theme.Bold)
-			}
-			hang(theme.Bold.Render(gPrompt+" "), "  ", said)
-			out = append(out, ui.CardRule)
-		case transcript.Text:
-			hang(theme.Plain().Render(glyphs.Bullet+" "), "  ", ui.MarkdownCopied(e.Text, width-2, theme.Plain()))
-			out = append(out, "")
-		case transcript.Output:
-			for _, l := range foldLines(e.Text, outputLines, open) {
-				out = append(out, ui.WrapCopied("  "+l, width, theme.Dim)...)
-			}
-			out = append(out, "")
-		case transcript.Tool:
-			tied := toolTied(entries, i)
-			if open {
-				out = append(out, openTool(e, tied, width)...)
-				break
-			}
-			head := toolLead(tied) + theme.Bold.Render(e.Name)
-			if e.Text != "" {
-				head += " " + ui.CutCopied(e.Text, max(width-ui.Width(head)-1, 1), theme.Dim)
-			}
-			out = append(out, head)
-		case transcript.Result:
-			style := theme.Dim
-			if e.Error {
-				style = theme.Red
-			}
-			lead, rest := resultLead(entries, i)
-			if open {
-				var lines []string
-				for _, l := range foldLines(e.Text, resultLines, e.Error) {
-					if e.Error {
-						lines = append(lines, ui.WrapCopied(l, max(width-3, 1), style)...)
-					} else {
-						lines = append(lines, ui.CutCopied(l, max(width-3, 1), style))
-					}
-				}
-				hang(lead, rest, lines)
-				out = append(out, resultGap(entries, i))
-				break
-			}
-			first, _, _ := strings.Cut(strings.ReplaceAll(e.Text, "\t", "  "), "\n")
-			if first == "" {
-				first = "(nothing)"
-			}
-			out = append(out, lead+ui.CutCopied(first, max(width-3, 1), style))
-			if e.Lines > 1 {
-				out = append(out, rest+theme.Dim.Render(fmt.Sprintf("… +%d lines", e.Lines-1))+hintTools())
-			}
-			out = append(out, resultGap(entries, i))
-		case transcript.Compacted:
-			out = append(out, theme.Dim.Render("— the context got compacted here —"), "")
-		}
-		if e.Kind == transcript.Prompt || e.Kind == transcript.Text {
-			said = append(said, [2]int{start, len(out)})
-		}
-		switch e.Kind {
-		case transcript.Prompt:
-			kept, calls = [][2]int{{start, len(out)}}, nil
-		case transcript.Text, transcript.Output:
-			kept = append(kept, [2]int{start, len(out)})
-		case transcript.Tool:
-			calls = append(calls, [2]int{start, len(out)})
-		}
-	}
-	draw := make([]func(string) string, len(out))
-	drawn := func(ranges [][2]int, as func(string) string) {
-		for _, r := range ranges {
-			for j := r[0]; j < r[1]; j++ {
-				draw[j] = as
-			}
-		}
-	}
-	drawn(said, func(s string) string { return toned(s, theme.Past) })
-	drawn(calls, softened)
-	drawn(kept, func(s string) string { return s })
-	for j := range out {
-		switch {
-		case out[j] == "" || out[j] == ui.CardRule:
-		case draw[j] != nil:
-			out[j] = draw[j](out[j])
-		default:
-			out[j] = faint(out[j])
-		}
-	}
-	if view.marked {
-		for _, r := range runAt {
-			end, ok := runEnds[r[0]]
-			if !ok {
-				end = len(out)
-			}
-			for j := r[1]; j < end; j++ {
-				if out[j] != "" {
-					out[j] = ui.MarkFold(runID(view.first+r[0]), out[j])
-				}
-			}
-		}
-	}
-	// turns: a prompt not answered yet has no rule under it.
-	var turns [][]string
-	for k, from := range starts {
-		to := len(out)
-		if k+1 < len(starts) {
-			to = starts[k+1]
-		}
-		turn := ui.TrimBlank(out[from:to:to])
-		if len(turn) > 0 && turn[len(turn)-1] == ui.CardRule {
-			turn = turn[:len(turn)-1]
-		}
-		for j := 0; j+1 < len(turn); j++ {
-			if turn[j] == ui.CardRule && turn[j+1] == "" {
-				turn = append(turn[:j+1:j+1], ui.TrimBlank(turn[j+1:])...)
-				break
-			}
-		}
-		if len(turn) > 0 {
-			turns = append(turns, turn)
-		}
-	}
-	return turns
-}
-
-// cancelled: told after a prompt whose turn was stopped, on its card.
-const cancelled = " · " + cancelledAlone
-
-// cancelledAlone: no room after the prompt: on a line of its own.
-const cancelledAlone = "cancelled"
-
-// cancelledAfter: cancelled, dimmed after the last word, or under it when no
-// room.
-func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
-	n := len(lines) - 1
-	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
-	if ui.Width(last)+ui.Width(cancelled) > width {
-		return append(lines[:n+1:n+1], ui.MarkCopy(ui.CopyEnd, "")+theme.Dim.Render(ui.Cut(cancelledAlone, width)))
-	}
-	mark := ""
-	if end := strings.Index(lines[n], ui.CopyMarkEnd); strings.HasPrefix(lines[n], ui.CopyMark) {
-		mark = lines[n][:end+len(ui.CopyMarkEnd)]
-	}
-	return append(lines[:n:n], mark+style.Render(last)+ui.MarkCopy(ui.CopyEnd, "")+theme.Dim.Render(cancelled))
-}
-
-func promptAlone(turn []string) bool {
-	return len(turn) > 0 && strings.HasPrefix(ansi.Strip(turn[0]), gPrompt+" ") && !slices.Contains(turn, ui.CardRule)
-}
-
-// faint: a styled line, faint again after each reset.
-func faint(s string) string {
-	return "\x1b[2m" + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0;2m") + "\x1b[0m"
-}
-
-// softened: soft throughout, its colors kept; faint without a theme.
-func softened(s string) string {
-	if colorOn(theme.Soft) == "" {
-		return faint(s)
-	}
-	dot := ""
-	for _, lead := range []string{glyphs.Bullet + " ", glyphs.BulletTie + " ", glyphs.LinkLast + " ", glyphs.LinkTee + " ", ui.ToolBar} {
-		if rest, ok := strings.CutPrefix(s, theme.Green.Render(lead)); ok {
-			dot, s = theme.Green.Faint(true).Render(lead), rest
-			break
-		}
-	}
-	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), theme.Soft)
-}
-
-// colorOn: what sets style's color; "" for none, no theme.
-func colorOn(style lipgloss.Style) string {
-	if style.GetFaint() {
-		return ""
-	}
-	on, _, _ := strings.Cut(style.Render("x"), "x")
-	return on
-}
-
-// toned: style's color where the line has none of its own, dimmed parts
-// still dimmed; faint without a theme.
-func toned(s string, style lipgloss.Style) string {
-	on := colorOn(style)
-	if on == "" {
-		return faint(s)
-	}
-	return on + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on) + "\x1b[0m"
-}
-
-type toolVerb struct{ verb, one, many string }
-
-var toolVerbs = map[string]toolVerb{
-	"Bash":         {"ran", "command", "commands"},
-	"Read":         {"read", "file", "files"},
-	"Edit":         {"edited", "file", "files"},
-	"MultiEdit":    {"edited", "file", "files"},
-	"Write":        {"wrote", "file", "files"},
-	"NotebookEdit": {"edited", "notebook", "notebooks"},
-	"Grep":         {"searched for", "pattern", "patterns"},
-	"Glob":         {"searched for", "pattern", "patterns"},
-	"WebFetch":     {"fetched", "page", "pages"},
-	"WebSearch":    {"searched the web", "time", "times"},
-	"Task":         {"ran", "agent", "agents"},
-	"Agent":        {"ran", "agent", "agents"},
-}
-
-// toolsSummary: the line as Claude Code folds them, "Ran 3 commands, read 2
-// files", and how many failed; "" for fewer than two tools.
-func toolsSummary(run []transcript.Entry) (line string, failed int) {
-	var order []toolVerb
-	counts := map[toolVerb]int{}
-	tools := 0
-	for _, e := range run {
-		switch e.Kind {
-		case transcript.Tool:
-			tools++
-			v, ok := toolVerbs[e.Name]
-			if !ok {
-				v = toolVerb{"used", "tool", "tools"}
-			}
-			if counts[v] == 0 {
-				order = append(order, v)
-			}
-			counts[v]++
-		case transcript.Result:
-			if e.Error {
-				failed++
-			}
-		}
-	}
-	if tools < 2 {
-		return "", 0
-	}
-	var parts []string
-	for _, v := range order {
-		noun := v.many
-		if counts[v] == 1 {
-			noun = v.one
-		}
-		parts = append(parts, fmt.Sprintf("%s %d %s", v.verb, counts[v], noun))
-	}
-	line = strings.Join(parts, ", ")
-	return strings.ToUpper(line[:1]) + line[1:], failed
 }
 
 func promptTexts(entries []transcript.Entry) []readPrompt {
@@ -837,7 +457,7 @@ func (m *model) landPrompt(content []string, room int) {
 		if dir < 0 && i >= start || dir > 0 && to >= 0 {
 			break
 		}
-		if (dir < 0 || i > start) && strings.HasPrefix(ansi.Strip(content[i]), "╭") && opensPrompt(content[i+1]) {
+		if (dir < 0 || i > start) && strings.HasPrefix(ansi.Strip(content[i]), "╭") && turns.OpensPrompt(content[i+1]) {
 			to = i
 		}
 	}
@@ -847,57 +467,4 @@ func (m *model) landPrompt(content []string, room int) {
 	case dir > 0:
 		m.scroll = min(m.scroll, 0)
 	}
-}
-
-// pinnedPromptLines: lines of a pinned prompt shown; the last one ends with
-// … past them.
-const pinnedPromptLines = 3
-
-// stickyPrompt: pins the topmost card's prompt once it's scrolled out of
-// sight (its card too tall for the window): at most pinnedPromptLines of it.
-//
-// pinned: which lines its first rows are of (-1: none's)
-func stickyPrompt(full []string, start int, lines []string, width int) (out []string, pinned []int) {
-	top, bottom, ok := ui.StickyCard(full, start)
-	if !ok || !opensPrompt(full[top+1]) {
-		return lines, nil
-	}
-	rule := top + 1
-	var prompt []string
-	pinned = []int{-1}
-	for ; rule < bottom && !strings.HasPrefix(ansi.Strip(full[rule]), "├"); rule++ {
-		if strings.Trim(ansi.Strip(full[rule]), "│ ") != "" {
-			prompt, pinned = append(prompt, full[rule]), append(pinned, rule)
-		}
-	}
-	if rule == bottom {
-		return lines, nil
-	}
-	if len(prompt) > pinnedPromptLines {
-		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
-		tail, last := "", text(prompt[len(prompt)-1])
-		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == cancelledAlone {
-			tail = theme.Dim.Render(cancelled)
-		}
-		cutLine := prompt[pinnedPromptLines-1]
-		inner := max(width-2, 1)
-		keep := min(ui.Width(text(cutLine)), max(inner-2-ui.Width(tail), 0))
-		prompt = append(prompt[:pinnedPromptLines-1:pinnedPromptLines-1],
-			theme.CardLine.Render("│")+ui.Pad(ansi.Truncate(ansi.Cut(cutLine, 1, 1+inner), keep+1, "…")+tail, inner)+theme.CardLine.Render("│"))
-	}
-	head := len(prompt) + 2
-	if start+head <= rule { // a long one's last lines in sight still
-		return lines, nil
-	}
-	if start+head >= bottom || len(lines)-ui.B2i(start+len(lines) < len(full)) <= head {
-		return lines, nil
-	}
-	out = append([]string{ui.Dashed("╭", "╮", ui.Hidden("↑", start), width)}, prompt...)
-	return append(append(out, full[rule]), lines[head:]...), append(pinned[:len(prompt)+1:len(prompt)+1], -1)
-}
-
-// opensPrompt: a card's first line, of a prompt of mine, waiting maybe
-func opensPrompt(line string) bool {
-	l := ansi.Strip(line)
-	return strings.HasPrefix(l, "│ "+gPrompt+" ") || strings.HasPrefix(l, "│ "+gPromptQueued+" ")
 }

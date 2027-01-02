@@ -6,19 +6,17 @@ import (
 	"deck/files"
 	"deck/source"
 	"deck/theme"
+	"deck/turns"
 	"deck/ui"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textarea"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -461,9 +459,10 @@ func (m *model) requestCard(session string, width int) []string {
 		lines = append(lines, ui.Wrap(q.Question, inner, theme.Bold)...)
 	default:
 		lines = append(lines, theme.Bold.Render("Wants to use "+r.Tool))
-		lines = append(lines, ui.Wrap(toolAsk(r), inner, theme.Plain())...)
-		more, short := restAsked(r, inner, m.toolsOpen)
-		change, cut := changeAsked(r, inner, m.toolsOpen)
+		call := turns.Call{Tool: r.Tool, Input: r.Input}
+		lines = append(lines, ui.Wrap(call.Ask(), inner, theme.Plain())...)
+		more, short := call.Rest(inner, m.toolsOpen)
+		change, cut := call.Change(inner, m.toolsOpen)
 		lines = append(append(lines, more...), change...)
 		if short || cut {
 			lines = append(lines, theme.Dim.Render("  h to show it whole"))
@@ -561,136 +560,6 @@ func (a *answering) field(label, line string, inner int) []string {
 		rows[i] = ui.Shade(ui.Cut(rows[i], inner), inner, theme.CursorRow)
 	}
 	return rows
-}
-
-// changeLines: how many lines of a change its request shows, per side, until
-// h unfolds it.
-const changeLines = 20
-
-type askedEdit struct {
-	Old string `json:"old_string"`
-	New string `json:"new_string"`
-	All bool   `json:"replace_all"`
-}
-
-func editsAsked(r *agentRequest) []askedEdit {
-	var in struct {
-		askedEdit
-		Edits   []askedEdit
-		Content string
-	}
-	_ = json.Unmarshal(r.Input, &in)
-	edits := in.Edits
-	switch r.Tool {
-	case "Edit":
-		edits = []askedEdit{in.askedEdit}
-	case "Write":
-		edits = []askedEdit{{New: in.Content}}
-	case "MultiEdit":
-	default:
-		return nil
-	}
-	return edits
-}
-
-// changeAsked: whole: all of it, long lines wrapped; else short tells whether
-// some is left out
-func changeAsked(r *agentRequest, width int, whole bool) (out []string, short bool) {
-	side := func(text, sign string, style lipgloss.Style) {
-		if text == "" {
-			return
-		}
-		lines := untabbed(strings.TrimSuffix(text, "\n"))
-		for i, l := range lines {
-			if whole {
-				for _, part := range strings.Split(ansi.Hardwrap(sign+" "+l, width, true), "\n") {
-					out = append(out, style.Render(part))
-				}
-				continue
-			}
-			if i == changeLines && len(lines) > changeLines+1 {
-				out, short = append(out, theme.Dim.Render(fmt.Sprintf("  … +%d lines", len(lines)-i))), true
-				break
-			}
-			short = short || ui.Width(sign+" "+l) > width
-			out = append(out, style.Render(ui.Cut(sign+" "+l, width)))
-		}
-	}
-	for _, e := range editsAsked(r) {
-		out = append(out, "")
-		if e.All {
-			out = append(out, theme.Yellow.Render("every occurrence:"))
-		}
-		side(e.Old, "-", theme.Red)
-		side(e.New, "+", theme.Green)
-	}
-	return out, short
-}
-
-// toolAsk: as its terminal tells it; else its input, compact.
-func toolAsk(r *agentRequest) string {
-	in, k := askedOf(r)
-	if k == "" {
-		return string(r.Input)
-	}
-	s := in[k].(string)
-	if d, ok := in["description"].(string); ok && d != "" {
-		return s + "\n" + d
-	}
-	return s
-}
-
-// askedOf: main: the field telling the most ("": none)
-func askedOf(r *agentRequest) (in map[string]any, main string) {
-	_ = json.Unmarshal(r.Input, &in)
-	for _, k := range []string{"command", "file_path", "url", "pattern", "path"} {
-		if s, ok := in[k].(string); ok && s != "" {
-			return in, k
-		}
-	}
-	return in, ""
-}
-
-// restAsked: the fields toolAsk and changeAsked don't tell: what I allow may
-// hang on one (out of the sandbox, a method, a body). whole, short: as
-// changeAsked's
-func restAsked(r *agentRequest, width int, whole bool) (out []string, short bool) {
-	in, main := askedOf(r)
-	if main == "" {
-		return nil, false
-	}
-	told := []string{main}
-	if d, ok := in["description"].(string); ok && d != "" {
-		told = append(told, "description")
-	}
-	switch r.Tool {
-	case "Edit":
-		told = append(told, "old_string", "new_string", "replace_all")
-	case "MultiEdit":
-		told = append(told, "edits")
-	case "Write":
-		told = append(told, "content")
-	}
-	for _, k := range slices.Sorted(maps.Keys(in)) {
-		v := in[k]
-		// Claude's own tools: false is as if not given; another's may mean it
-		if slices.Contains(told, k) || v == nil || v == false && !strings.HasPrefix(r.Tool, "mcp__") {
-			continue
-		}
-		s, ok := v.(string)
-		if !ok {
-			b, _ := json.Marshal(v)
-			s = string(b)
-		}
-		lines := strings.Split(ansi.Hardwrap(strings.Join(untabbed(k+": "+s), "\n"), width, true), "\n")
-		if !whole && len(lines) > changeLines+1 {
-			lines, short = append(lines[:changeLines:changeLines], fmt.Sprintf("  … +%d lines", len(lines)-changeLines)), true
-		}
-		for _, l := range lines {
-			out = append(out, theme.Dim.Render(l))
-		}
-	}
-	return out, short
 }
 
 func (m *model) answerKeys() [][2]string {

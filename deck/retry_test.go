@@ -2,8 +2,10 @@ package main
 
 import (
 	"deck/agentd/wire"
+	"deck/glyphs"
 	"deck/theme"
 	"deck/transcript"
+	"deck/turns"
 	"deck/ui"
 	"path/filepath"
 	"strings"
@@ -29,7 +31,7 @@ func TestRetryShown(t *testing.T) {
 		t.Fatalf("at work:\n%s", v)
 	}
 	v := poll(`{"type":"system","subtype":"api_error","error":{"formatted":"The token is expired"},"retryInMs":9000,"retryAttempt":7,"maxRetries":10,"timestamp":"` + at + `"}` + "\n")
-	if !strings.Contains(v, gPrompt+" Review it") || !strings.Contains(v, "The token is expired") || !strings.Contains(v, "Retrying, 7 of 10 ─") || strings.Contains(v, thinking) {
+	if !strings.Contains(v, glyphs.Prompt+" Review it") || !strings.Contains(v, "The token is expired") || !strings.Contains(v, "Retrying, 7 of 10 ─") || strings.Contains(v, thinking) {
 		t.Errorf("failing:\n%s", v)
 	}
 	if v = poll(`{"type":"api-request"}` + "\n"); !strings.Contains(v, "Retrying, 7 of 10 ─") {
@@ -128,11 +130,11 @@ func TestTurnTook(t *testing.T) {
 	}
 	m.selected().Agent = "idle"
 	entries := m.logs[m.selected().Session].entries
-	cards, _, last := renderTurns(entries, 18, turnsView{})
+	cards, _, last := turns.Draw(entries, 18, turns.View{})
 	if foot := plainText(last[len(last)-1:]); !strings.Contains(foot, "╰─ 10s ─") || ui.Width(foot) != 18 || !strings.Contains(plainText(cards), "╰─ 1m 5s ─") {
 		t.Errorf("narrow: %q", foot)
 	}
-	if _, _, last = renderTurns(entries[len(entries)-1:], 60, turnsView{asked: start}); !strings.Contains(plainText(last), "╰─ 3m 30s · 100 tokens ─") {
+	if _, _, last = turns.Draw(entries[len(entries)-1:], 60, turns.View{Asked: start}); !strings.Contains(plainText(last), "╰─ 3m 30s · 100 tokens ─") {
 		t.Errorf("its prompt let go of:\n%s", plainText(last))
 	}
 	woken := `{"type":"user","timestamp":"` + at(3800) + `","message":{"content":"<task-notification>over</task-notification>"}}` + "\n"

@@ -25,13 +25,6 @@ func money(d float64) string {
 	return fmt.Sprintf("$%.2f", d)
 }
 
-func tokenCount(n int64) string {
-	if n >= 999_500 {
-		return fmt.Sprintf("%.1fM", float64(n)/1e6)
-	}
-	return shortCount(int(n))
-}
-
 type costMsg struct {
 	row   *board.Row
 	spent *wire.Spent
@@ -85,7 +78,7 @@ func costLines(s *wire.Spent, name func(id string) string) []string {
 		if cost == "" {
 			cost = "<$0.01"
 		}
-		row := []string{name(o.Model), cost, tokenCount(o.In) + " in", tokenCount(o.Out) + " out", tokenCount(o.Cached) + " cached"}
+		row := []string{name(o.Model), cost, ui.TokenCount(o.In) + " in", ui.TokenCount(o.Out) + " out", ui.TokenCount(o.Cached) + " cached"}
 		for i, c := range row {
 			wide[i] = max(wide[i], ui.Width(c))
 		}

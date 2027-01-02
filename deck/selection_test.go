@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/turns"
 	"deck/ui"
 	"math"
 	"strings"
@@ -39,7 +40,7 @@ func TestCopiedText(t *testing.T) {
 			colorsOn(t, termenv.TrueColor)
 		}
 		for _, width := range []int{34, 50, 90} {
-			_, _, card := renderTurns(entries, width, turnsView{})
+			_, _, card := turns.Draw(entries, width, turns.View{})
 			for i, l := range card {
 				if ui.Width(l) != width {
 					t.Errorf("%d wide: line %d: %d: %q", width, i, ui.Width(l), ansi.Strip(l))
@@ -270,7 +271,7 @@ func TestCopiedTools(t *testing.T) {
 	entries := append(said2("Go", "First"), transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: command, Input: `{"command": "` + command + `"}`},
 		transcript.Entry{Kind: transcript.Result, Text: "a result far too long for the width it is given, by far"})
 	for _, open := range []bool{false, true} {
-		_, _, card := renderTurns(entries, 50, turnsView{open: open})
+		_, _, card := turns.Draw(entries, 50, turns.View{Open: open})
 		p := ui.SelectPane{Lines: card}
 		for i, l := range card {
 			switch c := ui.CopiedOf(l); {

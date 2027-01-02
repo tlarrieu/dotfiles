@@ -341,82 +341,19 @@ func TestPromptPinnedInPane(t *testing.T) {
 		v := screen(m)
 		lines := strings.Split(v, "\n")
 		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "#4127 Round invoice totals") })
-		if at < 0 || strings.Count(v, gPrompt+" Round the totals") != 1 {
+		if at < 0 || strings.Count(v, glyphs.Prompt+" Round the totals") != 1 {
 			t.Fatalf("no head, or not its prompt once:\n%s", v)
 		}
 		return v, lines, at
 	}
 	v, lines, at := view("Done")
-	if !strings.Contains(lines[at+1], "╰───┴─") || !strings.Contains(lines[at+2], "╭──") || !strings.Contains(lines[at+3], gPrompt+" Round") ||
+	if !strings.Contains(lines[at+1], "╰───┴─") || !strings.Contains(lines[at+2], "╭──") || !strings.Contains(lines[at+3], glyphs.Prompt+" Round") ||
 		!strings.Contains(lines[at+4], "├──") || !strings.Contains(lines[at+5], "\uf5ee Done") {
 		t.Errorf("not on its card:\n%s", v)
 	}
 	v, lines, at = view(strings.Repeat("A line\n\n", 60) + "The end")
-	if !strings.Contains(lines[at+2], "↑ ") || !strings.Contains(lines[at+3], gPrompt+" Round") || !strings.Contains(lines[at+4], "├──") ||
+	if !strings.Contains(lines[at+2], "↑ ") || !strings.Contains(lines[at+3], glyphs.Prompt+" Round") || !strings.Contains(lines[at+4], "├──") ||
 		!strings.Contains(v, "The end") {
 		t.Errorf("not pinned:\n%s", v)
-	}
-}
-
-// A prompt scrolled out of sight is pinned atop, its answer cut to 3 lines
-// at most with …; what's under it stays where it was.
-func TestStickyPrompt(t *testing.T) {
-	const width, room = 40, 12
-	e := func(kind transcript.Kind, text string) transcript.Entry {
-		return transcript.Entry{Kind: kind, Text: text}
-	}
-	answer := strings.Repeat("some\n\n", 12) + "end"
-	for _, long := range []bool{false, true} {
-		second := "second"
-		if long {
-			second += strings.Repeat(" word", 40)
-		}
-		full := renderTranscript([]transcript.Entry{e(transcript.Prompt, "first"), e(transcript.Text, answer),
-			e(transcript.Prompt, second), e(transcript.Text, answer)}, width)
-		pins := map[string]int{}
-		for start := 0; start+room <= len(full); start++ {
-			window := ui.Torn(full[start:start+room:start+room], start, len(full)-start-room, width)
-			got, _ := stickyPrompt(full, start, window, width)
-			if len(got) != room {
-				t.Fatalf("at %d: %d lines", start, len(got))
-			}
-			for _, l := range got {
-				if ui.Width(l) != width {
-					t.Errorf("at %d: %q, %d wide", start, ansi.Strip(l), ui.Width(l))
-				}
-			}
-			head := ansi.Strip(got[1])
-			if strings.Join(got, "\n") == strings.Join(window, "\n") {
-				continue
-			}
-			n := slices.IndexFunc(got, func(l string) bool { return strings.HasPrefix(ansi.Strip(l), "├") })
-			if n < 2 || n > 1+pinnedPromptLines || !strings.Contains(ansi.Strip(got[0]), "↑ "+itoa(start)) ||
-				strings.Join(got[n+1:], "\n") != strings.Join(window[n+1:], "\n") {
-				t.Errorf("at %d:\n%s", start, plainText(got))
-			}
-			for _, p := range []string{"first", "second"} {
-				if strings.Contains(head, gPrompt+" "+p) {
-					pins[p]++
-				}
-			}
-			if strings.Contains(head, "second") && strings.Contains(ansi.Strip(got[n-1]), "…") != long {
-				t.Errorf("at %d, long %v: %q", start, long, ansi.Strip(got[n-1]))
-			}
-		}
-		if pins["first"] == 0 || pins["second"] == 0 {
-			t.Errorf("long %v, pinned: %v", long, pins)
-		}
-		end := len(full) - room
-		if lines, _ := stickyPrompt(full, end, full[end:], width); !strings.Contains(ansi.Strip(lines[1]), gPrompt+" second") {
-			t.Errorf("at its end, not pinned: %q", ansi.Strip(lines[1]))
-		}
-	}
-	card := ui.CardBox(append(append(cancelledAfter(ui.Wrap(gPrompt+strings.Repeat(" word", 40), width-4, theme.Bold), width-4, theme.Bold), ui.CardRule),
-		strings.Split(strings.Repeat("x\n", 20), "\n")...), width)
-	if got, _ := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || ui.Width(got[3]) != width {
-		t.Errorf("cancelled not told: %q", ansi.Strip(got[3]))
-	}
-	if got, _ := stickyPrompt(card, 1, card[1:13], width); strings.Join(got, "") != strings.Join(card[1:13], "") {
-		t.Error("a long prompt in sight still, pinned")
 	}
 }

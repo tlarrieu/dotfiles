@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/agentd/wire"
+	"deck/ui"
 )
 
 // What an agent cost: in the bottom line; /cost (/usage): by model, in a
@@ -61,7 +62,7 @@ func TestMoney(t *testing.T) {
 		}
 	}
 	for n, want := range map[int64]string{850: "850", 62_300: "62k", 999_600: "1.0M", 9_100_000: "9.1M"} {
-		if got := tokenCount(n); got != want {
+		if got := ui.TokenCount(n); got != want {
 			t.Errorf("%d: %q", n, got)
 		}
 	}

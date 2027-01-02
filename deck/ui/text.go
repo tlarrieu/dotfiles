@@ -4,6 +4,7 @@ import (
 	"deck/theme"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -120,4 +121,20 @@ func B2i(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// ShortCount: thousands told as k
+func ShortCount(n int) string {
+	if n >= 1000 {
+		return strconv.Itoa(n/1000) + "k"
+	}
+	return strconv.Itoa(n)
+}
+
+// TokenCount: millions as M too
+func TokenCount(n int64) string {
+	if n >= 999_500 {
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	}
+	return ShortCount(int(n))
 }

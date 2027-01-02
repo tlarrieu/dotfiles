@@ -55,7 +55,7 @@ func (m *model) jobs(session string) (running, over []job) {
 			j.how = "stopped"
 		}
 		if s.Tokens > 0 {
-			j.context = shortCount(s.Tokens)
+			j.context = ui.ShortCount(s.Tokens)
 		}
 		steps := s.Steps[max(len(s.Steps)-jobLines, 0):]
 		for _, st := range steps {

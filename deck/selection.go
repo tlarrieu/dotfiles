@@ -1,6 +1,7 @@
 package main
 
 import (
+	"deck/turns"
 	"deck/ui"
 	"strings"
 
@@ -16,7 +17,7 @@ type selectedIn struct {
 	session      string
 	width, first int
 	whole        bool
-	view         turnsView
+	view         turns.View
 }
 
 func (m *model) dragging() bool { return m.picking != nil && m.picking.Dragging }

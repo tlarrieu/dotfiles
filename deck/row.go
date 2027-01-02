@@ -192,7 +192,7 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 		count(theme.Yellow, glyphs.Unpushed, r.Ahead)
 	}
 	if r.Changed > 0 {
-		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
+		for _, c := range changeMarks(ui.ShortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
 			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text))
 		}
 	}

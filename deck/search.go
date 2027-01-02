@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/theme"
+	"deck/turns"
 	"deck/ui"
 	"fmt"
 	"slices"
@@ -119,7 +120,7 @@ func (m *model) searchNext(dir int) {
 func searchLead(agent, sticky bool) int {
 	switch {
 	case agent:
-		return pinnedPromptLines + 2
+		return turns.PinnedLines + 2
 	case sticky:
 		return hunkTop
 	}

@@ -56,7 +56,7 @@ func TestPromptInline(t *testing.T) {
 	if len(m.syncing) != 0 { // its row held while sending, free after
 		t.Errorf("its row still loading: %v", m.syncing)
 	}
-	if v := screen(m); !strings.Contains(v, gPrompt+" hello there") || !strings.Contains(v, "╭─ sending ─") {
+	if v := screen(m); !strings.Contains(v, glyphs.Prompt+" hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
 	m.promptsRead("1", []readPrompt{{text: "hello there"}})
@@ -68,7 +68,7 @@ func TestPromptInline(t *testing.T) {
 	press(m, "i")
 	typed(m, "then this")
 	press(m, "enter")
-	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(screen(m), gPromptQueued+" then this") {
+	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(screen(m), glyphs.PromptQueued+" then this") {
 		t.Errorf("at work: not queued: %q", s.called)
 	}
 }
@@ -245,7 +245,7 @@ func TestWorkingGlows(t *testing.T) {
 		m.glowAt = start.Add(c.at)
 		content := strings.Join(agentLines(m, r, 80), "\n")
 		glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.want))
-		at, sent := strings.LastIndex(content, theme.CardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPromptQueued+" after that")
+		at, sent := strings.LastIndex(content, theme.CardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, glyphs.PromptQueued+" after that")
 		if strings.Contains(content, glow.Render("╭"+strings.Repeat("─", 78)+"╮")) {
 			t.Errorf("at %v: its border glowing too", c.at)
 		}
@@ -344,7 +344,7 @@ func TestThinkingOnSent(t *testing.T) {
 	r.Agent = "running"
 	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this"}, {id: 2, text: "then push", queued: true}}
 	content := plainText(agentLines(m, r, 80))
-	at, sent, queued := strings.Index(content, thinking), strings.Index(content, gPrompt+" commit this"), strings.Index(content, gPromptQueued+" then push")
+	at, sent, queued := strings.Index(content, thinking), strings.Index(content, glyphs.Prompt+" commit this"), strings.Index(content, glyphs.PromptQueued+" then push")
 	if strings.Count(content, thinking) != 1 || at < sent || at > queued {
 		t.Errorf("not on the prompt sent (%d, %d, %d):\n%s", at, sent, queued, content)
 	}
@@ -353,7 +353,7 @@ func TestThinkingOnSent(t *testing.T) {
 	}
 	m.pending[r.Session] = m.pending[r.Session][1:] // queued alone: its turn's still
 	content = plainText(agentLines(m, r, 80))
-	if at, queued := strings.Index(content, thinking), strings.Index(content, gPromptQueued+" then push"); at < 0 || at > queued {
+	if at, queued := strings.Index(content, thinking), strings.Index(content, glyphs.PromptQueued+" then push"); at < 0 || at > queued {
 		t.Errorf("queued alone: not on its last turn (%d, %d)", at, queued)
 	}
 }
@@ -430,7 +430,7 @@ func TestCommandAliasSent(t *testing.T) {
 	if got := s.last(s.called); got != "agent_prompt 1 /new a name" {
 		t.Fatalf("called %q", got)
 	}
-	if !shown(m, gPrompt+" /clear a name") {
+	if !shown(m, glyphs.Prompt+" /clear a name") {
 		t.Errorf("not shown as /clear:\n%s", screen(m))
 	}
 	m.promptsRead("1", []readPrompt{{text: "/clear a name"}})
@@ -514,7 +514,7 @@ func TestTranscriptWrittenAfterWaiting(t *testing.T) {
 		t.Fatalf("waiting: %q", got)
 	}
 	m.gotTranscript(transcriptMsg{session: "s", size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi there"}}})
-	if got := plainText(m.agentTab("s", false, false, 60)); !strings.Contains(got, gPrompt+" hi there") || strings.Contains(got, "Nothing said yet") {
+	if got := plainText(m.agentTab("s", false, false, 60)); !strings.Contains(got, glyphs.Prompt+" hi there") || strings.Contains(got, "Nothing said yet") {
 		t.Errorf("written: %q", got)
 	}
 }
@@ -537,11 +537,11 @@ func TestAgentFootPinned(t *testing.T) {
 		m.detailUp()
 	}
 	v := screen(m)
-	if !strings.Contains(v, "│ "+gPromptQueued+" commit this") || strings.Contains(v, "queued") {
+	if !strings.Contains(v, "│ "+glyphs.PromptQueued+" commit this") || strings.Contains(v, "queued") {
 		t.Fatalf("not pinned, scrolled up:\n%s", v)
 	}
 	// The transcript scrolled: what's under it told, above the foot
-	below, pinned := strings.Index(v, "↓ "), strings.Index(v, gPromptQueued+" commit this")
+	below, pinned := strings.Index(v, "↓ "), strings.Index(v, glyphs.PromptQueued+" commit this")
 	if below < 0 || below > pinned {
 		t.Errorf("not scrolled, or the foot not under it (%d, %d):\n%s", below, pinned, v)
 	}
@@ -772,11 +772,11 @@ func TestPromptQueuedAsSent(t *testing.T) {
 		t.Fatalf("its turn over, queued still: %+v", m.pending[r.Session])
 	}
 	setAgent("running") // on it
-	if v := screen(m); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, gPromptQueued+" ") {
+	if v := screen(m); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, glyphs.PromptQueued+" ") {
 		t.Errorf("not shown sending:\n%s", v)
 	}
 	content := plainText(agentLines(m, m.selected(), 80))
-	if at, sent := strings.Index(content, thinking), strings.Index(content, gPrompt+" now this"); strings.Count(content, thinking) != 1 || at < sent {
+	if at, sent := strings.Index(content, thinking), strings.Index(content, glyphs.Prompt+" now this"); strings.Count(content, thinking) != 1 || at < sent {
 		t.Errorf("Thinking not on it (%d, %d):\n%s", at, sent, content)
 	}
 
@@ -817,7 +817,7 @@ func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 		t.Fatalf("not taken: %+v", m.pending[session])
 	}
 	content := plainText(agentLines(m, m.selected(), 80))
-	if at, last := strings.Index(content, thinking), strings.Index(content, gPrompt+" and that"); strings.Count(content, thinking) != 1 || at < last {
+	if at, last := strings.Index(content, thinking), strings.Index(content, glyphs.Prompt+" and that"); strings.Count(content, thinking) != 1 || at < last {
 		t.Errorf("Thinking not on them (%d, %d):\n%s", at, last, content)
 	}
 }

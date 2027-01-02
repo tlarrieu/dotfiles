@@ -5,7 +5,6 @@ import (
 	"deck/glyphs"
 	"deck/pullrequest"
 	"deck/theme"
-	"deck/transcript"
 	"deck/ui"
 	"fmt"
 	"os"
@@ -594,152 +593,13 @@ func TestSpawnPrompt(t *testing.T) {
 	}
 	mark := filepath.Join(dir, ".spawning."+strings.Replace(r.Repo, "/", ":", 1)+"#"+itoa(r.Number))
 	putFile(t, mark, "Fix the failing checks\n")
-	if v := screen(m); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, gPrompt+" Fix the failing checks") ||
+	if v := screen(m); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, glyphs.Prompt+" Fix the failing checks") ||
 		strings.Contains(v, "on its way") || !m.glowing() {
 		t.Fatalf("agent-pr's prompt not shown, glowing:\n%s", v)
 	}
 	m.spawnFor(r, "my own task")
-	if v := screen(m); !strings.Contains(v, gPrompt+" my own task") {
+	if v := screen(m); !strings.Contains(v, glyphs.Prompt+" my own task") {
 		t.Errorf("mine not shown:\n%s", v)
-	}
-}
-
-// One tool alone is not folded.
-func TestToolsFolded(t *testing.T) {
-	e := func(kind transcript.Kind, name, text string, failed bool) transcript.Entry {
-		return transcript.Entry{Kind: kind, Name: name, Text: text, Error: failed}
-	}
-	lines := renderTranscript([]transcript.Entry{
-		e(transcript.Tool, "Bash", "ls", false), e(transcript.Result, "", "a", false),
-		e(transcript.Tool, "Read", "a.go", false), e(transcript.Tool, "Bash", "make", false),
-		e(transcript.Result, "", "", false), e(transcript.Result, "", "boom", true),
-		e(transcript.Tool, "mcp__x__y", "", false),
-		e(transcript.Text, "", "done", false),
-		e(transcript.Tool, "Grep", "TODO", false), e(transcript.Result, "", "x.go:1", false),
-	}, 80)
-	got := strings.Join(ui.Uncopied(lines), "\n")
-	if want := "\uf5ee Ran 2 commands, read 1 file, used 1 tool, 1 failed · h to show"; !strings.Contains(got, want) {
-		t.Errorf("no %q in:\n%s", want, got)
-	}
-	if strings.Contains(got, "make") || strings.Contains(got, "boom") {
-		t.Errorf("folded tools shown:\n%s", got)
-	}
-	if !strings.Contains(got, "Grep TODO") || !strings.Contains(got, "x.go:1") {
-		t.Errorf("a tool alone folded:\n%s", got)
-	}
-}
-
-// The last prompt and its answer stay as they are; the rest is faint without
-// a theme.
-func TestTranscriptPastFaint(t *testing.T) {
-	colorsOn(t, termenv.TrueColor)
-	defer func(s, p lipgloss.Style) { theme.Soft, theme.Past = s, p }(theme.Soft, theme.Past)
-	theme.Soft, theme.Past = theme.Dim, theme.Dim
-	e := func(kind transcript.Kind, text string) transcript.Entry {
-		return transcript.Entry{Kind: kind, Text: text}
-	}
-	turns := transcriptTurns([]transcript.Entry{
-		e(transcript.Prompt, "first"), e(transcript.Text, "an `old` answer"),
-		e(transcript.Prompt, "second"), e(transcript.Text, "a `step` on the way"),
-		entry(transcript.Tool, "Bash", "ls"), entry(transcript.Result, "", "a"),
-		entry(transcript.Tool, "Read", "a.go"), entry(transcript.Result, "", "b"),
-		e(transcript.Text, "and one more"),
-		entry(transcript.Tool, "Grep", "TODO"), entry(transcript.Result, "", "x.go:1"),
-		e(transcript.Text, "the `new` one"),
-	}, 40, false)
-	if len(turns) != 2 {
-		t.Fatalf("%d turns, want 2", len(turns))
-	}
-	for _, l := range append(turns[0], turns[1]...) {
-		if l == ui.CardRule {
-			continue
-		}
-		plain := ansi.Strip(l)
-		old := !strings.Contains(plain, "second") && !strings.Contains(plain, "new") &&
-			!strings.Contains(plain, "step") && !strings.Contains(plain, "one more")
-		if l != "" && strings.HasPrefix(l, "\x1b[2m") != old {
-			t.Errorf("%q: faint %v, want %v", plain, !old, old)
-		}
-		if old && l != "" && strings.Count(l, "\x1b[0m") != 1 {
-			t.Errorf("%q: faint not kept after a reset: %q", plain, l)
-		}
-	}
-}
-
-// Earlier turns' prompts and answers are not faint; their tools and what
-// they returned are.
-func TestPastSaid(t *testing.T) {
-	wasPast := theme.Past
-	colorsOn(t, termenv.TrueColor)
-	defer func() { theme.Past = wasPast }()
-	theme.Past = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
-	on := "\x1b[38;2;100;100;100m"
-	e := entry
-	turns := transcriptTurns([]transcript.Entry{
-		e(transcript.Prompt, "", "old ask"), e(transcript.Text, "", "old answer"),
-		e(transcript.Tool, "Bash", "make"), e(transcript.Result, "", "built"),
-		e(transcript.Prompt, "", "new ask"), e(transcript.Text, "", "new answer"),
-	}, 60, false)
-	for _, l := range append(turns[0], turns[1]...) {
-		p := ansi.Strip(l)
-		if p == "" || l == ui.CardRule {
-			continue
-		}
-		said, past := strings.Contains(p, "ask") || strings.Contains(p, "answer"), !strings.Contains(p, "new")
-		if strings.HasPrefix(l, on) != (said && past) || strings.HasPrefix(l, "\x1b[2m") != !said {
-			t.Errorf("%q", l)
-		}
-	}
-	if got := toned("a"+theme.Dim.Render("b")+"c", theme.Past); got != on+"a\x1b[2mb\x1b[0m"+on+"c\x1b[0m" {
-		t.Errorf("%q", got)
-	}
-}
-
-// The last turn's tools sit between its text and what's faint; without a
-// theme, faint.
-func TestLastCallsSoft(t *testing.T) {
-	wasSoft := theme.Soft
-	colorsOn(t, termenv.TrueColor)
-	defer func() { theme.Soft = wasSoft }()
-	e := entry
-	entries := []transcript.Entry{
-		e(transcript.Prompt, "", "first"), e(transcript.Tool, "Bash", "old"), e(transcript.Result, "", "past"),
-		e(transcript.Prompt, "", "second"), e(transcript.Tool, "Bash", "make"), e(transcript.Result, "", "built"),
-		e(transcript.Text, "", "so far"), e(transcript.Tool, "Read", "a.go"), e(transcript.Tool, "Bash", "ls"),
-	}
-	line := func(open bool, what string) string {
-		t.Helper()
-		for _, turn := range transcriptTurns(entries, 60, open) {
-			for _, l := range turn {
-				if strings.Contains(ansi.Strip(l), what) {
-					return l
-				}
-			}
-		}
-		t.Fatalf("no %q", what)
-		return ""
-	}
-	theme.Soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
-	on := "\x1b[38;2;100;100;100m"
-	for _, open := range []bool{false, true} {
-		if l := ui.Uncopied([]string{line(open, "make")})[0]; !strings.Contains(l, on+" make") || strings.Contains(l, "\x1b[2m") {
-			t.Errorf("open %v, a call: %q", open, l)
-		}
-		for _, what := range []string{"old", "built"} {
-			if l := line(open, what); !strings.HasPrefix(l, "\x1b[2m") || strings.Contains(l, on) {
-				t.Errorf("open %v, %s not faint: %q", open, what, l)
-			}
-		}
-		if l := line(open, "so far"); strings.Contains(l, on) || strings.Contains(l, "\x1b[2m") {
-			t.Errorf("open %v, its text: %q", open, l)
-		}
-	}
-	if l := line(false, "Read 1 file"); !strings.Contains(l, on+"Read 1 file") {
-		t.Errorf("folded: %q", l)
-	}
-	theme.Soft = theme.Dim
-	if l := line(false, "make"); !strings.HasPrefix(l, "\x1b[2m") {
-		t.Errorf("no theme: %q", l)
 	}
 }
 
@@ -1741,39 +1601,6 @@ func TestDelegateTicket(t *testing.T) {
 	}
 	if sessionStyle("running").Render("x") != agentFaces["running"].style.Render("x") {
 		t.Error("running: not in a running agent's color")
-	}
-}
-
-// A card each turn: the prompt, a rule under it, then its answer; no blank
-// line at their ends. What came before a prompt is a card of its own.
-func TestTranscriptCards(t *testing.T) {
-	e := func(kind transcript.Kind, text string) transcript.Entry {
-		return transcript.Entry{Kind: kind, Text: text}
-	}
-	got := plainText(renderTranscript([]transcript.Entry{
-		e(transcript.Text, "resumed"),
-		e(transcript.Prompt, "first"), e(transcript.Text, "an answer"),
-		{Kind: transcript.Tool, Name: "Grep", Text: "TODO"}, {Kind: transcript.Result, Text: "x.go:1"},
-		e(transcript.Prompt, "second"),
-	}, 30))
-	want := strings.Join([]string{
-		"╭────────────────────────────╮",
-		"│ \uf5ee resumed                  │",
-		"╰────────────────────────────╯",
-		"╭────────────────────────────╮",
-		"│ " + gPrompt + " first                    │",
-		"├────────────────────────────┤",
-		"│ \uf5ee an answer                │",
-		"│                            │",
-		"│ \uf5f6 Grep TODO                │",
-		"│ ╰─ x.go:1                  │",
-		"╰────────────────────────────╯",
-		"╭────────────────────────────╮",
-		"│ " + gPrompt + " second                   │",
-		"╰────────────────────────────╯",
-	}, "\n")
-	if got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 

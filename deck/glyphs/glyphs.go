@@ -19,19 +19,21 @@ const (
 	Deploying = "󱓞"
 	Deployed  = "󰅠"
 
-	Search     = string(rune(0xF0349)) // md magnify
-	Filter     = "󰈳"
-	NoMatch    = string(rune(0xF0980)) // md magnify close: the filter's, nothing matching
-	Mention    = string(rune(0xF0065)) // md at
-	Snooze     = string(rune(0xF068E)) // md alarm snooze
-	Archive    = ""                   // cod archive
-	Pinned     = ""                   // cod pinned
-	Label      = "󰓹"                   // md tag
-	Due        = "󰃰"                   // md calendar clock
-	Team       = ""                   // oct people
-	Assignee   = "󰀉"                   // md account circle
-	Unassigned = "󰭕"                   // md account circle outline: no one's
-	Nvim       = ""                   // linux neovim
+	Search       = string(rune(0xF0349)) // md magnify
+	Filter       = "󰈳"
+	NoMatch      = string(rune(0xF0980)) // md magnify close: the filter's, nothing matching
+	Prompt       = "󰝗"                   // md format quote open: a prompt of mine, atop its turn's card
+	PromptQueued = ""                   // cod layers: my prompt waiting for its agent's turn to end
+	Mention      = string(rune(0xF0065)) // md at
+	Snooze       = string(rune(0xF068E)) // md alarm snooze
+	Archive      = ""                   // cod archive
+	Pinned       = ""                   // cod pinned
+	Label        = "󰓹"                   // md tag
+	Due          = "󰃰"                   // md calendar clock
+	Team         = ""                   // oct people
+	Assignee     = "󰀉"                   // md account circle
+	Unassigned   = "󰭕"                   // md account circle outline: no one's
+	Nvim         = ""                   // linux neovim
 
 	Urgent     = "󰀧" // md alert box
 	High       = "󰢾" // md signal cellular 3

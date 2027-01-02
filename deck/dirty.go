@@ -266,13 +266,6 @@ func changeMarks(count func(int) string, files, added, changed, removed int) []c
 	return out
 }
 
-func shortCount(n int) string {
-	if n >= 1000 {
-		return itoa(n/1000) + "k"
-	}
-	return itoa(n)
-}
-
 // dirtyMark: the selected row's changes for the bottom line. "": none, or
 // not counted yet.
 func (m *model) dirtyMark() string {
