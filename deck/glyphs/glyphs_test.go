@@ -41,6 +41,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"Warning", Warning, 0xF421},
 		{"Caution", Caution, 0xF46E},
 		{"Failure", Failure, 0xF015A},
+		{"SignedOut", SignedOut, 0xF0BE7},
 		{"Canceled", Canceled, 0xF073A},
 		{"Skipped", Skipped, 0xEC6A},
 		{"Pending", Pending, 0xF0996},

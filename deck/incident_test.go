@@ -93,7 +93,11 @@ func TestFailingTold(t *testing.T) {
 		t.Errorf("gs: %q", m.note)
 	}
 	m.width, m.status = 160, board.Status{LinearOut: "not signed in"}
-	if !strings.Contains(bar(), "Linear signed out") {
-		t.Errorf("signed out: %q", bar())
+	if got := bar(); !strings.Contains(got, glyphs.SignedOut+" Linear ") || strings.Contains(got, glyphs.Failure) {
+		t.Errorf("signed out: %q", got)
+	}
+	m.status.Failing = map[string]time.Time{"Sentry": m.now.Add(-25 * time.Minute)}
+	if got := bar(); !strings.Contains(got, glyphs.Failure+" Sentry 25m "+glyphs.SignedOut+" Linear ") {
+		t.Errorf("failing and signed out: %q", got)
 	}
 }

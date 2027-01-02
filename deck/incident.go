@@ -28,21 +28,26 @@ func (m *model) incidentMark() (mark string, serious bool) {
 
 // failingMark: in the bottom line, the services unanswering for staleAfter,
 // each since when: their rows are that old, however fresh the board. A passing
-// failure isn't worth it (see failShown); gs tells why
+// failure isn't worth it (see failShown). Then those I'm signed out of, under
+// a glyph of their own: not failing, mine to sign in again. gs tells why
 func (m *model) failingMark() string {
-	var told []string
+	var failing, out []string
 	for _, s := range []string{"GitHub", "Sentry", "Linear"} {
 		if since, ok := m.status.Failing[s]; ok && m.now.Sub(since) >= staleAfter {
-			told = append(told, s+" "+board.Span(m.now.Sub(since), true, false))
+			failing = append(failing, s+" "+board.Span(m.now.Sub(since), true, false))
 		}
 	}
 	if m.status.LinearOut != "" {
-		told = append(told, "Linear signed out")
+		out = append(out, "Linear")
 	}
-	if len(told) == 0 {
-		return ""
+	var told []string
+	if len(failing) > 0 {
+		told = append(told, glyphs.Failure+" "+strings.Join(failing, ", "))
 	}
-	return glyphs.Failure + " " + strings.Join(told, ", ")
+	if len(out) > 0 {
+		told = append(told, glyphs.SignedOut+" "+strings.Join(out, ", "))
+	}
+	return strings.Join(told, " ")
 }
 
 // openIncident: gs: its page; more than one: which; none: what fails, why

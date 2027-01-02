@@ -10,6 +10,7 @@ const (
 	Success   = "󰗡" // md check circle outline: the size of the md glyphs around it
 	Failure   = "󰅚" // md close circle outline: as Success
 	Canceled  = "󰜺" // md cancel: not a failure of its own
+	SignedOut = "󰯧" // md account off outline: a service I'm signed out of, not failing
 	Skipped   = "" // codicon: a slashed circle, the size of Success (oct skip, GitHub's own, is larger)
 	Pending   = "󰦖"
 	Unknown   = "󰔟"
