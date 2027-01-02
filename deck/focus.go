@@ -9,61 +9,12 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 // One file at a time, full screen on a diff's tab. þ ß stay within the file;
 // the file shown is kept by pull request.
-
-// focusMarks: the file shown, by pull request, since when; kept across runs
-// (file "": not kept, tests). A line each: key, when (epoch), path.
-type focusMarks struct {
-	file string
-	at   map[string]focusMark
-}
-
-type focusMark struct {
-	path string
-	at   time.Time
-}
-
-func loadFocusMarks(file string) focusMarks {
-	f := focusMarks{file: file, at: map[string]focusMark{}}
-	readMarks(file, func(key, a, path string) {
-		if at, err := strconv.ParseInt(a, 10, 64); err == nil {
-			f.at[key] = focusMark{path, time.Unix(at, 0)}
-		}
-	})
-	return f
-}
-
-func (f focusMarks) get(key string) string { return f.at[key].path }
-
-// set: path "" forgets the mark. A tab or a line break in a path: not kept.
-func (f *focusMarks) set(key, path string, now time.Time) {
-	if f.at == nil {
-		f.at = map[string]focusMark{}
-	}
-	if path == "" {
-		delete(f.at, key)
-	} else {
-		f.at[key] = focusMark{path, now}
-	}
-	if f.file == "" {
-		return
-	}
-	var lines []string
-	for k, at := range f.at {
-		if now.Sub(at.at) < prMarkKeep && !strings.ContainsAny(k+at.path, "\t\n") {
-			lines = append(lines, fmt.Sprintf("%s\t%d\t%s", k, at.at.Unix(), at.path))
-		}
-	}
-	writeMarks(f.file, lines)
-}
 
 func focusKey(r *board.Row, tab int) string {
 	if tab == tabDiff && !workDiff(r) {

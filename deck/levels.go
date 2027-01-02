@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"time"
 
 	"deck/board"
+	"deck/files"
 )
 
 // Since when each row needing me has its level, kept across runs as the seen
@@ -66,17 +66,13 @@ func (m *model) trackLevels() {
 // levelsFile: a line each: row key, level, since when (epoch), tab apart.
 func levelsFile() string { return filepath.Join(filepath.Dir(seenFile()), "levels") }
 
-// loadLevels: a level unknown: skipped.
-func loadLevels(file string) map[string]levelMark {
-	out := map[string]levelMark{}
-	readMarks(file, func(key, a, b string) {
-		l, err1 := strconv.Atoi(a)
-		at, err2 := strconv.ParseInt(b, 10, 64)
-		if err1 == nil && err2 == nil && board.Level(l).Lit() && l <= int(board.Quiet) {
-			out[key] = levelMark{board.Level(l), time.Unix(at, 0)}
-		}
-	})
-	return out
+func loadLevels(file string) map[string]levelMark { return files.ReadMarks(file, readLevel) }
+
+// readLevel: ok: false: a level unknown
+func readLevel(level, at string) (levelMark, bool) {
+	l, err1 := strconv.Atoi(level)
+	n, err2 := strconv.ParseInt(at, 10, 64)
+	return levelMark{board.Level(l), time.Unix(n, 0)}, err1 == nil && err2 == nil && board.Level(l).Lit() && l <= int(board.Quiet)
 }
 
 // flushLevels: levelsFile "" in tests: nothing written.
@@ -85,8 +81,8 @@ func (m *model) flushLevels() {
 		return
 	}
 	m.levelsDirty = false
-	keepMarks(m.levelsFile, &m.levelsKept, m.levelMarks, loadLevels, func(k string, e levelMark) string {
-		return fmt.Sprintf("%s\t%d\t%d", k, int(e.level), e.at.Unix())
+	_ = files.SaveMarks(m.levelsFile, &m.levelsKept, m.levelMarks, readLevel, func(e levelMark) (level, at string, ok bool) {
+		return itoa(int(e.level)), strconv.FormatInt(e.at.Unix(), 10), true
 	})
 }
 

@@ -1,60 +1,58 @@
 package main
 
 import (
-	"fmt"
 	"path/filepath"
-	"strconv"
 	"time"
 
+	"deck/files"
 	"deck/source"
 )
 
-// prMarks: pull requests marked so (noise hidden), by key, since when. Kept
-// across runs in a file, a line each, tab apart; "": not kept, in tests.
-// Those older than prMarkKeep are dropped.
+// prMarks: pull requests marked, since when, each with a text (the file shown)
+// or none (its noise hidden), by key. Kept across runs, as the seen marks are,
+// written at once; file "": not kept, in tests.
 type prMarks struct {
 	file string
-	at   map[string]time.Time
+	at   map[string]seenMark
+	kept *files.Kept[seenMark]
 }
 
-// prMarkKeep: how long a pull request stays marked, unseen (merged, closed)
-const prMarkKeep = 30 * 24 * time.Hour
+// noText: a mark's, one without
+const noText = "-"
 
 func prMarksFile(name string) string { return filepath.Join(source.StateHome(), "deck", name) }
 
 func loadPRMarks(file string) prMarks {
-	p := prMarks{file: file, at: map[string]time.Time{}}
-	readMarks(file, func(key, a, _ string) {
-		if at, err := strconv.ParseInt(a, 10, 64); err == nil {
-			p.at[key] = time.Unix(at, 0)
-		}
-	})
-	return p
+	at := loadSeen(file)
+	return prMarks{file, at, files.Keep(at)}
 }
 
-func (p *prMarks) on(key string) bool {
+func (p prMarks) on(key string) bool {
 	_, ok := p.at[key]
 	return ok
 }
 
-// toggle: key marked, or unmarked. The file is written at once.
-func (p *prMarks) toggle(key string, now time.Time) {
+func (p prMarks) get(key string) string { return p.at[key].sig }
+
+// set: text "": unmarked
+func (p *prMarks) set(key, text string, now time.Time) {
 	if p.at == nil {
-		p.at = map[string]time.Time{}
+		p.at = map[string]seenMark{}
 	}
-	if p.on(key) {
+	if text == "" {
 		delete(p.at, key)
 	} else {
-		p.at[key] = now
+		p.at[key] = seenMark{now, text}
 	}
-	if p.file == "" {
-		return
+	if p.file != "" {
+		saveMarks(p.file, &p.kept, p.at, now)
 	}
-	var lines []string
-	for k, at := range p.at {
-		if now.Sub(at) < prMarkKeep {
-			lines = append(lines, fmt.Sprintf("%s\t%d\t-", k, at.Unix()))
-		}
+}
+
+func (p *prMarks) toggle(key string, now time.Time) {
+	if p.on(key) {
+		p.set(key, "", now)
+	} else {
+		p.set(key, noText, now)
 	}
-	writeMarks(p.file, lines)
 }

@@ -1,18 +1,13 @@
 package main
 
 import (
-	"bufio"
 	"deck/board"
 	"deck/files"
 	"deck/source"
 	"deck/theme"
-	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -218,56 +213,17 @@ func seenFile() string {
 	return filepath.Join(source.StateHome(), "deck", "seen")
 }
 
-func loadSeen(file string) map[string]seenMark {
-	out := map[string]seenMark{}
-	readMarks(file, func(key, a, b string) {
-		if at, err := strconv.ParseInt(a, 10, 64); err == nil {
-			out[key] = seenMark{time.Unix(at, 0), b}
-		}
-	})
-	return out
+func loadSeen(file string) map[string]seenMark { return files.ReadMarks(file, readSeen) }
+
+func readSeen(at, sig string) (seenMark, bool) {
+	n, err := strconv.ParseInt(at, 10, 64)
+	return seenMark{time.Unix(n, 0), sig}, err == nil
 }
 
-// readMarks: a marks file's lines: key and two tab-separated fields (others
-// skipped)
-func readMarks(file string, each func(key, a, b string)) {
-	f, err := os.Open(file)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if parts := strings.Split(sc.Text(), "\t"); len(parts) == 3 {
-			each(parts[0], parts[1], parts[2])
-		}
-	}
-}
-
-func writeMarks(file string, lines []string) {
-	sort.Strings(lines)
-	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
-		return
-	}
-	_ = files.Write(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
-}
-
-// keepMarks: all, another deck's since taken in. line "": one not kept
-func keepMarks[V comparable](file string, kept **files.Kept[V], all map[string]V, load func(string) map[string]V, line func(string, V) string) {
-	if *kept == nil {
-		*kept = files.Keep(map[string]V{})
-	}
-	_ = files.Locked(file+".lock", func() error {
-		(*kept).Merge(all, load(file))
-		var lines []string
-		for k, v := range all {
-			if l := line(k, v); l != "" {
-				lines = append(lines, l)
-			}
-		}
-		writeMarks(file, lines)
-		(*kept).Wrote(all, load(file))
-		return nil
+// saveMarks: all, but those older than seenKeep
+func saveMarks(file string, kept **files.Kept[seenMark], all map[string]seenMark, now time.Time) {
+	_ = files.SaveMarks(file, kept, all, readSeen, func(e seenMark) (at, sig string, ok bool) {
+		return strconv.FormatInt(e.at.Unix(), 10), e.sig, now.Sub(e.at) < seenKeep
 	})
 }
 
@@ -281,12 +237,7 @@ func (m *model) flushSeen() {
 		return
 	}
 	m.seenDirty = false
-	keepMarks(m.seenFile, &m.seenKept, m.seen, loadSeen, func(k string, e seenMark) string {
-		if m.now.Sub(e.at) >= seenKeep {
-			return ""
-		}
-		return fmt.Sprintf("%s\t%d\t%s", k, e.at.Unix(), e.sig)
-	})
+	saveMarks(m.seenFile, &m.seenKept, m.seen, m.now)
 }
 
 // sessions: the tickets whose delegated agent is done since I last looked,

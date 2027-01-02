@@ -65,7 +65,7 @@ func TestFocusFiles(t *testing.T) {
 	if shownFile(t, m) != "f2.rb" {
 		t.Errorf("back: %s", shownFile(t, m))
 	}
-	if got := loadFocusMarks(m.focusFiles.file).get("pr:acme/api#4127"); got != "f2.rb" {
+	if got := loadPRMarks(m.focusFiles.file).get("pr:acme/api#4127"); got != "f2.rb" {
 		t.Errorf("not kept: %q", got)
 	}
 	press(m, "tab")

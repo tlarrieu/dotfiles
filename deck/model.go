@@ -245,7 +245,7 @@ type model struct {
 	// A file at a time (full screen): the file shown, by pull request. The
 	// files of the diff drawn last, the one shown (-1: none left to read),
 	// and its noise hidden; beside the list, all of them
-	focusFiles             focusMarks
+	focusFiles             prMarks // the file shown, by focusKey
 	focusSpans, focusNoise []diff.Span
 	focusHunks             []int
 	focusCodes, paneCodes  []diff.Row
