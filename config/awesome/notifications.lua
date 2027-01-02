@@ -3,7 +3,7 @@
 -- between notifications.
 --
 -- Looks are the legacy ones: icon, then the bold title over the message, then the actions, all inside
--- beautiful.notification_margin.
+-- beautiful.notification_margin. Under them, edge to edge, a bar counting down to its expiry.
 --
 -- Clicks tell D-Bus senders (`notify-send --wait`) one thing each: left click the default action, an action its own,
 -- right click nothing. Left alone, naughty reports a user dismissal as the default action too, so that right click
@@ -11,6 +11,8 @@
 
 local awful = require('awful')
 local beautiful = require('beautiful')
+local gears = require('gears')
+local GLib = require('lgi').GLib
 local naughty = require('naughty')
 local wibox = require('wibox')
 
@@ -46,6 +48,64 @@ local invoke = function(n, action)
   action:invoke(n)
   n.resident = resident
   dismiss(n)
+end
+
+-- Along the bottom, the time left before the notification expires: drained from the right as its timer runs, full again
+-- when that timer restarts (naughty restarts it on any update, e.g. replaced through its id). Only while a timer
+-- runs: none without a timeout, and it stays put while notifications are suspended.
+local countdown = function(n)
+  local bar = wibox.widget({
+    max_value = 1,
+    value = 1,
+    forced_height = beautiful.notification_countdown_height or 3,
+    forced_width = 1, -- as wide as the text above it: a progress bar asks for all the width it can get
+    color = n.fg or beautiful.notification_fg,
+    background_color = '#00000000',
+    paddings = 0, -- edge to edge, whatever the theme's progress bars (beautiful.progressbar_paddings)
+    margins = 0,
+    border_width = 0,
+    visible = false,
+    widget = wibox.widget.progressbar,
+  })
+
+  local started_at, watched
+  local now = function() return GLib.get_monotonic_time() / 1e6 end
+  local tick = gears.timer({
+    timeout = 1 / 30,
+    callback = function()
+      local t = n.timer
+      if not (t and t.started and started_at) then return end
+      bar.value = math.max(0, 1 - (now() - started_at) / t.timeout)
+    end,
+  })
+  local follow = function()
+    local t = n.timer
+    local fresh = t ~= watched
+    if t and fresh then
+      watched = t
+      t:connect_signal('start', function()
+        if n.timer ~= t then return end
+        started_at = now()
+        bar.value, bar.visible = 1, true
+        tick:again()
+      end)
+      t:connect_signal('stop', function()
+        if n.timer == t then tick:stop() end
+      end)
+    end
+    bar.visible = t ~= nil and t.started
+    if bar.visible then
+      -- Started before we watched it (naughty starts a new timer before telling of it): just now
+      if fresh or not started_at then started_at = now() end
+      tick:again()
+    else
+      tick:stop()
+    end
+  end
+  follow()
+  n:connect_signal('property::timeout', follow)
+  n:connect_signal('destroyed', function() tick:stop() end)
+  return bar
 end
 
 local content = function(n)
@@ -87,7 +147,7 @@ local content = function(n)
       widget = wibox.container.margin,
     }))
   end
-  return layout
+  return wibox.widget({ layout, countdown(n), layout = wibox.layout.fixed.vertical })
 end
 
 local options
