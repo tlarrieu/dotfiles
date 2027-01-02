@@ -5,30 +5,23 @@
 package main
 
 import (
-	"deck/ui"
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"deck/agentd"
 	"deck/agents"
-	"deck/archive"
 	"deck/board"
-	"deck/files"
 	"deck/help"
 	"deck/mcp"
 	"deck/settings"
-	"deck/source"
 	"deck/track"
+	"deck/ui"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
 
 // gitRepo: git's env vars naming a repository, which win over the directory.
@@ -45,50 +38,24 @@ func leaveRepo() {
 
 func main() {
 	leaveRepo()
-	snapshot := flag.String("snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
-	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")
-	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
-	color := flag.Bool("color", false, "with --snapshot: keep the colors")
+	o := snapshotOf{}
+	flag.StringVar(&o.size, "snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
+	flag.StringVar(&o.detail, "detail", "", "with --snapshot: the detail pane open on this tab")
+	flag.IntVar(&o.cursor, "cursor", 0, "with --snapshot: the selected row")
+	flag.BoolVar(&o.color, "color", false, "with --snapshot: keep the colors")
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…; !word: not, ^word, word$: starting, ending with)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
 	projects := flag.Bool("projects", false, "open on the projects' view (gb)")
 	next := flag.Bool("next", false, "open on what needs me the most (super+u)")
 	flag.Usage = func() { usage(os.Stderr) }
 
-	if args := os.Args[1:]; len(args) > 0 {
-		switch {
-		case args[0] == "help" || args[0] == "--help" || args[0] == "-h":
-			os.Exit(commandHelp(args[1:]))
-		case (args[0] == "agent" || args[0] == "track") && (len(args) == 1 || help.Asked(args[1:])):
-			fmt.Printf("deck %s <command> [<argument>…]: one of\n", args[0])
-			help.Commands(os.Stdout, args[0])
-			fmt.Println("Each one's help: deck help <command>, deck " + args[0] + " <command> --help")
-			os.Exit(0)
-		case (args[0] == "agent" || args[0] == "track") && help.Asked(args[2:]):
-			os.Exit(commandHelp(args[:2]))
-		case (args[0] == "mcp-portal" || args[0] == "note" || args[0] == "agentd") && help.Asked(args[1:]):
-			os.Exit(commandHelp(args[:1]))
-		case args[0] == "agentd" && len(args) > 1 && args[1] != "claude" && help.Asked(args[2:]):
-			os.Exit(commandHelp(args[:1]))
-		}
+	if code, ok := helpAsked(os.Args[1:]); ok {
+		os.Exit(code)
 	}
-
 	// Creates the settings file if missing, to fill in.
 	_ = settings.Ensure()
-	if len(os.Args) > 1 {
-		args := os.Args[2:]
-		switch os.Args[1] {
-		case "mcp-portal":
-			os.Exit(mcp.Main(args, os.Stdout, os.Stderr))
-		case "note":
-			os.Exit(noteMain(args))
-		case "agent":
-			os.Exit(agents.Main(args, os.Stdout, os.Stderr))
-		case "agentd":
-			os.Exit(agentd.Main(args, os.Stdout, os.Stderr))
-		case "track":
-			os.Exit(track.Main(args, os.Stdout, os.Stderr))
-		}
+	if code, ok := command(os.Args[1:]); ok {
+		os.Exit(code)
 	}
 	flag.Parse()
 
@@ -97,140 +64,83 @@ func main() {
 	if *demo {
 		m = newDemo(*filter)
 	} else {
-		rows, st := loader.Load()
-		m = newModel(rows, st, *filter)
-		m.unspawned = m.readUnspawned()
-		m.reload = func() tea.Msg {
-			rows, st := loader.Load("main") // the least it reads: the rest as last read
-			return boardMsg{rows, st}
-		}
-		m.claim = func(rec source.Record, on bool) {
-			if on {
-				loader.Claim(rec)
-			} else {
-				loader.Unclaim(rec.Get("id"))
-			}
-		}
-		m.letGoOf = func(id string, on bool) {
-			if on {
-				loader.Release(id)
-			} else {
-				loader.Unrelease(id)
-			}
-		}
-		m.rebuild = func() tea.Msg {
-			rows, st := loader.Rebuild()
-			return boardMsg{rows, st}
-		}
-		m.keep = func(pr string, on, bench bool) {
-			if on {
-				loader.Keep(pr, bench)
-			} else {
-				loader.LetGo(pr)
-			}
-		}
-		m.listsDir = listsDir()
-		m.draftsDir = draftsDir()
-		m.drafts = loadDrafts(m.draftsDir)
-		m.loadUnsent(unsentDir())
-		m.clearedFile = clearedFile()
-		verifyLog = verifyLogFile()
-		m.jobsCleared = loadCleared(m.clearedFile)
-		m.keptDir = keptDir()
-		m.loadKept(m.keptDir, keptKeys(m))
-		m.seenFile = seenFile()
-		marks := loadSeen(m.seenFile)
-		m.seenKept = files.Keep(marks)
-		maps.Copy(m.seen, marks)
-		m.seedSeen()
-		s := settings.Load()
-		m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
-		m.noiseHidden = loadPRMarks(prMarksFile("noise-hidden"))
-		m.focusFiles = loadPRMarks(prMarksFile("code-focus"))
-		m.notesDir = notesDir()
-		m.notes = loadNotes(m.notesDir)
-		verifyDir = verifyKeptDir()
-		m.loadVerifies() // before the levels: held, a row's is by it
-		m.levelsFile = levelsFile()
-		m.levelMarks = loadLevels(m.levelsFile) // over the board's first guesses
-		m.levelsKept = files.Keep(m.levelMarks)
-		m.trackLevels()
-		m.archived, m.saveArchive = archive.Open()
-		m.snoozeFile = prMarksFile("snooze")
-		m.comeBack()
-		m.refilter()
+		m = loaded(loader, *filter)
 	}
-
-	switch {
-	case *projects:
+	if *projects {
 		m.mode = projectsMode
 		m.refilter()
 	}
-
-	if *snapshot != "" {
-		if _, err := fmt.Sscanf(*snapshot, "%dx%d", &m.width, &m.height); err != nil {
-			fmt.Fprintln(os.Stderr, "deck: --snapshot takes WIDTHxHEIGHT")
-			os.Exit(2)
-		}
-		if *color {
-			lipgloss.SetColorProfile(termenv.TrueColor)
-		}
-		m.cursor = max(min(*cursor, len(m.visible)-1), 0)
-		if *detail != "" {
-			m.tab = -1
-			for i, n := range tabNames {
-				if strings.EqualFold(n, *detail) || i == tabActivity && slices.ContainsFunc([]string{"discussion", "threads"}, func(s string) bool { return strings.EqualFold(*detail, s) }) || i == tabDiff && strings.EqualFold(*detail, "diff") || i == tabNew && strings.EqualFold(*detail, "new") ||
-					i == tabMain && slices.ContainsFunc([]string{"pr", "checks", "description"}, func(s string) bool { return strings.EqualFold(*detail, s) }) { // their old names
-					m.tab = i
-				}
-			}
-			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, news, overview, activity, code, unseen or jobs")
-				os.Exit(2)
-			}
-			if r := m.selected(); r != nil {
-				m.tabRow = r.Key
-			}
-		}
-		ui.StartCode()
-		if read := m.pollTranscript(); read != nil {
-			m.Update(read())
-		}
-		var run func(tea.Cmd)
-		run = func(cmd tea.Cmd) {
-			if cmd == nil {
-				return
-			}
-			msg := cmd()
-			if batch, ok := msg.(tea.BatchMsg); ok {
-				for _, c := range batch {
-					run(c)
-				}
-				return
-			}
-			if _, then := m.Update(msg); then != nil {
-				if _, isDetail := msg.(detailMsg); isDetail {
-					run(then)
-				}
-			}
-		}
-		run(m.fetchDetails())
-		m.View()
-		if fetch := ui.FetchCode(); fetch != nil {
-			m.Update(fetch())
-		}
-		fmt.Println(m.View())
-		return
+	if o.size != "" {
+		os.Exit(m.snapshot(o))
 	}
+	os.Exit(m.show(loader, *demo, *next))
+}
 
+// helpAsked: the help args ask for, printed; ok: false: none asked
+func helpAsked(args []string) (code int, ok bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch rest := args[1:]; args[0] {
+	case "help", "--help", "-h":
+		return commandHelp(rest), true
+	case "agent", "track":
+		if len(rest) == 0 || help.Asked(rest) {
+			groupHelp(args[0])
+			return 0, true
+		}
+		if help.Asked(rest[1:]) {
+			return commandHelp(args[:2]), true
+		}
+	case "agentd":
+		if help.Asked(rest) || len(rest) > 1 && rest[0] != "claude" && help.Asked(rest[1:]) {
+			return commandHelp(args[:1]), true
+		}
+	case "mcp-portal", "note":
+		if help.Asked(rest) {
+			return commandHelp(args[:1]), true
+		}
+	}
+	return 0, false
+}
+
+// groupHelp: the commands under group
+func groupHelp(group string) {
+	fmt.Printf("deck %s <command> [<argument>…]: one of\n", group)
+	help.Commands(os.Stdout, group)
+	fmt.Println("Each one's help: deck help <command>, deck " + group + " <command> --help")
+}
+
+// command: one of deck's run; ok: false: none, the board then
+func command(args []string) (code int, ok bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch rest := args[1:]; args[0] {
+	case "mcp-portal":
+		return mcp.Main(rest, os.Stdout, os.Stderr), true
+	case "note":
+		return noteMain(rest), true
+	case "agent":
+		return agents.Main(rest, os.Stdout, os.Stderr), true
+	case "agentd":
+		return agentd.Main(rest, os.Stdout, os.Stderr), true
+	case "track":
+		return track.Main(rest, os.Stdout, os.Stderr), true
+	}
+	return 0, false
+}
+
+// show: the board, until quit; the exit status
+func (m *model) show(loader *board.Loader, demo, next bool) int {
 	if os.Getenv("GOGC") == "" { // it runs half as often, a few MB more: each frame is thrown away
 		debug.SetGCPercent(200)
 	}
-	m.prefetch = !*demo
+	m.prefetch = !demo
 	ui.StartPics() // images, in kitty only
 	out := &ui.CursorOutput{File: os.Stdout}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
-	if !*demo {
+	if !demo {
 		give := lender(p, out)
 		m.exec, m.job = lend(give), nvimRunner(give)
 		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
@@ -240,10 +150,10 @@ func main() {
 	ui.Codes.Wake = func() { p.Send(ui.CodeWantedMsg{}) }
 	codeWatch.send = p.Send
 	go watchPalette(p)
-	if *next { // once sized
+	if next { // once sized
 		go p.Send(nextMsg{top: true})
 	}
-	if !*demo {
+	if !demo {
 		defer writePid()()
 		go watchNext(p)
 		if asked := agents.TakeShown(); asked != "" {
@@ -264,8 +174,9 @@ func main() {
 	m.flushLevels()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func usage(out io.Writer) {
