@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"deck/board"
-	"deck/clean"
 	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
@@ -85,49 +84,10 @@ type ticketEvent struct {
 
 const ticketFresh = 2 * time.Minute
 
-type ticketMsg struct {
-	id  string
-	d   *ticketDetail
-	err string
-}
+type ticketMsg = fetchedMsg[ticketDetail]
 
-func (m *model) fetchTicket(r *board.Row) tea.Cmd {
-	id := r.Ticket.ID
-	key := board.TicketKey(id)
-	var f *fetched
-	if d := m.tickets[id]; d != nil {
-		f = &d.fetched
-	}
-	if !m.toFetch(key, f, ticketFresh) {
-		return nil
-	}
-	return m.fetchTicketNow(id)
-}
-
-func (m *model) fetchTicketNow(id string) tea.Cmd {
-	m.fetching[board.TicketKey(id)] = true
-	sh, kept := m.sh, m.keptDir
-	return func() tea.Msg {
-		out, err := sh("linear_issue", id)
-		if err != nil {
-			return ticketMsg{id: id, err: "Could not fetch it from Linear: " + whyOf(out, err)}
-		}
-		var d ticketDetail
-		if err := clean.Unmarshal([]byte(out), &d); err != nil {
-			return ticketMsg{id: id, err: "Linear's answer made no sense: " + err.Error()}
-		}
-		keep(kept, board.TicketKey(id), out)
-		return ticketMsg{id: id, d: &d}
-	}
-}
-
-func (m *model) gotTicket(msg ticketMsg) {
-	delete(m.fetching, board.TicketKey(msg.id))
-	m.prefetched(board.TicketKey(msg.id))
-	if d := m.tickets[msg.id]; d != nil && m.outrun(board.TicketKey(msg.id), &d.fetched) {
-		return
-	}
-	landed(m.tickets, msg.id, msg.d, msg.err, m.now)
+func (m *model) fetchTicket(id string) tea.Cmd {
+	return fetch(m, query[ticketDetail]{key: board.TicketKey(id), id: id, what: "it", from: "Linear", keep: true, fn: "linear_issue", args: []string{id}})
 }
 
 // ticketPane: its Activity tab counted once fetched

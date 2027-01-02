@@ -18,92 +18,9 @@ type detail struct {
 	fetched
 }
 
-// fetched: when the details came (zero: not yet, or failed only), the last
-// failure since, when. old: to fetch again, whatever its age. static: the
-// demo's, never stale.
-type fetched struct {
-	at     time.Time
-	err    string
-	tried  time.Time
-	old    bool
-	static bool
-	kept   bool // from another run: its row knows better
-	edits  int  // shown before they're saved, one over another
-}
-
-// undoing: restore, for a change just shown, unless another was made since,
-// that it would take back: asked for again instead
-func (f *fetched) undoing(restore func()) (undo func()) {
-	f.edits++
-	at := f.edits
-	return func() {
-		if f.edits != at {
-			f.stale()
-			return
-		}
-		f.edits--
-		restore()
-	}
-}
-
-// has: there's something to show, a later fetch failed or not
-func (f *fetched) has() bool { return !f.at.IsZero() || f.static && f.err == "" }
-
-const errRetry = 15 * time.Second
-
-func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
-	if !m.detailShown() || m.shownTab() == tabAgent || m.fetching[key] {
-		return false
-	}
-	return m.stale(f, fresh)
-}
-
-func (m *model) stale(f *fetched, fresh time.Duration) bool {
-	switch {
-	case f == nil:
-		return true
-	case f.static:
-		return false
-	case f.old:
-		return true
-	case f.err != "":
-		return m.now.Sub(f.tried) >= errRetry
-	}
-	return m.now.Sub(f.at) >= fresh
-}
-
-func (f *fetched) failed(why string, now time.Time) { f.err, f.tried, f.old = why, now, false }
-
-func (f *fetched) came(now time.Time) { f.at = now }
-
-// landed: got kept under key; failed: why, on what was there
-func landed[T any, P interface {
-	*T
-	failed(string, time.Time)
-	came(time.Time)
-}](kept map[string]P, key string, got P, why string, now time.Time) {
-	if why == "" {
-		got.came(now)
-		kept[key] = got
-		return
-	}
-	if kept[key] == nil {
-		kept[key] = new(T)
-	}
-	kept[key].failed(why, now)
-}
-
-func (f *fetched) stale() {
-	f.old = !f.static
-}
-
 const detailsFresh = time.Minute
 
-type detailMsg struct {
-	key string
-	d   *detail
-	err string
-}
+type detailMsg = fetchedMsg[detail]
 
 func detailRow(r *board.Row) *board.Row {
 	if r != nil && r.Child && r.Parent != nil && !r.Backup && !prRow(r) { // (a ticket's pull request: its own)
@@ -127,61 +44,28 @@ func (m *model) fetchDetails() tea.Cmd {
 
 // fetchRowDetails: the shown row's details, but not its diff.
 func (m *model) fetchRowDetails() tea.Cmd {
-	r := m.selected()
-	if r != nil && r.Issue != nil {
-		return m.fetchIssue(r)
-	}
-	if r != nil && r.Ticket != nil {
-		return m.fetchTicket(r)
-	}
-	if r != nil && r.Head != nil {
-		return m.fetchProject(r)
-	}
-	key := detailKey(r)
-	var f *fetched
-	if d := m.details[key]; d != nil {
-		f = &d.fetched
-	}
-	if key == "" || !m.toFetch(key, f, detailsFresh) {
+	d := m.detailsOf(m.selected())
+	if d.key == "" || !m.toFetch(d.key, d.f, d.fresh) {
 		return nil
 	}
-	return m.fetchPR(r)
+	return d.fetch()
 }
 
 func (m *model) fetchPR(r *board.Row) tea.Cmd {
-	key := detailKey(r)
-	m.fetching[key] = true
-	pr := detailRow(r)
-	sh, now, kept := m.sh, m.now, m.keptDir
+	key, pr, now := detailKey(r), detailRow(r), m.now
 	args := []string{pr.Repo, strconv.Itoa(pr.Number)}
 	if pr.QueueCommit != "" { // its merge group's checks too
 		args = append(args, pr.QueueCommit)
 	}
-	return func() tea.Msg {
-		out, err := sh("github_pr_details", args...)
-		if err != nil {
-			return detailMsg{key: key, err: "Could not fetch it from GitHub: " + whyOf(out, err)}
-		}
-		d, err := parseDetails([]byte(out), now)
-		if err != nil {
-			return detailMsg{key: key, err: "GitHub's answer made no sense: " + err.Error()}
-		}
-		keep(kept, key, out)
-		return detailMsg{key: key, d: d}
-	}
+	return fetch(m, query[detail]{key: key, id: key, what: "it", from: "GitHub", keep: true, fn: "github_pr_details", args: args,
+		read: func(out []byte) (*detail, error) { return parseDetails(out, now) }})
 }
 
 func (m *model) gotDetails(msg detailMsg) {
-	delete(m.fetching, msg.key)
-	m.prefetched(msg.key)
-	was := m.details[msg.key]
-	if was != nil && m.outrun(msg.key, &was.fetched) {
-		return
+	was := m.details[msg.id]
+	if land(m, m.details, msg) && msg.err == "" && (was == nil || !was.has() || was.told() != msg.d.told()) {
+		m.markBehind(msg.id)
 	}
-	if msg.err == "" && (was == nil || !was.has() || was.told() != msg.d.told()) {
-		m.markBehind(msg.key)
-	}
-	landed(m.details, msg.key, msg.d, msg.err, m.now)
 }
 
 // told: what its row tells too (icons, counts, whether it needs me), but the

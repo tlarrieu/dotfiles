@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"deck/board"
-	"deck/clean"
 	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
@@ -46,40 +45,10 @@ type codeLine struct {
 // often, the last changes little
 const issueFresh = 5 * time.Minute
 
-type issueMsg struct {
-	id  string
-	ev  *issueEvent
-	err string
-}
+type issueMsg = fetchedMsg[issueEvent]
 
-func (m *model) fetchIssue(r *board.Row) tea.Cmd {
-	id := r.Issue.ID
-	key := board.IssueKey(id)
-	var f *fetched
-	if ev := m.issues[id]; ev != nil {
-		f = &ev.fetched
-	}
-	if !m.toFetch(key, f, issueFresh) {
-		return nil
-	}
-	m.fetching[key] = true
-	sh := m.sh
-	return func() tea.Msg {
-		out, err := sh("sentry_issue_event", id)
-		if err != nil {
-			return issueMsg{id: id, err: "Could not fetch its latest event from Sentry: " + whyOf(out, err)}
-		}
-		var ev issueEvent
-		if err := clean.Unmarshal([]byte(out), &ev); err != nil {
-			return issueMsg{id: id, err: "Sentry's answer made no sense: " + err.Error()}
-		}
-		return issueMsg{id: id, ev: &ev}
-	}
-}
-
-func (m *model) gotIssue(msg issueMsg) {
-	delete(m.fetching, board.IssueKey(msg.id))
-	landed(m.issues, msg.id, msg.ev, msg.err, m.now)
+func (m *model) fetchIssue(id string) tea.Cmd {
+	return fetch(m, query[issueEvent]{key: board.IssueKey(id), id: id, what: "its latest event", from: "Sentry", fn: "sentry_issue_event", args: []string{id}})
 }
 
 func (m *model) issuePane(r *board.Row, width, height int) string {

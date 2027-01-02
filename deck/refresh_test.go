@@ -17,9 +17,9 @@ func TestRefreshFailed(t *testing.T) {
 		has  string
 	}{
 		"pr:acme/api#4127": {func() *fetched { return &m.details["pr:acme/api#4127"].fetched },
-			func(why string) { m.Update(detailMsg{key: "pr:acme/api#4127", err: why}) }, ""},
+			func(why string) { m.Update(detailMsg{key: "pr:acme/api#4127", id: "pr:acme/api#4127", err: why}) }, ""},
 		"linear:INV-31": {func() *fetched { return &m.tickets["INV-31"].fetched },
-			func(why string) { m.Update(ticketMsg{id: "INV-31", err: why}) }, "blocked by INV-30"},
+			func(why string) { m.Update(ticketMsg{key: "linear:INV-31", id: "INV-31", err: why}) }, "blocked by INV-30"},
 	} {
 		pickKey(t, m, key)
 		m.setTab(tabMain)
@@ -62,7 +62,7 @@ func TestFirstFetchFailed(t *testing.T) {
 	resize(m, 160, 50)
 	pickKey(t, m, "linear:INV-31")
 	delete(m.tickets, "INV-31")
-	m.Update(ticketMsg{id: "INV-31", err: "Could not fetch it: timed out"})
+	m.Update(ticketMsg{key: "linear:INV-31", id: "INV-31", err: "Could not fetch it: timed out"})
 	if v := screen(m); !strings.Contains(v, "Could not fetch it") || strings.Contains(v, "As of") {
 		t.Errorf("\n%s", v)
 	}

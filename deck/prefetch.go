@@ -45,47 +45,16 @@ func (m *model) prefetchDetails() tea.Cmd {
 // prefetchRow: never for a Sentry issue (its event is fetched as shown).
 // Failed ones wait errRetry.
 func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
-	var key string
-	var f *fetched
-	switch {
-	case r.Issue != nil:
-		return nil
-	case r.Ticket != nil:
-		key = board.TicketKey(r.Ticket.ID)
-		if d := m.tickets[r.Ticket.ID]; d != nil {
-			f = &d.fetched
-		}
-	case r.Head != nil:
-		if r.Head.Team {
-			return nil
-		}
-		key = r.Key
-		if d := m.projects[key]; d != nil {
-			f = &d.fetched
-		}
-	default:
-		if key = detailKey(r); key == "" {
-			return nil
-		}
-		if d := m.details[key]; d != nil {
-			f = &d.fetched
-		}
-	}
-	if seen[key] || m.fetching[key] {
+	d := m.detailsOf(r)
+	if r.Issue != nil || d.key == "" || seen[d.key] || m.fetching[d.key] {
 		return nil
 	}
-	seen[key] = true
-	if f != nil && (f.static || !f.old && (f.err != "" && m.now.Sub(f.tried) < errRetry || f.err == "" && m.now.Sub(f.at) < prefetchFresh)) {
+	seen[d.key] = true
+	if f := d.f; f != nil && (f.static || !f.old && (f.err != "" && m.now.Sub(f.tried) < errRetry || f.err == "" && m.now.Sub(f.at) < prefetchFresh)) {
 		return nil
 	}
-	m.prefetching[key] = true
-	if r.Ticket != nil {
-		return m.fetchTicketNow(r.Ticket.ID)
-	}
-	if r.Head != nil {
-		return m.fetchProjectNow(r.Key)
-	}
-	return m.fetchPR(r)
+	m.prefetching[d.key] = true
+	return d.fetch()
 }
 
 func (m *model) prefetched(key string) { delete(m.prefetching, key) }

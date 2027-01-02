@@ -258,13 +258,10 @@ func (m *model) fetchWork() tea.Cmd {
 	if pr := m.prIn(dir); pr != nil {
 		mark, base, head = codeMark(pr), pr.Base, m.headOf(pr)
 	}
-	var f *fetched
-	if d := m.diffs[key]; d != nil {
-		if f = &d.fetched; head != "" && d.askedHead != head {
-			d.stale()
-		}
+	if d := m.diffs[key]; d != nil && head != "" && d.askedHead != head {
+		d.stale()
 	}
-	if !m.stale(f, diffFresh) {
+	if !m.stale(fetchedOf(m.diffs, key), diffFresh) {
 		return nil
 	}
 	m.fetching[key] = true

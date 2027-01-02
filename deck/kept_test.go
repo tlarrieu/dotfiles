@@ -19,7 +19,7 @@ func TestKept(t *testing.T) {
 	delete(m.details, "pr:acme/api#4127")
 	m.cursor = pickKey(t, m, "pr:acme/api#4127")
 	drain(m, m.fetchPR(m.selected()))
-	drain(m, m.fetchTicketNow("INV-31"))
+	drain(m, m.fetchTicket("INV-31"))
 	for _, name := range []string{"pr_acme_api_4127.json", "linear_INV-31.json"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Fatalf("not kept: %v", err)

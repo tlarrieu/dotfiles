@@ -710,12 +710,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case logsMsg:
 		m.gotLogs(msg)
 	case issueMsg:
-		m.gotIssue(msg)
+		land(m, m.issues, msg)
 	case ticketMsg:
-		m.gotTicket(msg)
+		land(m, m.tickets, msg)
 		return m, m.prefetchDetails()
 	case spaceMsg:
-		m.gotProject(msg)
+		land(m, m.projects, msg)
 		return m, m.prefetchDetails()
 	case spawnMsg:
 		m.gotSpawn(msg)

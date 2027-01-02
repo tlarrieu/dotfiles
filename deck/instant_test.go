@@ -169,7 +169,7 @@ func TestInstantOvertaken(t *testing.T) {
 	r := rowOf(t, m, "pr:acme/api#4120")
 	key := detailKey(r)
 	behind := func() detailMsg {
-		return detailMsg{key: key, d: &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{ID: "t2", Mine: true, Draft: true}}}}}
+		return detailMsg{key: key, id: key, d: &detail{Details: pullrequest.Details{Threads: []pullrequest.Thread{{ID: "t2", Mine: true, Draft: true}}}}}
 	}
 	drafts := func() bool { return strings.Contains(m.marks(r, false, plainly, 0), glyphs.DraftComment) }
 	m.fetching[key] = true

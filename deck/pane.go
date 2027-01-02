@@ -508,21 +508,7 @@ func (m *model) notRefreshed(r *board.Row) string {
 	var f *fetched
 	switch m.shownTab() {
 	case tabMain, tabActivity, tabNews:
-		if r.Issue != nil {
-			if ev := m.issues[r.Issue.ID]; ev != nil {
-				f = &ev.fetched
-			}
-		} else if r.Ticket != nil {
-			if d := m.tickets[r.Ticket.ID]; d != nil {
-				f = &d.fetched
-			}
-		} else if r.Head != nil {
-			if d := m.projects[r.Key]; d != nil {
-				f = &d.fetched
-			}
-		} else if d := m.details[detailKey(r)]; d != nil {
-			f = &d.fetched
-		}
+		f = m.detailsOf(r).f
 	case tabDiff, tabNew:
 		if d := m.diffs[workKey(m.codeDir(r))]; d != nil && d.code.Behind && diffPR(r) != nil {
 			return "As on GitHub: its checkout here is behind, what's changed there isn't shown"

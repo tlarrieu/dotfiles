@@ -101,47 +101,11 @@ func projectOf(data []byte) (*projectDetail, error) {
 	return &d, nil
 }
 
-type spaceMsg struct {
-	key string
-	d   *projectDetail
-	err string
-}
+type spaceMsg = fetchedMsg[projectDetail]
 
-func (m *model) fetchProject(r *board.Row) tea.Cmd {
-	var f *fetched
-	if d := m.projects[r.Key]; d != nil {
-		f = &d.fetched
-	}
-	if r.Head.Team || !m.toFetch(r.Key, f, ticketFresh) {
-		return nil
-	}
-	return m.fetchProjectNow(r.Key)
-}
-
-func (m *model) fetchProjectNow(key string) tea.Cmd {
-	m.fetching[key] = true
-	sh, kept := m.sh, m.keptDir
-	return func() tea.Msg {
-		out, err := sh("linear_project", strings.TrimPrefix(key, "project:"))
-		if err != nil {
-			return spaceMsg{key: key, err: "Could not fetch it from Linear: " + whyOf(out, err)}
-		}
-		d, err := projectOf([]byte(out))
-		if err != nil {
-			return spaceMsg{key: key, err: "Linear's answer made no sense: " + err.Error()}
-		}
-		keep(kept, key, out)
-		return spaceMsg{key: key, d: d}
-	}
-}
-
-func (m *model) gotProject(msg spaceMsg) {
-	delete(m.fetching, msg.key)
-	m.prefetched(msg.key)
-	if d := m.projects[msg.key]; d != nil && m.outrun(msg.key, &d.fetched) {
-		return
-	}
-	landed(m.projects, msg.key, msg.d, msg.err, m.now)
+func (m *model) fetchProject(key string) tea.Cmd {
+	return fetch(m, query[projectDetail]{key: key, id: key, what: "it", from: "Linear", keep: true, fn: "linear_project",
+		args: []string{strings.TrimPrefix(key, "project:")}, read: projectOf})
 }
 
 // onLinear: a ticket, or a project: what's said there is

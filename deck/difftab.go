@@ -68,12 +68,8 @@ func (m *model) fetchDiff() tea.Cmd {
 	if key == "" {
 		return nil
 	}
-	var f *fetched
-	if d := m.diffs[key]; d != nil {
-		f = &d.fetched
-	}
 	pr := diffPR(r)
-	if pr == nil || !m.toFetch(key, f, diffFresh) {
+	if pr == nil || !m.toFetch(key, fetchedOf(m.diffs, key), diffFresh) {
 		return nil
 	}
 	m.fetching[key] = true

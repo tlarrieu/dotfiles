@@ -253,12 +253,9 @@ func (m *model) peekComment() (key, fold string) {
 func (m *model) talkFetched(r *board.Row) (f *fetched, fresh bool) {
 	key, lasts := detailKey(r), detailsFresh
 	if r.Ticket != nil {
-		key, lasts = board.TicketKey(r.Ticket.ID), ticketFresh
-		if d := m.tickets[r.Ticket.ID]; d != nil {
-			f = &d.fetched
-		}
-	} else if d := m.details[key]; d != nil {
-		f = &d.fetched
+		key, lasts, f = board.TicketKey(r.Ticket.ID), ticketFresh, fetchedOf(m.tickets, r.Ticket.ID)
+	} else {
+		f = fetchedOf(m.details, key)
 	}
 	return f, f != nil && f.has() && f.err == "" && !m.fetching[key] && !m.stale(f, lasts)
 }

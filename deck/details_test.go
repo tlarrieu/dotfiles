@@ -132,7 +132,7 @@ func TestRowFollowsDetails(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, cmd := m.Update(detailMsg{key: key, d: d})
+		_, cmd := m.Update(detailMsg{key: key, id: key, d: d})
 		drain(m, cmd)
 	}
 	times := func() (n int) {
@@ -557,9 +557,9 @@ func TestPrefetch(t *testing.T) {
 		}
 	}
 	if strings.HasPrefix(first, "pr:") {
-		m.Update(detailMsg{key: first, d: &detail{}})
+		m.Update(detailMsg{key: first, id: first, d: &detail{}})
 	} else {
-		m.Update(ticketMsg{id: strings.TrimPrefix(first, "linear:"), d: &ticketDetail{}})
+		m.Update(ticketMsg{key: first, id: strings.TrimPrefix(first, "linear:"), d: &ticketDetail{}})
 	}
 	// Over: the next one at once (not on the next second)
 	if len(m.prefetching) != prefetchAtOnce || m.prefetching[first] {
