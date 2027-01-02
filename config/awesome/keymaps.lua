@@ -115,11 +115,6 @@ local keyboard = {
       props = { instance = 'notebooklm.google.com' },
       signal = spawner.actions.JUMP,
     }),
-    spawner.key({ super }, 'a', {
-      app = spawner.shell('github'),
-      props = { instance = 'github.com__pulls' },
-      signal = spawner.actions.JUMP,
-    }),
     spawner.key({ super }, 'à', {
       app = spawner.shell('slack-or-whatsapp'),
       props = { any_of = { { instance = 'app.slack.com' }, { instance = 'web.whatsapp.com' } } },
@@ -133,11 +128,6 @@ local keyboard = {
     spawner.key({ super, shift }, 'b', {
       app = 'meet.new',
       props = { instance = 'meet' },
-      signal = spawner.actions.JUMP,
-    }),
-    spawner.key({ super, ctrl }, 'a', {
-      app = spawner.shell('linear'),
-      props = { instance = 'linear.app' },
       signal = spawner.actions.JUMP,
     }),
     spawner.key({ super, shift }, 'c', {
@@ -180,7 +170,7 @@ local keyboard = {
       props = { class = 'wiki' },
       signal = spawner.actions.MOVE,
     }),
-    awful.key({ super, shift }, 'a', function()
+    awful.key({ super }, 'a', function()
       awful.spawn(spawner.shell('ft open'))
       deck.project(accounting, { class = 'Finances' })
     end),
