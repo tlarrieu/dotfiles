@@ -51,8 +51,6 @@ const remindAfter = 24 * time.Hour
 func reviewQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "reviews")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "seen"))
-	seenFile := t.File("seen")
-
 	repos, ok := t.Repos("reviews", "Reviews not watched")
 	if !ok {
 		return 2
@@ -64,36 +62,75 @@ func reviewQueue(t *T, args []string) int {
 		return code
 	}
 	t.Track("github")
-	ctx := t.Ctx()
 	c, err := gitHub()
 	if err != nil {
 		return t.Failed(err)
 	}
 
-	// A review clears its request: those I reviewed come back once changed.
-	// My teams' slugs, as a pull request lists all teams requested
-	var (
-		wg                   sync.WaitGroup
-		me                   string
-		requested, reviewed  []github.PR
-		mentioned            []github.PR
-		teams, slugs         []string
-		errReq, errRev, errT error
-		errNamed             error
-	)
+	found, ok := searchReviews(t, c, repos)
+	if !ok {
+		return t.Stale()
+	}
+	q := &reviews{env: github.Env(), me: found.me, teams: found.teams, put: archive.Load(), clock: time.Now(),
+		mentions: map[string]string{}, answered: map[string]string{}, mentionedAt: map[string]time.Time{}}
+	for _, team := range found.teams {
+		q.slugs = append(q.slugs, path.Base(team))
+	}
+	q.gather(found)
+	var rows []string
+	if found.unnamed { // the mentions alone not told: as last known, the reviews still refreshed
+		rows = q.mentionsBefore(t.Cache)
+	}
+	for i := range q.prs {
+		if q.prs[i].State != "OPEN" { // the search lags behind, listing one merged, or closed, moments ago
+			continue
+		}
+		row, err := q.row(&q.prs[i])
+		if err != nil {
+			return t.Unexpected(err)
+		}
+		if row != "" {
+			rows = append(rows, row)
+		}
+	}
+	rows = sortLines(rows, "-n")
+	notifyReviews(t, rows)
+
+	code := t.Publish(append([]string{reviewHeader}, rows...), "reviews::changed")
+	if found.unnamed && code == 0 {
+		return t.Partly("mentions")
+	}
+	return code
+}
+
+// reviewsFound: what GitHub tells. teams: mine, owner/slug. unnamed: it
+// couldn't tell those mentioning me
+type reviewsFound struct {
+	me                             string
+	teams                          []string
+	requested, reviewed, mentioned []github.PR
+	unnamed                        bool
+}
+
+// searchReviews: side by side. A review clears its request: those I reviewed
+// are asked for too, to come back once changed. ok: false: told why
+func searchReviews(t *T, c *github.Client, repos string) (f reviewsFound, ok bool) {
+	ctx := t.Ctx()
+	var wg sync.WaitGroup
+	var errReq, errRev, errT, errNamed error
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		me, requested, errReq = c.SearchPRs(ctx, "is:pr is:open review-requested:@me -author:@me "+repos, reviewSelection)
+		f.me, f.requested, errReq = c.SearchPRs(ctx, "is:pr is:open review-requested:@me -author:@me "+repos, reviewSelection)
 	}()
 	go func() {
 		defer wg.Done()
-		_, reviewed, errRev = c.SearchPRs(ctx, "is:pr is:open draft:false reviewed-by:@me -review-requested:@me -author:@me "+repos, reviewSelection)
+		_, f.reviewed, errRev = c.SearchPRs(ctx, "is:pr is:open draft:false reviewed-by:@me -review-requested:@me -author:@me "+repos, reviewSelection)
 	}()
 	go func() {
 		defer wg.Done()
-		if teams, errT = c.OrgTeams(ctx); errT == nil {
-			_, mentioned, errNamed = c.SearchPRs(ctx, "is:pr is:open "+github.MentionSearch(teams)+" -author:@me "+repos,
+		if f.teams, errT = c.OrgTeams(ctx); errT == nil {
+			_, f.mentioned, errNamed = c.SearchPRs(ctx, "is:pr is:open "+github.MentionSearch(f.teams)+" -author:@me "+repos,
 				reviewSelection+"\n"+github.MentionQuery)
 		}
 	}()
@@ -101,156 +138,176 @@ func reviewQueue(t *T, args []string) int {
 	for _, err := range []error{errReq, errRev, errT, errNamed} {
 		t.Complain(err)
 	}
-	if errReq != nil || errRev != nil || errT != nil {
-		return t.Stale()
-	}
-	for _, t := range teams {
-		slugs = append(slugs, path.Base(t))
-	}
-	env := github.Env()
-	requested = slices.DeleteFunc(requested, func(p github.PR) bool {
-		return p.IsDraft && !askedByName(&p, me) || answeredSince(&p, me, slugs)
+	f.unnamed = errNamed != nil
+	return f, errReq == nil && errRev == nil && errT == nil
+}
+
+// reviews: the queue, as it's made
+type reviews struct {
+	env          github.DetailsEnv
+	me           string
+	teams, slugs []string // my teams, owner/slug; their slugs, as a pull request lists all teams requested
+	put          map[string]archive.Entry
+	clock        time.Time
+	prs          []github.PR
+	// by pull request's id: the comment naming me, whether I answered it,
+	// when, for those there for it alone
+	mentions, answered map[string]string
+	mentionedAt        map[string]time.Time
+}
+
+func (q *reviews) has(id string) bool {
+	return slices.ContainsFunc(q.prs, func(p github.PR) bool { return p.ID == id })
+}
+
+// gather: those to list, once each: requested, changed since my review,
+// naming me
+func (q *reviews) gather(f reviewsFound) {
+	q.prs = slices.DeleteFunc(f.requested, func(p github.PR) bool {
+		return p.IsDraft && !askedByName(&p, q.me) || answeredSince(&p, q.me, q.slugs)
 	})
-	prs := requested
-	for _, p := range reviewed {
-		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, me) != nil {
+	requested := len(q.prs)
+	for _, p := range f.reviewed {
+		if !slices.ContainsFunc(q.prs[:requested], func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, q.me) != nil {
 			p.Returned = true
-			prs = append(prs, p)
+			q.prs = append(q.prs, p)
 		}
 	}
-
-	mentions, answered, mentionedAt := map[string]string{}, map[string]string{}, map[string]time.Time{} // by pull request
-	for _, p := range mentioned {
-		id, at, done := p.Mention(env, me, teams)
+	for _, p := range f.mentioned {
+		id, at, done := p.Mention(q.env, q.me, q.teams)
 		if id == "" {
 			continue
 		}
-		mentions[p.ID], answered[p.ID] = id, "no"
-		if done {
-			answered[p.ID] = "yes"
-		}
-		if !slices.ContainsFunc(prs, func(r github.PR) bool { return r.ID == p.ID }) {
-			mentionedAt[p.ID] = at
-			prs = append(prs, p)
+		q.mentions[p.ID], q.answered[p.ID] = id, yesNo(done)
+		if !q.has(p.ID) {
+			q.mentionedAt[p.ID] = at
+			q.prs = append(q.prs, p)
 		}
 	}
-	put, clock := archive.Load(), time.Now()
-	var rows []string
-	if errNamed != nil { // the mentions alone not told: as last known, the reviews still refreshed
-		listed := map[string]string{} // their ids, by their names
-		for _, p := range prs {
-			listed[p.Repository.NameWithOwner+"#"+strconv.Itoa(p.Number)] = p.ID
-		}
-		for _, k := range knownMentions(t.Cache) {
-			switch id, ok := listed[k.pr]; {
-			case ok:
-				mentions[id], answered[id] = k.id, k.answered
-			case k.alone:
-				rows = append(rows, k.row)
-			}
-		}
-	}
-	for i := range prs {
-		p := &prs[i]
-		named, alone := mentionedAt[p.ID]
-		if p.State != "OPEN" { // the search lags behind, listing one merged, or closed, moments ago
-			continue
-		}
-		var team *string
-		if !p.Returned && !alone && !askedByName(p, me) {
-			var asked []string
-			for _, n := range p.ReviewRequests.Nodes {
-				if n.RequestedReviewer != nil && n.RequestedReviewer.Slug != nil && slices.Contains(slugs, *n.RequestedReviewer.Slug) {
-					asked = append(asked, *n.RequestedReviewer.Slug)
-				}
-			}
-			joined := strings.Join(asked, ",")
-			team = &joined
-		}
-		if team != nil && mentions[p.ID] == "" && p.BotThreads(env) > 3 { // its summaries and ratings ask nothing of the author
-			continue
-		}
-		req := p.CreatedAt
-		var ready *string
-		for _, n := range p.TimelineItems.Nodes {
-			r := n.RequestedReviewer
-			if team != nil && r != nil && slices.Contains(slugs, github.Deref(r.Slug)) || team == nil && r != nil && github.Deref(r.Login) == me {
-				req = n.CreatedAt
-			}
-			if n.Typename == "ReadyForReviewEvent" {
-				ready = &n.CreatedAt
-			}
-		}
-		at := req
-		if p.Returned {
-			at = *changedSince(p, me)
-		} else if ready != nil && *ready > at {
-			at = *ready
-		}
-		when, err := time.Parse(time.RFC3339, at)
-		if err != nil {
-			return t.Unexpected(err)
-		}
-		asked, state := "yes", p.State
-		if alone {
-			asked, when = "no", named
-		}
-		if p.IsDraft {
-			state = "DRAFT"
-		}
-		teamField := "-"
-		if team != nil {
-			teamField = cmp.Or(*team, "team")
-		}
-		position := "-"
-		if p.MergeQueueEntry != nil {
-			position = strconv.Itoa(p.MergeQueueEntry.Position)
-		}
-		approved := "-"
-		if approvedBy(p, me) {
-			approved = "yes"
-		}
-		returned := "-"
-		if p.Returned {
-			returned = "yes"
-		}
-		away := "-"
-		now := archive.State{Said: p.SpokenAt(env), Mention: mentions[p.ID], AskedAt: when.Unix(), Draft: p.IsDraft,
-			Owed: !p.IsDraft && !alone && team == nil && !(p.Returned && approved == "yes")}
-		if now.Said == 0 {
-			now.Said = -1
-		}
-		if !alone && !p.Returned {
-			now.Asked = archive.Me
-			if team != nil {
-				now.Asked = archive.Team
-			}
-		}
-		if e, ok := put[archive.PR(p.Repository.NameWithOwner+"#"+strconv.Itoa(p.Number))]; ok && !e.Back(now, clock) {
-			away = "yes"
-		}
-		branch := cmp.Or(p.HeadRefName, "-")
-		if p.IsCrossRepository { // a fork's: no branch another could be based on
-			branch = "-"
-		}
-		fields := []string{strconv.FormatInt(when.Unix(), 10), p.Repository.NameWithOwner, strconv.Itoa(p.Number),
-			cmp.Or(p.Login(), "ghost"), strconv.Itoa(p.Additions), strconv.Itoa(p.Deletions), p.URL, p.Title,
-			github.CI(env, p.Head()), strconv.Itoa(p.Threads(env)), strconv.Itoa(p.OpenCount(env)), teamField, position,
-			github.CIRunning(env, p.Head()), p.Stack(), approved, strconv.Itoa(p.DraftCount()), returned,
-			strconv.FormatInt(p.SaidAt(env), 10), p.Base(), branch,
-			cmp.Or(mentions[p.ID], "-"), asked, state, cmp.Or(answered[p.ID], "-"), strconv.FormatInt(p.SpokenAt(env), 10), away}
-		for i, f := range fields {
-			fields[i] = breaks.Replace(f)
-		}
-		rows = append(rows, strings.Join(fields, "\t"))
-	}
-	rows = sortLines(rows, "-n")
+}
 
+// mentionsBefore: the mentions of those listed, as cache has them; the rows
+// there for theirs alone
+func (q *reviews) mentionsBefore(cache string) []string {
+	listed := map[string]string{} // their ids, by their names
+	for _, p := range q.prs {
+		listed[p.Repository.NameWithOwner+"#"+strconv.Itoa(p.Number)] = p.ID
+	}
+	var rows []string
+	for _, k := range knownMentions(cache) {
+		switch id, ok := listed[k.pr]; {
+		case ok:
+			q.mentions[id], q.answered[id] = k.id, k.answered
+		case k.alone:
+			rows = append(rows, k.row)
+		}
+	}
+	return rows
+}
+
+// row: "": not listed
+func (q *reviews) row(p *github.PR) (string, error) {
+	named, alone := q.mentionedAt[p.ID]
+	byTeam := !p.Returned && !alone && !askedByName(p, q.me)
+	if byTeam && q.mentions[p.ID] == "" && p.BotThreads(q.env) > 3 { // its summaries and ratings ask nothing of the author
+		return "", nil
+	}
+	when, err := time.Parse(time.RFC3339, q.askedAt(p, byTeam))
+	if err != nil {
+		return "", err
+	}
+	asked, state, team, position := "yes", p.State, "-", "-"
+	if alone {
+		asked, when = "no", named
+	}
+	if p.IsDraft {
+		state = "DRAFT"
+	}
+	if byTeam {
+		team = q.teamsAsked(p)
+	}
+	if p.MergeQueueEntry != nil {
+		position = strconv.Itoa(p.MergeQueueEntry.Position)
+	}
+	branch := cmp.Or(p.HeadRefName, "-")
+	if p.IsCrossRepository { // a fork's: no branch another could be based on
+		branch = "-"
+	}
+	fields := []string{strconv.FormatInt(when.Unix(), 10), p.Repository.NameWithOwner, strconv.Itoa(p.Number),
+		cmp.Or(p.Login(), "ghost"), strconv.Itoa(p.Additions), strconv.Itoa(p.Deletions), p.URL, p.Title,
+		github.CI(q.env, p.Head()), strconv.Itoa(p.Threads(q.env)), strconv.Itoa(p.OpenCount(q.env)), team, position,
+		github.CIRunning(q.env, p.Head()), p.Stack(), yesDash(approvedBy(p, q.me)), strconv.Itoa(p.DraftCount()), yesDash(p.Returned),
+		strconv.FormatInt(p.SaidAt(q.env), 10), p.Base(), branch,
+		cmp.Or(q.mentions[p.ID], "-"), asked, state, cmp.Or(q.answered[p.ID], "-"), strconv.FormatInt(p.SpokenAt(q.env), 10),
+		yesDash(q.archived(p, when, alone, byTeam))}
+	for i, f := range fields {
+		fields[i] = breaks.Replace(f)
+	}
+	return strings.Join(fields, "\t"), nil
+}
+
+func yesDash(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "-"
+}
+
+// teamsAsked: mine, asked to review p
+func (q *reviews) teamsAsked(p *github.PR) string {
+	var asked []string
+	for _, n := range p.ReviewRequests.Nodes {
+		if r := n.RequestedReviewer; r != nil && r.Slug != nil && slices.Contains(q.slugs, *r.Slug) {
+			asked = append(asked, *r.Slug)
+		}
+	}
+	return cmp.Or(strings.Join(asked, ","), "team")
+}
+
+// askedAt: since when p waits for me: changed, or asked, or ready after that
+func (q *reviews) askedAt(p *github.PR, byTeam bool) string {
+	if p.Returned {
+		return *changedSince(p, q.me)
+	}
+	at, ready := p.CreatedAt, ""
+	for _, n := range p.TimelineItems.Nodes {
+		r := n.RequestedReviewer
+		if byTeam && r != nil && slices.Contains(q.slugs, github.Deref(r.Slug)) || !byTeam && r != nil && github.Deref(r.Login) == q.me {
+			at = n.CreatedAt
+		}
+		if n.Typename == "ReadyForReviewEvent" {
+			ready = n.CreatedAt
+		}
+	}
+	return max(at, ready)
+}
+
+// archived: put away, with nothing since to bring it back
+func (q *reviews) archived(p *github.PR, when time.Time, alone, byTeam bool) bool {
+	now := archive.State{Said: p.SpokenAt(q.env), Mention: q.mentions[p.ID], AskedAt: when.Unix(), Draft: p.IsDraft,
+		Owed: !p.IsDraft && !alone && !byTeam && !(p.Returned && approvedBy(p, q.me))}
+	if now.Said == 0 {
+		now.Said = -1
+	}
+	switch {
+	case alone || p.Returned:
+	case byTeam:
+		now.Asked = archive.Team
+	default:
+		now.Asked = archive.Me
+	}
+	e, ok := q.put[archive.PR(p.Repository.NameWithOwner+"#"+strconv.Itoa(p.Number))]
+	return ok && !e.Back(now, q.clock)
+}
+
+// notifyReviews: those of rows asked of me by name, new, or waiting for long
+func notifyReviews(t *T, rows []string) {
 	notify := func(urgency, title, body, url string) { Notify("reviews", urgency, title, body, url, "", 0) }
 	firstRun := !t.Initialized()
 	now := time.Now().Unix()
+	seenFile := t.File("seen")
 	seen := Lines(seenFile)
-	var keys []string
+	var keys, kept []string
 	mark := func(k string) bool { return markSeen(seenFile, &seen, k) }
 	for _, r := range rows {
 		f := strings.Split(r, "\t")
@@ -260,6 +317,7 @@ func reviewQueue(t *T, args []string) int {
 		}
 		key := repo + "#" + number + "@" + f[0]
 		keys = append(keys, key)
+		kept = append(kept, key, key+":stale")
 		at, _ := strconv.ParseInt(f[0], 10, 64)
 		waited := now - at
 		if mark(key) && !firstRun && waited < int64(remindAfter.Seconds()) { // first run: no flood for the backlog
@@ -280,19 +338,7 @@ func reviewQueue(t *T, args []string) int {
 				"https://github.com/pulls/review-requested")
 		}
 	}
-
-	// A re-request notifies again
-	var kept []string
-	for _, k := range keys {
-		kept = append(kept, k, k+":stale")
-	}
-	KeepSeen(seenFile, kept)
-
-	code := t.Publish(append([]string{reviewHeader}, rows...), "reviews::changed")
-	if errNamed != nil && code == 0 {
-		return t.Partly("mentions")
-	}
-	return code
+	KeepSeen(seenFile, kept) // a re-request notifies again
 }
 
 // knownMention: one listed last. alone: its row there for it alone

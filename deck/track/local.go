@@ -1,6 +1,7 @@
 package track
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -34,7 +35,6 @@ func localWork(t *T, args []string) int {
 	state := source.StateHome()
 	t.Dir = filepath.Join(state, "github", "local-work")
 	t.Cache = t.File("work.tsv")
-	verdictsFile := t.File("squashed")
 	_ = os.MkdirAll(t.Dir, 0o755)
 	if _, ok := t.Repos("local-work", "Local work not watched"); !ok {
 		return 2
@@ -49,302 +49,308 @@ func localWork(t *T, args []string) int {
 		return 0
 	}
 	defer lock.Close()
-	ctx := t.Ctx()
-
-	// Agents by the project they run in: a worktree's directory name
-	agentIn, agentStateIn := map[string]string{}, map[string]string{}
-	if out, err := agentList(); err == nil || len(out) > 0 {
-		for _, r := range source.Parse(out) {
-			agentIn[r["project"]], agentStateIn[r["project"]] = r["session"], r["state"]
-		}
+	l := &localRun{t: t, ctx: t.Ctx(), squashes: loadSquashes(t.File("squashed")), counted: map[string]*changes{}, untold: Lines(t.File("untold"))}
+	l.readAgents()
+	l.readSlots(filepath.Join(state, "agents", "slots"))
+	l.readMergedHeads(filepath.Join(state, "github", "merge-queue", "merged-heads"))
+	for _, repo := range settings.Load().GitHub.Repos {
+		l.clone(repo)
+	}
+	if l.ctx.Err() == nil {
+		tellDeleted(l.ctx, l.untold)
+		_ = os.Remove(t.File("untold"))
 	}
 
-	// Agent worktrees' base commits, from their slot; the kept ones
-	baseOf, kept, agentWorktree := map[string]string{}, map[string]bool{}, map[string]bool{}
-	slots, _ := filepath.Glob(filepath.Join(state, "agents", "slots", "*", "[0-9]*"))
+	// sort -t '\t' -k1,1nr: ties by the whole line, as sort's locale has it.
+	sorted := sortLines(l.rows, "-t", "\t", "-k1,1nr")
+	out := []string{localHeader}
+	for _, r := range sorted {
+		_, rest, _ := strings.Cut(r, "\t")
+		out = append(out, rest)
+	}
+	_ = t.WriteCache(out)
+	l.squashes.save()
+	t.PrintCache()
+	t.Emit(EmitAsync, "local-work::changed")
+	return 0
+}
+
+// localRun: what a run knows of every clone, and the rows it makes
+type localRun struct {
+	t   *T
+	ctx context.Context
+	// by the project it runs in (a worktree's directory name): an agent's
+	// session, its state
+	agentIn, agentStateIn map[string]string
+	// by worktree: its slot's base commit ("": not told), for an agent's;
+	// those kept once their agent stopped
+	baseOf map[string]string
+	kept   map[string]bool
+	// my pull requests merged lately: their branches' last commit then, by
+	// <repo>\t<branch>
+	mergedHead map[string]string
+	squashes   *squashes
+	counted    map[string]*changes // by worktree
+	untold     []string            // branches deleted, not told yet: <repo>\t<clone>\t<branch>
+	rows       []string
+}
+
+func (l *localRun) readAgents() {
+	l.agentIn, l.agentStateIn = map[string]string{}, map[string]string{}
+	if out, err := agentList(); err == nil || len(out) > 0 {
+		for _, r := range source.Parse(out) {
+			l.agentIn[r["project"]], l.agentStateIn[r["project"]] = r["session"], r["state"]
+		}
+	}
+}
+
+func (l *localRun) readSlots(dir string) {
+	l.baseOf, l.kept = map[string]string{}, map[string]bool{}
+	first := func(file string) []string {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return nil
+		}
+		line, _, _ := strings.Cut(string(b), "\n")
+		return strings.Fields(line)
+	}
+	slots, _ := filepath.Glob(filepath.Join(dir, "*", "[0-9]*"))
 	for _, slot := range slots {
 		if info, err := os.Stat(slot); err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		first := func(f string) []string {
-			b, err := os.ReadFile(f)
-			if err != nil {
-				return nil
-			}
-			line, _, _ := strings.Cut(string(b), "\n")
-			return strings.Fields(line)
-		}
-		if strings.HasSuffix(slot, ".kept") {
-			if w := first(strings.TrimSuffix(slot, ".kept")); len(w) > 0 {
-				kept[w[0]] = true
-			}
-		} else if w := first(slot); len(w) > 0 {
-			baseOf[w[0]] = ""
-			if len(w) > 1 {
-				baseOf[w[0]] = w[1]
-			}
-			agentWorktree[w[0]] = true
+		of, kept := strings.CutSuffix(slot, ".kept")
+		switch w := first(of); {
+		case len(w) == 0:
+		case kept:
+			l.kept[w[0]] = true
+		case len(w) > 1:
+			l.baseOf[w[0]] = w[1]
+		default:
+			l.baseOf[w[0]] = ""
 		}
 	}
+}
 
-	// Squash verdicts: <tip> merged, or <tip> <default's tip> not (looked for
-	// up to there); this run's only kept. Diffs without context (-U0): it
-	// changes with what's merged before.
-	known, used := map[string]string{}, map[string]string{}
-	for _, l := range Lines(verdictsFile) {
-		if tip, verdict, _ := strings.Cut(strings.TrimLeft(l, " \t"), " "); tip != "" {
-			known[tip] = strings.TrimSpace(verdict)
+// ofAgent: whether a worktree is an agent's: a slot names it
+func (l *localRun) ofAgent(where string) bool { _, ok := l.baseOf[where]; return ok }
+
+// readMergedHeads: as GitHub told merge-queue
+func (l *localRun) readMergedHeads(file string) {
+	l.mergedHead = map[string]string{}
+	for _, line := range Lines(file) {
+		if f := strings.SplitN(line, "\t", 3); len(f) == 3 && f[2] != "" {
+			l.mergedHead[f[0]+"\t"+f[1]] = f[2]
 		}
 	}
-	squashed := func(clone, ref, onto string) bool {
-		tip, _ := work.Git(ctx, clone, "rev-parse", ref)
-		to, _ := work.Git(ctx, clone, "rev-parse", onto)
-		verdict := known[tip]
-		if verdict != "merged" && verdict != to+" not" {
-			was := verdict
-			verdict = to + " not"
-			if base, err := work.Git(ctx, clone, "merge-base", to, tip); err == nil {
-				from := base
-				if seen, ok := strings.CutSuffix(was, " not"); ok {
-					if _, err := work.Git(ctx, clone, "merge-base", "--is-ancestor", seen, to); err == nil {
-						from = seen
-					}
-				}
-				diff, failed := work.Git(ctx, clone, "diff", "-U0", base, tip)
-				mine := patchIDs(ctx, diff)
-				if len(mine) > 0 && mine[0] != "" {
-					var log string
-					log, failed = work.Git(ctx, clone, "log", "-p", "-U0", "--format=commit %H", from+".."+to)
-					if slices.Contains(patchIDs(ctx, log), mine[0]) {
-						verdict = "merged"
-					}
-				}
-				if failed != nil || ctx.Err() != nil { // not looked at whole: again next time
-					used[tip] = was
-					return false
-				}
+}
+
+func (l *localRun) changesOf(where string) int {
+	if c := l.counted[where]; c != nil {
+		return c.count
+	}
+	return 0
+}
+
+// localRow: branch, where: "-", none. split: what splitFrom tells
+type localRow struct {
+	repo, clone, branch, where, upstream, ahead string
+	count                                       int
+	at                                          string
+	split                                       []string
+}
+
+func (l *localRun) add(r localRow) {
+	agent, lines := "-", "-"
+	if r.where != "-" {
+		if c := l.counted[r.where]; c != nil {
+			if n, _ := strconv.ParseInt(r.at, 10, 64); c.at > max(n, 0) {
+				r.at = strconv.FormatInt(c.at, 10)
 			}
-			known[tip] = verdict
-		}
-		used[tip] = verdict
-		return verdict == "merged"
-	}
-
-	// The head branches of my pull requests merged lately, as GitHub told
-	// merge-queue: <repo>\t<branch>, its last commit then
-	mergedHead := map[string]string{}
-	for _, l := range Lines(filepath.Join(state, "github", "merge-queue", "merged-heads")) {
-		if f := strings.SplitN(l, "\t", 3); len(f) == 3 && f[2] != "" {
-			mergedHead[f[0]+"\t"+f[1]] = f[2]
-		}
-	}
-
-	var rows []string
-	// Deleted, not told yet: kept in a file, a run killed told by the next
-	untoldFile := t.File("untold")
-	untold := Lines(untoldFile) // <repo>\t<clone>\t<branch>
-	deleteMerged := func(repo, clone, branch, tip string) {
-		was := untold
-		untold = append(slices.Clone(was), strings.Join([]string{repo, clone, branch}, "\t"))
-		if Replace(untoldFile, strings.Join(untold, "\n")+"\n") != nil || work.DeleteBranch(ctx, clone, branch, tip) != nil {
-			untold = was
-		}
-	}
-	counted := map[string]*changes{}
-	add := func(repo, clone, branch, where, upstream, ahead string, count int, at string, split ...string) {
-		if c := counted[where]; where != "-" && c != nil && c.at > 0 {
-			if n, _ := strconv.ParseInt(at, 10, 64); c.at > n {
-				at = strconv.FormatInt(c.at, 10)
+			if c.count > 0 {
+				lines = fmt.Sprintf("%d/%d/%d", c.lines.Added, c.lines.Changed, c.lines.Removed)
 			}
 		}
-		if at == "" {
-			at = "-"
-		}
-		agent := "-"
-		if a := agentIn[filepath.Base(where)]; where != "-" && a != "" {
-			agent = a
-		}
-		k := "-"
-		if kept[where] {
-			k = "yes"
-		}
-		lines := "-"
-		if c := counted[where]; where != "-" && c != nil && c.count > 0 {
-			lines = fmt.Sprintf("%d/%d/%d", c.lines.Added, c.lines.Changed, c.lines.Removed)
-		}
-		if split == nil {
-			split = []string{"-", "-", "-"}
-		}
-		rows = append(rows, strings.Join(append([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, split...), "\t"))
+		agent = cmp.Or(l.agentIn[filepath.Base(r.where)], "-")
 	}
-	changesOf := func(where string) int {
-		if c := counted[where]; c != nil {
-			return c.count
-		}
-		return 0
+	if r.split == nil {
+		r.split = []string{"-", "-", "-"}
 	}
+	at := cmp.Or(r.at, "-")
+	l.rows = append(l.rows, strings.Join(append([]string{at, r.repo, r.clone, r.branch, r.where, r.upstream, r.ahead, strconv.Itoa(r.count),
+		agent, yesDash(l.kept[r.where]), at, lines}, r.split...), "\t"))
+}
 
-	for _, repo := range settings.Load().GitHub.Repos {
-		clone, err := work.Clone(ctx, repo)
-		if err != nil {
+// deleteMerged: told once the run is over; kept in a file till then, a run
+// killed told by the next
+func (l *localRun) deleteMerged(repo, clone, branch, tip string) {
+	was := l.untold
+	l.untold = append(slices.Clone(was), strings.Join([]string{repo, clone, branch}, "\t"))
+	if Replace(l.t.File("untold"), strings.Join(l.untold, "\n")+"\n") != nil || work.DeleteBranch(l.ctx, clone, branch, tip) != nil {
+		l.untold = was
+	}
+}
+
+// localClone: a repository's clone. onto: origin's default branch, whose
+// name is def
+type localClone struct {
+	*localRun
+	repo, dir, def, onto string
+	checkedOut           map[string]string // where, by branch
+	detached             []string
+	tips                 map[string][]string // pastTips', once asked for
+}
+
+func (l *localRun) clone(repo string) {
+	dir, err := work.Clone(l.ctx, repo)
+	if err != nil {
+		return
+	}
+	def, _ := work.Git(l.ctx, dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+	def = cmp.Or(strings.TrimPrefix(def, "origin/"), "master")
+	c := &localClone{localRun: l, repo: repo, dir: dir, def: def, onto: "refs/remotes/origin/" + def, checkedOut: map[string]string{}}
+	c.readWorktrees()
+	for _, b := range c.branches() {
+		c.branch(b)
+	}
+	for _, where := range c.detached {
+		c.stray(where)
+	}
+}
+
+// readWorktrees: what's checked out where, its changes counted. Idle agent
+// worktrees behind origin's default branch: moved there, in the background
+func (c *localClone) readWorktrees() {
+	behind := false
+	tip, _ := work.Git(c.ctx, c.dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}")
+	for _, w := range work.Worktrees(c.ctx, c.dir) {
+		switch {
+		case w.Branch != "":
+			c.checkedOut[w.Branch] = w.Dir
+		case !w.Detached: // bare
+		case !idleAgentWorktree(c.dir, w.Dir, c.ofAgent):
+			c.detached = append(c.detached, w.Dir)
+		case tip != "" && w.Head != tip && filepath.Dir(filepath.Dir(w.Dir)) == filepath.Dir(c.dir):
+			behind = true
+		}
+	}
+	if line := source.Command("agent-freshen", c.dir); behind && line != nil {
+		_ = exec.Command("setsid", append([]string{"-f"}, line...)...).Run()
+	}
+	wanted := slices.Clone(c.detached)
+	for b, w := range c.checkedOut {
+		if b != c.def {
+			wanted = append(wanted, w)
+		}
+	}
+	countChanges(c.ctx, wanted, c.counted, func(where string) bool {
+		s := c.agentStateIn[filepath.Base(where)]
+		return c.ofAgent(where) && (s == "done" || s == "idle")
+	})
+}
+
+// localBranch: at: its last commit's time. state: its upstream: yes, none,
+// gone. where: its worktree, "-": none
+type localBranch struct {
+	name, upstream, tip, at, state, where string
+}
+
+func (b localBranch) ref() string { return "refs/heads/" + b.name }
+
+// branches: but the default one
+func (c *localClone) branches() []localBranch {
+	var out []localBranch
+	refs, _ := work.Git(c.ctx, c.dir, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)%1f%(objectname)%1f%(committerdate:unix)")
+	for _, l := range strings.Split(refs, "\n") {
+		f := strings.SplitN(l, "\x1f", 5)
+		if len(f) < 5 || f[0] == c.def {
 			continue
 		}
-		def, _ := work.Git(ctx, clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-		def = strings.TrimPrefix(def, "origin/")
-		if def == "" {
-			def = "master"
+		b := localBranch{name: f[0], upstream: f[1], tip: f[3], at: f[4], state: "yes", where: cmp.Or(c.checkedOut[f[0]], "-")}
+		switch {
+		case b.upstream == "":
+			b.state = "none"
+		case f[2] == "[gone]":
+			b.state = "gone"
 		}
-
-		checkedOut := map[string]string{}
-		var detached []string
-		behind := false
-		tip, _ := work.Git(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}")
-		for _, w := range work.Worktrees(ctx, clone) {
-			switch {
-			case w.Branch != "":
-				checkedOut[w.Branch] = w.Dir
-			case !w.Detached: // bare
-			case !idleAgentWorktree(clone, w.Dir, agentWorktree):
-				detached = append(detached, w.Dir)
-			case tip != "" && w.Head != tip && filepath.Dir(filepath.Dir(w.Dir)) == filepath.Dir(clone):
-				behind = true
-			}
-		}
-		// Idle agent worktrees behind origin's default branch: moved there
-		// behind
-		if line := source.Command("agent-freshen", clone); behind && line != nil {
-			_ = exec.Command("setsid", append([]string{"-f"}, line...)...).Run()
-		}
-		wanted := slices.Clone(detached)
-		for b, w := range checkedOut {
-			if b != def {
-				wanted = append(wanted, w)
-			}
-		}
-		countChanges(ctx, wanted, counted, func(where string) bool {
-			s := agentStateIn[filepath.Base(where)]
-			return agentWorktree[where] && (s == "done" || s == "idle")
-		})
-
-		var tips map[string][]string
-		refs, _ := work.Git(ctx, clone, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)%1f%(objectname)%1f%(committerdate:unix)")
-		for _, l := range strings.Split(refs, "\n") {
-			if l == "" {
-				continue
-			}
-			f := strings.SplitN(l, "\x1f", 5)
-			for len(f) < 5 {
-				f = append(f, "")
-			}
-			branch, upstream, track := f[0], f[1], f[2]
-			if branch == def {
-				continue
-			}
-			where := "-"
-			if w, ok := checkedOut[branch]; ok && w != "" {
-				where = w
-			}
-			state := "yes"
-			switch {
-			case upstream == "":
-				state = "none"
-			case track == "[gone]":
-				state = "gone"
-			}
-			var ahead string
-			var uncounted error
-			switch state {
-			case "yes":
-				ahead, uncounted = work.Git(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
-			default: // gone: its commits may be on this machine alone, unless merged
-				ahead, uncounted = work.Git(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
-			}
-			count := 0
-			if where != "-" {
-				count = changesOf(where)
-			}
-			onDefault := func() bool {
-				_, err := work.Git(ctx, clone, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/remotes/origin/"+def)
-				return err == nil
-			}
-			// A commit of the default branch's own line: nothing was merged
-			// (or fast-forwarded: not told apart)
-			empty := func() bool {
-				since, err := work.Git(ctx, clone, "rev-list", "--first-parent", f[3]+"..refs/remotes/origin/"+def)
-				if err != nil || since == "" {
-					return true
-				}
-				first := since[strings.LastIndex(since, "\n")+1:]
-				parent, err := work.Git(ctx, clone, "rev-parse", first+"^1")
-				return err != nil || parent == f[3]
-			}
-			unmerged := func() bool {
-				if mergedHead[repo+"\t"+branch] == f[3] {
-					return false
-				}
-				return !onDefault() && !squashed(clone, "refs/heads/"+branch, "refs/remotes/origin/"+def)
-			}
-			n, _ := strconv.Atoi(ahead)
-			merged := state == "gone" && n > 0 && !unmerged()
-			if merged {
-				n, ahead = 0, "0"
-			}
-			if n <= 0 && count <= 0 && !kept[where] && (state != "yes" || !unmerged()) {
-				done := uncounted == nil && (merged || state == "yes" || onDefault()) && !(onDefault() && empty())
-				if at, _ := strconv.ParseInt(f[4], 10, 64); done && where == "-" && at > 0 && time.Since(time.Unix(at, 0)) > mergedKept && ctx.Err() == nil {
-					deleteMerged(repo, clone, branch, f[3])
-				}
-				continue
-			}
-			at, _ := work.Git(ctx, clone, "log", "-1", "--format=%ct", "refs/heads/"+branch, "--not", "refs/remotes/origin/"+def)
-			var split []string
-			if state == "none" && n > 0 {
-				if tips == nil {
-					tips = pastTips(ctx, clone)
-				}
-				split = splitFrom(ctx, clone, branch, "refs/remotes/origin/"+def, tips)
-			}
-			add(repo, clone, branch, where, state, ahead, count, at, split...)
-		}
-
-		// Not counting an agent's base commit: not the agent's, and on a
-		// remote branch, likely, just not one we track.
-		for _, where := range detached {
-			not := []string{"--not", "--branches", "--remotes"}
-			if b := baseOf[where]; b != "" {
-				not = append(not, b)
-			}
-			stray, _ := work.Git(ctx, where, append([]string{"rev-list", "--count", "HEAD"}, not...)...)
-			count := changesOf(where)
-			if n, _ := strconv.Atoi(stray); n <= 0 && count <= 0 && !kept[where] {
-				continue
-			}
-			at, _ := work.Git(ctx, where, append([]string{"log", "-1", "--format=%ct", "HEAD"}, not...)...)
-			add(repo, clone, "-", where, "none", stray, count, at)
-		}
+		out = append(out, b)
 	}
+	return out
+}
 
-	if ctx.Err() == nil {
-		tellDeleted(ctx, untold)
-		_ = os.Remove(untoldFile)
+// branch: listed, or deleted once merged and left alone a while
+func (c *localClone) branch(b localBranch) {
+	which := []string{b.ref(), "--not", "--remotes"} // gone: its commits may be on this machine alone, unless merged
+	if b.state == "yes" {
+		which = []string{b.upstream + ".." + b.ref()}
 	}
+	ahead, uncounted := work.Git(c.ctx, c.dir, append([]string{"rev-list", "--count"}, which...)...)
+	count := 0
+	if b.where != "-" {
+		count = c.changesOf(b.where)
+	}
+	n, _ := strconv.Atoi(ahead)
+	merged := b.state == "gone" && n > 0 && !c.unmerged(b)
+	if merged {
+		n, ahead = 0, "0"
+	}
+	if n <= 0 && count <= 0 && !c.kept[b.where] && (b.state != "yes" || !c.unmerged(b)) {
+		done := uncounted == nil && (merged || b.state == "yes" || c.onDefault(b)) && !(c.onDefault(b) && c.empty(b))
+		if at, _ := strconv.ParseInt(b.at, 10, 64); done && b.where == "-" && at > 0 && time.Since(time.Unix(at, 0)) > mergedKept && c.ctx.Err() == nil {
+			c.deleteMerged(c.repo, c.dir, b.name, b.tip)
+		}
+		return
+	}
+	at, _ := work.Git(c.ctx, c.dir, "log", "-1", "--format=%ct", b.ref(), "--not", c.onto)
+	var split []string
+	if b.state == "none" && n > 0 {
+		if c.tips == nil {
+			c.tips = pastTips(c.ctx, c.dir)
+		}
+		split = splitFrom(c.ctx, c.dir, b.name, c.onto, c.tips)
+	}
+	c.add(localRow{c.repo, c.dir, b.name, b.where, b.state, ahead, count, at, split})
+}
 
-	// sort -t '\t' -k1,1nr: ties by the whole line, as sort's locale has it.
-	sorted := sortLines(rows, "-t", "\t", "-k1,1nr")
-	out := []string{localHeader}
-	for _, l := range sorted {
-		_, rest, _ := strings.Cut(l, "\t")
-		out = append(out, rest)
+func (c *localClone) onDefault(b localBranch) bool {
+	_, err := work.Git(c.ctx, c.dir, "merge-base", "--is-ancestor", b.ref(), c.onto)
+	return err == nil
+}
+
+// empty: at a commit of the default branch's own line: nothing was merged (or
+// fast-forwarded: not told apart)
+func (c *localClone) empty(b localBranch) bool {
+	since, err := work.Git(c.ctx, c.dir, "rev-list", "--first-parent", b.tip+".."+c.onto)
+	if err != nil || since == "" {
+		return true
 	}
-	_ = t.WriteCache(out)
-	var verdicts strings.Builder
-	for _, tip := range slices.Sorted(maps.Keys(used)) { // in order: the same ones aren't written again
-		verdicts.WriteString(tip + " " + used[tip] + "\n")
+	first := since[strings.LastIndex(since, "\n")+1:]
+	parent, err := work.Git(c.ctx, c.dir, "rev-parse", first+"^1")
+	return err != nil || parent == b.tip
+}
+
+func (c *localClone) unmerged(b localBranch) bool {
+	if c.mergedHead[c.repo+"\t"+b.name] == b.tip {
+		return false
 	}
-	_ = Replace(verdictsFile, verdicts.String())
-	t.PrintCache()
-	t.Emit(EmitAsync, "local-work::changed")
-	return 0
+	return !c.onDefault(b) && !c.squashes.merged(c.ctx, c.dir, b.ref(), c.onto)
+}
+
+// stray: a detached worktree, listed for its changes or its commits on no
+// branch. Its agent's base commit not counted: not the agent's, and on a
+// remote branch, likely, just not one we track.
+func (c *localClone) stray(where string) {
+	not := []string{"--not", "--branches", "--remotes"}
+	if b := c.baseOf[where]; b != "" {
+		not = append(not, b)
+	}
+	ahead, _ := work.Git(c.ctx, where, append([]string{"rev-list", "--count", "HEAD"}, not...)...)
+	count := c.changesOf(where)
+	if n, _ := strconv.Atoi(ahead); n <= 0 && count <= 0 && !c.kept[where] {
+		return
+	}
+	at, _ := work.Git(c.ctx, where, append([]string{"log", "-1", "--format=%ct", "HEAD"}, not...)...)
+	c.add(localRow{c.repo, c.dir, "-", where, "none", ahead, count, at, nil})
 }
 
 // tellDeleted: a notification a clone, of untold's branches: but those still
@@ -387,8 +393,8 @@ type changes struct {
 // (no slot names it), in <repo>-agents beside it or in the temporary
 // directory. Nothing of anyone's lies there, so not looked into (a status
 // costs a second of git on a large repository, for each).
-func idleAgentWorktree(clone, wt string, held map[string]bool) bool {
-	return !held[wt] && filepath.Base(filepath.Dir(wt)) == filepath.Base(clone)+"-agents"
+func idleAgentWorktree(clone, wt string, held func(string) bool) bool {
+	return !held(wt) && filepath.Base(filepath.Dir(wt)) == filepath.Base(clone)+"-agents"
 }
 
 // countChanges: the changes of worktrees, counted side by side. No optional

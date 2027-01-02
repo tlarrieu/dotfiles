@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -85,68 +86,17 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 		// Asked twice (ready, and requested), it reviews twice: its approval of
 		// this very commit is enough
 		bot, botFailed := github.BotReviewing(env, p.Head()) && !p.BotApproved(env), github.BotReviewFailed(env, p.Head())
-		human := false
-		person := func(typename string, login *string) bool {
-			return typename == "Team" || typename == "User" && !slices.Contains(env.Bots, github.Deref(login))
-		}
-		for _, n := range p.ReviewRequests.Nodes {
-			if r := n.RequestedReviewer; r != nil && person(r.Typename, r.Login) {
-				human = true
-			}
-		}
-		for _, n := range p.LatestReviews.Nodes {
-			if a := n.Author; a != nil && person(a.Typename, a.Login) {
-				human = true
-			}
-		}
-		asked := false
-		for _, r := range requested(p) {
-			if r != nil && r.CombinedSlug != nil && slices.Contains(myTeams, asciiLower(*r.CombinedSlug)) {
-				asked = true
-			}
-		}
-		decision := github.Deref(p.ReviewDecision)
-		review := "REVIEW_REQUIRED"
-		switch {
-		case p.Mergeable == "CONFLICTING":
-			review = "CONFLICT"
-		case p.IsDraft:
-			review = "DRAFT"
-		case decision == "CHANGES_REQUESTED":
-			review = "CHANGES_REQUESTED"
-		case bot:
-			review = "BOT_REVIEWING"
-		case botFailed:
-			review = "BOT_REVIEW_FAILED"
-		case decision == "APPROVED":
-			review = "APPROVED"
-		case !human:
-			review = "NO_REVIEWER"
-		}
+		human := askedHuman(env, p)
 		auto := "-"
 		if p.AutoMergeRequest != nil {
 			auto = "auto"
 		}
-		teamsField := "-"
+		asked, approved := "-", "-"
 		if len(teams) > 0 && !p.IsDraft && p.MergeQueueEntry == nil {
-			teamsField = "no"
-			if asked {
-				teamsField = "yes"
-			}
+			asked = yesNo(teamAsked(p, myTeams))
 		}
-		approved := "-"
-		if len(teams) > 0 && decision == "APPROVED" {
-			approved = "no"
-			for _, r := range p.LatestReviews.Nodes {
-				if r.State != "APPROVED" {
-					continue
-				}
-				for _, b := range r.OnBehalfOf.Nodes {
-					if b.CombinedSlug != nil && slices.Contains(myTeams, asciiLower(*b.CombinedSlug)) {
-						approved = "yes"
-					}
-				}
-			}
+		if len(teams) > 0 && github.Deref(p.ReviewDecision) == "APPROVED" {
+			approved = yesNo(teamApproved(p, myTeams))
 		}
 		author := p.Login()
 		if author == me {
@@ -156,55 +106,22 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			"repo": p.Repository.NameWithOwner, "number": strconv.Itoa(p.Number), "additions": strconv.Itoa(p.Additions),
 			"deletions": strconv.Itoa(p.Deletions), "url": p.URL, "ci": ci, "ci_running": github.CIRunning(env, p.Head()),
 			"stack": p.Stack(), "base": p.Base(), "threads": strconv.Itoa(p.Threads(env)), "drafts": strconv.Itoa(p.DraftCount()),
-			"comments": strconv.Itoa(p.OpenCount(env)), "review": review, "auto": auto, "branch": p.HeadRefName,
-			"head": p.HeadRefOid, "teams": teamsField, "team_approved": approved,
+			"comments": strconv.Itoa(p.OpenCount(env)), "review": reviewState(p, bot, botFailed, human), "auto": auto, "branch": p.HeadRefName,
+			"head": p.HeadRefOid, "teams": asked, "team_approved": approved,
 			"queue_url": "https://github.com/" + p.Repository.NameWithOwner + "/queue/" + p.BaseRefName,
 			"author":    author, "creator": p.Login(), "sentry": strings.Join(github.SentryIDs(github.Deref(p.Body)), ","),
 			"title": breaks.Replace(p.Title), "said": strconv.FormatInt(p.SaidAt(env), 10), "spoken": strconv.FormatInt(p.SpokenAt(env), 10),
 		}
 		if e := p.MergeQueueEntry; e != nil {
-			f["kind"], f["position"], f["state"], f["enqueued_at"] = "queued", strconv.Itoa(e.Position), e.State, e.EnqueuedAt
-			if e.EstimatedTimeToMerge != nil {
-				f["time"] = strconv.Itoa(*e.EstimatedTimeToMerge)
-			}
-			switch {
-			case e.State == "UNMERGEABLE":
-				f["queue_ci"] = "FAILURE"
-			case e.HeadCommit != nil && e.HeadCommit.StatusCheckRollup != nil:
-				f["queue_ci"] = github.CI(env, &e.HeadCommit.Rollup)
-			}
-			if e.HeadCommit != nil {
-				f["queue_commit"] = e.HeadCommit.OID
-			}
+			f["kind"] = "queued"
+			queuedFields(env, e, f)
 			rows = append(rows, mergeRow{[]float64{2, float64(e.Position)}, f})
 			continue
 		}
 		updated, _ := time.Parse(time.RFC3339, p.UpdatedAt)
 		f["time"] = strconv.FormatInt(updated.Unix(), 10)
-		var blocker string
-		switch {
-		case p.IsDraft:
-			blocker = "DRAFT"
-		case p.Mergeable == "CONFLICTING":
-			blocker = "CONFLICT"
-		case ci == "FAILURE":
-			blocker = "CHECKS_FAILING"
-		case decision == "CHANGES_REQUESTED":
-			blocker = "CHANGES_REQUESTED"
-		case ci != "SUCCESS":
-			blocker = "CHECKS_PENDING"
-		case bot:
-			blocker = "BOT_REVIEWING"
-		case botFailed:
-			blocker = "BOT_REVIEW_FAILED"
-		case decision != "APPROVED":
-			blocker = "NO_REVIEWER"
-			if human {
-				blocker = "REVIEW_REQUIRED"
-			}
-		case p.Mergeable != "MERGEABLE":
-			blocker = "UNKNOWN"
-		default:
+		blocker := blockerOf(p, ci, bot, botFailed, human)
+		if blocker == "" {
 			f["kind"], f["state"] = "ready", "READY"
 			rows = append(rows, mergeRow{[]float64{1, float64(p.Number)}, f})
 			continue
@@ -214,6 +131,119 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 	}
 	slices.SortStableFunc(rows, func(a, b mergeRow) int { return slices.Compare(a.rank, b.rank) })
 	return rows
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+// askedHuman: a person or a team asked to review it still, or who did
+func askedHuman(env github.DetailsEnv, p *github.PR) bool {
+	person := func(typename string, login *string) bool {
+		return typename == "Team" || typename == "User" && !slices.Contains(env.Bots, github.Deref(login))
+	}
+	for _, n := range p.ReviewRequests.Nodes {
+		if r := n.RequestedReviewer; r != nil && person(r.Typename, r.Login) {
+			return true
+		}
+	}
+	for _, n := range p.LatestReviews.Nodes {
+		if a := n.Author; a != nil && person(a.Typename, a.Login) {
+			return true
+		}
+	}
+	return false
+}
+
+// teamAsked: one of teams (lowercase), now or ever
+func teamAsked(p *github.PR, teams []string) bool {
+	return slices.ContainsFunc(requested(p), func(r *github.ReviewerNode) bool {
+		return r != nil && r.CombinedSlug != nil && slices.Contains(teams, asciiLower(*r.CombinedSlug))
+	})
+}
+
+// teamApproved: on behalf of one of teams (lowercase)
+func teamApproved(p *github.PR, teams []string) bool {
+	for _, r := range p.LatestReviews.Nodes {
+		if r.State != "APPROVED" {
+			continue
+		}
+		for _, b := range r.OnBehalfOf.Nodes {
+			if b.CombinedSlug != nil && slices.Contains(teams, asciiLower(*b.CombinedSlug)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reviewState: where its review is at, whatever its checks
+func reviewState(p *github.PR, bot, botFailed, human bool) string {
+	decision := github.Deref(p.ReviewDecision)
+	switch {
+	case p.Mergeable == "CONFLICTING":
+		return "CONFLICT"
+	case p.IsDraft:
+		return "DRAFT"
+	case decision == "CHANGES_REQUESTED":
+		return "CHANGES_REQUESTED"
+	case bot:
+		return "BOT_REVIEWING"
+	case botFailed:
+		return "BOT_REVIEW_FAILED"
+	case decision == "APPROVED":
+		return "APPROVED"
+	case !human:
+		return "NO_REVIEWER"
+	}
+	return "REVIEW_REQUIRED"
+}
+
+// blockerOf: of blockers, what keeps it from the queue; "": ready
+func blockerOf(p *github.PR, ci string, bot, botFailed, human bool) string {
+	decision := github.Deref(p.ReviewDecision)
+	switch {
+	case p.IsDraft:
+		return "DRAFT"
+	case p.Mergeable == "CONFLICTING":
+		return "CONFLICT"
+	case ci == "FAILURE":
+		return "CHECKS_FAILING"
+	case decision == "CHANGES_REQUESTED":
+		return "CHANGES_REQUESTED"
+	case ci != "SUCCESS":
+		return "CHECKS_PENDING"
+	case bot:
+		return "BOT_REVIEWING"
+	case botFailed:
+		return "BOT_REVIEW_FAILED"
+	case decision != "APPROVED" && !human:
+		return "NO_REVIEWER"
+	case decision != "APPROVED":
+		return "REVIEW_REQUIRED"
+	case p.Mergeable != "MERGEABLE":
+		return "UNKNOWN"
+	}
+	return ""
+}
+
+func queuedFields(env github.DetailsEnv, e *github.QueueEntry, f map[string]string) {
+	f["position"], f["state"], f["enqueued_at"] = strconv.Itoa(e.Position), e.State, e.EnqueuedAt
+	if e.EstimatedTimeToMerge != nil {
+		f["time"] = strconv.Itoa(*e.EstimatedTimeToMerge)
+	}
+	switch {
+	case e.State == "UNMERGEABLE":
+		f["queue_ci"] = "FAILURE"
+	case e.HeadCommit != nil && e.HeadCommit.StatusCheckRollup != nil:
+		f["queue_ci"] = github.CI(env, &e.HeadCommit.Rollup)
+	}
+	if e.HeadCommit != nil {
+		f["queue_commit"] = e.HeadCommit.OID
+	}
 }
 
 // requested: those asked still, then those ever asked
@@ -255,6 +285,8 @@ type merged struct {
 	repo, number, commit, at, additions, deletions, url, title, branch string
 	mergedAt                                                           int64
 }
+
+func (m merged) pr() string { return m.repo + "#" + m.number }
 
 // deploysOf: a repository's deploys. ok: GitHub could tell. runID: the deploy
 // run in progress (none: "").
@@ -371,33 +403,24 @@ var prArg = regexp.MustCompile(`^([^/#]+/[^/#]+)#([0-9]+)$`)
 func mergeQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "merge-queue")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "queued"), filepath.Join(dir, "seen"), filepath.Join(dir, "deployed"))
-	deployedAt, mergedHeads := t.File("deployed"), t.File("merged-heads")
 	repos, ok := t.Repos("merge-queue", "Merge queue not watched")
 	if !ok {
 		return 2
 	}
 	s := settings.Load()
-	partial := ""
-	var targets [][2]string
+	unknown, given := false, []string(nil)
 	if len(args) > 0 {
 		switch args[0] {
 		case "--cached":
 			return t.Cached()
 		case "--unknown":
-			partial = "unknown"
+			unknown = true
 		case "--pr":
-			if len(args) < 2 {
-				fmt.Fprintln(t.Errs, "Usage: merge-queue --pr <repo>#<number>…")
-				return 2
+			given = args[1:]
+			if code := badPRs(t, given); code != 0 {
+				return code
 			}
-			partial = "given"
-			for _, a := range args[1:] {
-				if !prArg.MatchString(a) {
-					fmt.Fprintln(t.Errs, "merge-queue: not <repo>#<number>: "+a)
-					return 2
-				}
-			}
-			t.Ask(args[1:])
+			t.Ask(given)
 		}
 	}
 	if code, ok := t.Lock(); !ok {
@@ -405,7 +428,6 @@ func mergeQueue(t *T, args []string) int {
 	}
 	asked := t.Asked() // a full run: they're in it
 	t.Track("github")
-	ctx := t.Ctx()
 	c, err := gitHub()
 	if err != nil {
 		return t.Failed(err)
@@ -416,239 +438,28 @@ func mergeQueue(t *T, args []string) int {
 		slugs = append(slugs, team[strings.LastIndex(team, "/")+1:])
 	}
 	m := &mergeState{t: t, seenFile: t.File("seen"), seen: Lines(t.File("seen")), reviewTeam: strings.Join(slugs, "/")}
-
-	if partial != "" {
-		if partial == "unknown" {
-			for _, l := range Lines(t.Cache) {
-				if f := strings.Split(l, "\t"); len(f) > 4 && f[0] == "other" && f[4] == "UNKNOWN" {
-					targets = append(targets, [2]string{f[1], f[2]})
-				}
-			}
-		}
-		if partial == "given" { // its own, were they not left
-			for _, a := range args[1:] {
-				if !slices.Contains(asked, a) {
-					asked = append(asked, a)
-				}
-			}
-		}
-		for _, a := range asked {
-			g := prArg.FindStringSubmatch(a)
-			targets = append(targets, [2]string{g[1], g[2]})
-		}
-		return mergePartial(t, c, m, env, s.GitHub.ReviewTeams, targets)
+	if unknown || given != nil {
+		return mergePartial(t, c, m, env, s.GitHub.ReviewTeams, partialTargets(t.Cache, unknown, given, asked))
 	}
 
 	// Side by side with the main query
-	flags := map[string][]notes.Flag{} // by pull request: asked for once, as it's merged
-	var (
-		wg        sync.WaitGroup
-		mergedOK  bool
-		mergedAll []merged
-		deploys   = map[string]*deploysOf{}
-	)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		mergedAll, mergedOK = mergedSearch(ctx, c, mine(env.Bots), repos, mergedHeads)
-		if !mergedOK {
-			return
-		}
-		byRepo := map[string][]merged{}
-		var names []string
-		for _, mr := range mergedAll {
-			if !m.hasFile(mr.repo + "#" + mr.number + ":deployed") {
-				if byRepo[mr.repo] == nil {
-					names = append(names, mr.repo)
-				}
-				byRepo[mr.repo] = append(byRepo[mr.repo], mr)
-			}
-		}
-		var dw sync.WaitGroup
-		var mu sync.Mutex
-		for _, mr := range mergedAll {
-			in, ok := s.GitHub.Flags[mr.repo]
-			if pr := mr.repo + "#" + mr.number; ok && !m.hasFile(pr+":flags") {
-				dw.Add(1)
-				go func() {
-					defer dw.Done()
-					added, err := addedFlags(ctx, c, in, mr)
-					if err != nil { // asked again next time
-						t.Complain(err)
-						return
-					}
-					mu.Lock()
-					flags[pr] = added
-					mu.Unlock()
-				}()
-			}
-		}
-		for _, repo := range names {
-			dw.Add(1)
-			go func() {
-				defer dw.Done()
-				d := fetchDeploys(ctx, c, s.GitHub.Deploy, repo, byRepo[repo])
-				mu.Lock()
-				deploys[repo] = d
-				mu.Unlock()
-			}()
-		}
-		dw.Wait()
-	}()
+	landed := make(chan mergedNews, 1)
+	go func() { landed <- m.readMerged(c, s, mine(env.Bots), repos) }()
 
-	me, prs, err := c.SearchPRs(ctx, "is:pr is:open "+mine(env.Bots)+" "+repos, mergeSelection)
+	me, prs, err := c.SearchPRs(t.Ctx(), "is:pr is:open "+mine(env.Bots)+" "+repos, mergeSelection)
 	if err != nil {
 		return t.Failed(err)
 	}
-	rows := mergeRows(env, me, s.GitHub.ReviewTeams, prs)
 	fresh := []string{"#" + strings.Join(mergeFields, "\t")}
-	for _, r := range rows {
+	for _, r := range mergeRows(env, me, s.GitHub.ReviewTeams, prs) {
 		fresh = append(fresh, r.line())
 		m.pullRequest(r.fields)
 	}
-
-	for _, l := range Lines(t.File("queued")) {
-		f := strings.Fields(l)
-		if len(f) == 0 {
-			continue
-		}
-		for len(f) < 3 {
-			f = append(f, "")
-		}
-		repo, number, enqueued := f[0], f[1], strings.Join(f[2:], " ")
-		if slices.Contains(m.current, repo+"\t"+number+"\t"+enqueued) {
-			continue
-		}
-		reason, url, title, ok := leftQueue(ctx, c, repo, number, enqueued)
-		if !ok {
-			m.current = append(m.current, repo+"\t"+number+"\t"+enqueued) // retried next time
-			continue
-		}
-		if !t.Initialized() {
-			continue
-		}
-		pr := repo + "#" + number
-		switch reason {
-		case "merged":
-			notifyMerge("normal", "Merged", title+"\n"+pr, url, "", "")
-		case "manual":
-			notifyMerge("normal", "Removed from the merge queue", title+"\n"+pr, url, "", "")
-		default:
-			notifyMerge("critical", "Kicked out of the merge queue: "+strings.ReplaceAll(reason, "_", " "), title+"\n"+pr, url+"/checks", "", "")
-		}
-	}
-	_ = Replace(t.File("queued"), joinLines(m.current))
-
-	wg.Wait()
-	now := time.Now().Unix()
-	var deploying, deployed []string
-	row := func(kind, state, at string, mr merged) string {
-		return strings.Join([]string{kind, mr.repo, mr.number, "-", state, at, mr.additions,
-			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t")
-	}
-	// A flag of its own to enable (no ticket to tell it on): listed till then
-	toEnable := func(pr string) bool { return len(notes.Pending(notes.Load(notes.Dir())["pr:"+pr])) > 0 }
-	deployingRow := func(state string, mr merged) {
-		deploying = append(deploying, row("deploying", state, mr.at, mr))
-	}
-	deployedRow := func(mr merged, reached string) {
-		if n, _ := strconv.ParseInt(reached, 10, 64); now-n >= recentWindow && !toEnable(mr.repo+"#"+mr.number) {
-			return
-		}
-		deployed = append(deployed, row("deployed", "DEPLOYED", reached, mr))
-	}
-	if mergedOK {
-		m.noteFlags(mergedAll, flags)
-		pending := map[string][]merged{}
-		var names []string
-		for _, mr := range mergedAll {
-			pr := mr.repo + "#" + mr.number
-			if m.has(pr + ":deployed") {
-				m.keys = append(m.keys, pr+":deployed")
-				for _, l := range Lines(deployedAt) {
-					if f := strings.Split(l, "\t"); f[0] == pr && len(f) > 1 {
-						deployedRow(mr, f[1])
-						break
-					}
-				}
-				continue
-			}
-			m.keepSeen(func(s string) bool { return strings.Contains(s, pr+":deploying@") }) // told already
-			if pending[mr.repo] == nil {
-				names = append(names, mr.repo)
-			}
-			pending[mr.repo] = append(pending[mr.repo], mr)
-		}
-		for _, repo := range sortLines(names, "-u") {
-			d := deploys[repo]
-			if d == nil || !d.ok || len(pending[repo]) == 0 {
-				continue
-			}
-			byNumber := map[string]merged{}
-			for _, mr := range pending[repo] {
-				byNumber[mr.number] = mr
-			}
-			asked := d.asked
-			for _, e := range d.entries {
-				if e.index >= len(asked) {
-					continue
-				}
-				mr, ok := byNumber[asked[e.index].number]
-				if !ok {
-					continue
-				}
-				pr := repo + "#" + mr.number
-				switch e.status {
-				case "deployed":
-					m.keys = append(m.keys, pr+":deployed")
-					if m.once(pr + ":deployed") {
-						notifyMerge("normal", "Deployed to production", mr.title+"\n"+pr, mr.url, "", "")
-						appendLines(deployedAt, pr+"\t"+e.released)
-						deployedRow(mr, e.released)
-					}
-				case "deploying":
-					m.keys = append(m.keys, pr+":deploying@"+d.runID)
-					if m.once(pr + ":deploying@" + d.runID) {
-						notifyMerge("normal", "Deploying to production", mr.title+"\n"+pr, mr.url, "", "")
-					}
-					deployingRow("DEPLOYING", mr)
-				default:
-					deployingRow("MERGED", mr)
-				}
-			}
-		}
-		for _, l := range Lines(t.Cache) { // merged too long ago to be searched for
-			f := strings.Split(l, "\t")
-			if f[0] == "deployed" && len(f) > 2 && toEnable(f[1]+"#"+f[2]) && !slices.ContainsFunc(mergedAll, func(mr merged) bool {
-				return mr.repo == f[1] && mr.number == f[2]
-			}) {
-				deployed = append(deployed, l)
-			}
-		}
-		m.deployedFlags(mergedAll, Lines(deployedAt))
-		fresh = append(append(fresh, deploying...), deployed...)
-		var kept []string
-		for _, l := range Lines(deployedAt) {
-			f := strings.Split(l, "\t")
-			n := int64(0)
-			if len(f) > 1 {
-				n, _ = strconv.ParseInt(f[1], 10, 64)
-			}
-			if now-n < recentWindow || toEnable(f[0]) {
-				kept = append(kept, l)
-			}
-		}
-		_ = Replace(deployedAt, joinLines(kept))
+	m.tellLeft(c)
+	if news := <-landed; news.ok {
+		fresh = append(fresh, m.tellMerged(news)...)
 	} else {
-		// GitHub unreachable: what we told kept, and the deploying (and
-		// deployed) ones we knew of
-		told := regexp.MustCompile(`:(deployed|deploying@|flags$)`)
-		m.keepSeen(told.MatchString)
-		for _, l := range Lines(t.Cache) {
-			if strings.HasPrefix(l, "deploying\t") || strings.HasPrefix(l, "deployed\t") {
-				fresh = append(fresh, l)
-			}
-		}
+		fresh = append(fresh, m.mergedBefore()...)
 	}
 
 	// A new entry (or readiness) notifies again
@@ -658,6 +469,245 @@ func mergeQueue(t *T, args []string) int {
 	t.Emit(Emit, "merge-queue::changed")
 	t.PrintCache()
 	return 0
+}
+
+// badPRs: --pr's arguments; 0: fine, else the exit status
+func badPRs(t *T, given []string) int {
+	if len(given) == 0 {
+		fmt.Fprintln(t.Errs, "Usage: merge-queue --pr <repo>#<number>…")
+		return 2
+	}
+	for _, a := range given {
+		if !prArg.MatchString(a) {
+			fmt.Fprintln(t.Errs, "merge-queue: not <repo>#<number>: "+a)
+			return 2
+		}
+	}
+	return 0
+}
+
+// partialTargets: repository and number of those to ask again: of cache, if
+// unknown, then those other runs left to this one (asked), and its own, given,
+// were they not left
+func partialTargets(cache string, unknown bool, given, asked []string) [][2]string {
+	var out [][2]string
+	if unknown {
+		for _, l := range Lines(cache) {
+			if f := strings.Split(l, "\t"); len(f) > 4 && f[0] == "other" && f[4] == "UNKNOWN" {
+				out = append(out, [2]string{f[1], f[2]})
+			}
+		}
+	}
+	for _, a := range given {
+		if !slices.Contains(asked, a) {
+			asked = append(asked, a)
+		}
+	}
+	for _, a := range asked {
+		g := prArg.FindStringSubmatch(a)
+		out = append(out, [2]string{g[1], g[2]})
+	}
+	return out
+}
+
+// mergedNews: my pull requests merged lately, by repository where their
+// deploys are at, by pull request the flags they added (asked for once, as
+// it's merged). ok: GitHub told them
+type mergedNews struct {
+	ok      bool
+	all     []merged
+	deploys map[string]*deploysOf
+	flags   map[string][]notes.Flag
+}
+
+func (m *mergeState) readMerged(c *github.Client, s settings.Settings, mine, repos string) mergedNews {
+	ctx := m.t.Ctx()
+	n := mergedNews{deploys: map[string]*deploysOf{}, flags: map[string][]notes.Flag{}}
+	if n.all, n.ok = mergedSearch(ctx, c, mine, repos, m.t.File("merged-heads")); !n.ok {
+		return n
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for _, mr := range n.all {
+		in, ok := s.GitHub.Flags[mr.repo]
+		if !ok || m.hasFile(mr.pr()+":flags") {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			added, err := addedFlags(ctx, c, in, mr)
+			if err != nil { // asked again next time
+				m.t.Complain(err)
+				return
+			}
+			mu.Lock()
+			n.flags[mr.pr()] = added
+			mu.Unlock()
+		}()
+	}
+	byRepo := map[string][]merged{}
+	for _, mr := range n.all {
+		if !m.hasFile(mr.pr() + ":deployed") {
+			byRepo[mr.repo] = append(byRepo[mr.repo], mr)
+		}
+	}
+	for repo, prs := range byRepo {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d := fetchDeploys(ctx, c, s.GitHub.Deploy, repo, prs)
+			mu.Lock()
+			n.deploys[repo] = d
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return n
+}
+
+// tellLeft: those queued at the last run, no more: why
+func (m *mergeState) tellLeft(c *github.Client) {
+	for _, l := range Lines(m.t.File("queued")) {
+		f := strings.Fields(l)
+		if len(f) == 0 {
+			continue
+		}
+		for len(f) < 3 {
+			f = append(f, "")
+		}
+		repo, number, enqueued := f[0], f[1], strings.Join(f[2:], " ")
+		entry := repo + "\t" + number + "\t" + enqueued
+		if slices.Contains(m.current, entry) {
+			continue
+		}
+		reason, url, title, ok := leftQueue(m.t.Ctx(), c, repo, number, enqueued)
+		if !ok {
+			m.current = append(m.current, entry) // retried next time
+			continue
+		}
+		if !m.t.Initialized() {
+			continue
+		}
+		body := title + "\n" + repo + "#" + number
+		switch reason {
+		case "merged":
+			notifyMerge("normal", "Merged", body, url, "", "")
+		case "manual":
+			notifyMerge("normal", "Removed from the merge queue", body, url, "", "")
+		default:
+			notifyMerge("critical", "Kicked out of the merge queue: "+strings.ReplaceAll(reason, "_", " "), body, url+"/checks", "", "")
+		}
+	}
+	_ = Replace(m.t.File("queued"), joinLines(m.current))
+}
+
+func mergedRow(kind, state, at string, mr merged) string {
+	return strings.Join([]string{kind, mr.repo, mr.number, "-", state, at, mr.additions,
+		mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t")
+}
+
+// toEnable: a flag of its own to enable (no ticket to tell it on): listed
+// till then
+func toEnable(pr string) bool { return len(notes.Pending(notes.Load(notes.Dir())["pr:"+pr])) > 0 }
+
+// stillListed: pr, in production since reached (epoch)
+func stillListed(pr, reached string) bool {
+	at, _ := strconv.ParseInt(reached, 10, 64)
+	return time.Now().Unix()-at < recentWindow || toEnable(pr)
+}
+
+// tellMerged: the rows of those on their way to production, then of those
+// there; notified as they move
+func (m *mergeState) tellMerged(news mergedNews) []string {
+	deployedAt := m.t.File("deployed") // a line each: <pr>\t<since>
+	m.noteFlags(news.all, news.flags)
+	var deploying, deployed []string
+	there := func(mr merged, reached string) {
+		if stillListed(mr.pr(), reached) {
+			deployed = append(deployed, mergedRow("deployed", "DEPLOYED", reached, mr))
+		}
+	}
+	pending := map[string]map[string]merged{} // by repository, by number
+	for _, mr := range news.all {
+		pr := mr.pr()
+		if m.has(pr + ":deployed") {
+			m.keys = append(m.keys, pr+":deployed")
+			for _, l := range Lines(deployedAt) {
+				if f := strings.Split(l, "\t"); f[0] == pr && len(f) > 1 {
+					there(mr, f[1])
+					break
+				}
+			}
+			continue
+		}
+		m.keepSeen(func(s string) bool { return strings.Contains(s, pr+":deploying@") }) // told already
+		if pending[mr.repo] == nil {
+			pending[mr.repo] = map[string]merged{}
+		}
+		pending[mr.repo][mr.number] = mr
+	}
+	for _, repo := range sortLines(slices.Collect(maps.Keys(pending)), "-u") {
+		d := news.deploys[repo]
+		if d == nil || !d.ok {
+			continue
+		}
+		for _, e := range d.entries {
+			if e.index >= len(d.asked) {
+				continue
+			}
+			mr, ok := pending[repo][d.asked[e.index].number]
+			if !ok {
+				continue
+			}
+			switch pr := mr.pr(); e.status {
+			case "deployed":
+				m.keys = append(m.keys, pr+":deployed")
+				if m.once(pr + ":deployed") {
+					notifyMerge("normal", "Deployed to production", mr.title+"\n"+pr, mr.url, "", "")
+					appendLines(deployedAt, pr+"\t"+e.released)
+					there(mr, e.released)
+				}
+			case "deploying":
+				m.keys = append(m.keys, pr+":deploying@"+d.runID)
+				if m.once(pr + ":deploying@" + d.runID) {
+					notifyMerge("normal", "Deploying to production", mr.title+"\n"+pr, mr.url, "", "")
+				}
+				deploying = append(deploying, mergedRow("deploying", "DEPLOYING", mr.at, mr))
+			default:
+				deploying = append(deploying, mergedRow("deploying", "MERGED", mr.at, mr))
+			}
+		}
+	}
+	for _, l := range Lines(m.t.Cache) { // merged too long ago to be searched for
+		f := strings.Split(l, "\t")
+		if f[0] == "deployed" && len(f) > 2 && toEnable(f[1]+"#"+f[2]) && !slices.ContainsFunc(news.all, func(mr merged) bool {
+			return mr.repo == f[1] && mr.number == f[2]
+		}) {
+			deployed = append(deployed, l)
+		}
+	}
+	m.deployedFlags(news.all, Lines(deployedAt))
+	var kept []string
+	for _, l := range Lines(deployedAt) {
+		if pr, reached, _ := strings.Cut(l, "\t"); stillListed(pr, reached) {
+			kept = append(kept, l)
+		}
+	}
+	_ = Replace(deployedAt, joinLines(kept))
+	return append(deploying, deployed...)
+}
+
+// mergedBefore: GitHub unreachable: the rows we knew of, what we told kept
+func (m *mergeState) mergedBefore() []string {
+	m.keepSeen(regexp.MustCompile(`:(deployed|deploying@|flags$)`).MatchString)
+	var out []string
+	for _, l := range Lines(m.t.Cache) {
+		if strings.HasPrefix(l, "deploying\t") || strings.HasPrefix(l, "deployed\t") {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func (m *mergeState) hasFile(k string) bool { return slices.Contains(Lines(m.seenFile), k) }

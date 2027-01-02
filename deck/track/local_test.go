@@ -23,7 +23,7 @@ func TestIdleAgentWorktree(t *testing.T) {
 		"/home/ada/dev/app-review":       false,
 		"/home/ada/dev/other-agents/x-1": false,
 	} {
-		if got := idleAgentWorktree(clone, wt, held); got != want {
+		if got := idleAgentWorktree(clone, wt, func(wt string) bool { return held[wt] }); got != want {
 			t.Errorf("%s: idle %v, want %v", wt, got, want)
 		}
 	}

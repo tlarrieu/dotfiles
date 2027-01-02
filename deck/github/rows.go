@@ -35,6 +35,18 @@ type ReviewerNode struct {
 	Login, Slug, CombinedSlug *string
 }
 
+// QueueEntry: a pull request in the merge queue
+type QueueEntry struct {
+	Position             int
+	State                string
+	EstimatedTimeToMerge *int
+	EnqueuedAt           string
+	HeadCommit           *struct {
+		OID string `json:"oid"`
+		Rollup
+	}
+}
+
 type PR struct {
 	ID, State, Title, URL                string
 	Number, Additions, Deletions         int
@@ -51,18 +63,9 @@ type PR struct {
 	}
 	IsCrossRepository bool
 	AutoMergeRequest  *struct{ EnabledAt string }
-	MergeQueueEntry   *struct {
-		Position             int
-		State                string
-		EstimatedTimeToMerge *int
-		EnqueuedAt           string
-		HeadCommit           *struct {
-			OID string `json:"oid"`
-			Rollup
-		}
-	}
-	Commits    struct{ Nodes []struct{ Commit Rollup } }
-	StackEntry *struct {
+	MergeQueueEntry   *QueueEntry
+	Commits           struct{ Nodes []struct{ Commit Rollup } }
+	StackEntry        *struct {
 		Position int
 		Stack    struct{ Size int }
 	}
