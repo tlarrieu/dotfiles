@@ -36,6 +36,7 @@ type Picker struct {
 	OnDone        func(chosen []PickItem) tea.Cmd
 	// Small: no filter; a digit picks its item at once.
 	small bool
+	g     bool      // small: a g typed, gg once another is
 	Cal   *calendar // a day picked instead of an item; nil: none
 	// Where it was drawn last, for the mouse. hits: the item each line shows
 	// (-1: none).
@@ -85,9 +86,9 @@ func NewPicker(title string, items []PickItem, multi bool, onDone func([]PickIte
 }
 
 // FixedChoices: small, for fixed choices (a state, a verdict), not people or
-// files.
+// files. All in sight, the tenth without a digit
 func (p *Picker) FixedChoices() *Picker {
-	p.small = len(p.Items) <= len(PickDigits) && !slices.ContainsFunc(p.Items, func(it PickItem) bool { return it.Rare })
+	p.small = len(p.Items) <= PickerRows && !slices.ContainsFunc(p.Items, func(it PickItem) bool { return it.Rare })
 	p.size()
 	return p
 }
@@ -275,6 +276,8 @@ func (p *Picker) Key(msg tea.KeyMsg) Outcome {
 		return p.Cal.key(msg)
 	}
 	shown := p.Shown()
+	g := p.g
+	p.g = p.small && !g && msg.String() == "g"
 	switch msg.String() {
 	case "esc":
 		return Outcome{Closed: true}
@@ -287,6 +290,15 @@ func (p *Picker) Key(msg tea.KeyMsg) Outcome {
 	case "j", "k", "q":
 		if p.small {
 			return p.Key(tea.KeyMsg{Type: map[string]tea.KeyType{"j": tea.KeyDown, "k": tea.KeyUp, "q": tea.KeyEsc}[msg.String()]})
+		}
+	case "g", "G": // gg: the first; G: the last
+		if p.small {
+			if msg.String() == "G" {
+				p.Sel = max(len(shown)-1, 0)
+			} else if g {
+				p.Sel = 0
+			}
+			return Outcome{}
 		}
 	case "tab": // space types as any letter
 		if p.Multi {
