@@ -39,7 +39,7 @@ func TestCommentTicket(t *testing.T) {
 	if s.last(s.called) != "linear_issue INV-31" || m.note != "" || len(s.told) > 0 {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
-	press(m, "C")
+	press(m, "d")
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " {
 		t.Fatalf("C: %+v", m.ask)
 	}
@@ -181,7 +181,7 @@ func TestCommentNotFetched(t *testing.T) {
 	delete(m.tickets, "INV-31")
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " {
 		t.Fatalf("not a new comment: %+v %q", m.ask, m.note)
 	}
@@ -196,7 +196,7 @@ func TestCommentReruns(t *testing.T) {
 	d.static, d.at = false, m.now
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "On it")
 	press(m, "enter")
 	if !slices.Contains(s.reran, "linear-projects --ticket INV-31 linear-issues") || len(m.syncing) != 0 {
@@ -206,7 +206,7 @@ func TestCommentReruns(t *testing.T) {
 	s.reran = nil
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Done")
 	press(m, "enter")
 	if !slices.Contains(s.reran, "merge-queue") {

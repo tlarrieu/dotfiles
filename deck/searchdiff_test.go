@@ -207,7 +207,7 @@ func TestSearchLineMode(t *testing.T) {
 	for _, width := range []int{150, 240} {
 		m := searchDiffModel(t, width, true)
 		s := &m.search
-		drawn(m, "C")
+		drawn(m, "d")
 		press(m, "é")
 		typed(m, "twelve")
 		on := func() diff.Ref {
@@ -235,7 +235,7 @@ func TestSearchLineMode(t *testing.T) {
 			t.Errorf("%d: another file: on %+v of %s", width, got, m.lines.path)
 		}
 		drawn(m, "esc", "ctrl+p")
-		drawn(m, "g", "g", "C", "v")
+		drawn(m, "g", "g", "d", "v")
 		press(m, "é")
 		typed(m, "plain")
 		press(m, "enter")
@@ -307,7 +307,7 @@ func TestSearchThenLines(t *testing.T) {
 	typed(m, "twelve")
 	press(m, "enter")
 	m.View()
-	drawn(m, "C")
+	drawn(m, "d")
 	if !m.lineOn() {
 		t.Fatal("line mode not on")
 	}

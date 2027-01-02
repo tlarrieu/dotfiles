@@ -186,7 +186,7 @@ func TestNewBox(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new || m.detailFull {
 		t.Fatalf("not its box, or full screen (beside the list, as it was): %+v", m.ask)
 	}
@@ -210,7 +210,7 @@ func TestNewBox(t *testing.T) {
 func TestNewBoxDraft(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Later")
 	press(m, "esc")
 	if m.ask != nil || m.detailFull {
@@ -234,7 +234,7 @@ func TestNewBoxScrolls(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	m.View()
 	if m.scroll != 0 {
 		t.Fatalf("not at its end: %d", m.scroll)
@@ -288,7 +288,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	if draft <= said || next <= draft || lineOf(lines, "· draft") >= 0 {
 		t.Fatalf("not under bob's, dimmed (%d, %d, %d):\n%s", said, draft, next, strings.Join(lines, "\n"))
 	}
-	press(m, "esc", "C")
+	press(m, "esc", "d")
 	typed(m, "Later")
 	press(m, "esc")
 	lines = strings.Split(screen(m), "\n")
@@ -388,7 +388,7 @@ func TestNewBoxSending(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Shipping it")
 	press(m, "enter")
 	lines := strings.Split(screen(m), "\n")
@@ -400,13 +400,13 @@ func TestNewBoxSending(t *testing.T) {
 	s.replies["github_comment"] = "!Something went wrong"
 	m.gen++
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Again")
 	press(m, "enter")
 	if len(s.failed) == 0 || shown(m, "sending…") {
 		t.Fatalf("refused: still shown, or not told: %q", s.last(s.failed))
 	}
-	press(m, "C")
+	press(m, "d")
 	if m.ask == nil || m.ask.Input.Value() != "Again" {
 		t.Errorf("its text not kept: %+v", m.ask)
 	}

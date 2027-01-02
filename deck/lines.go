@@ -127,9 +127,9 @@ func (m *model) linesTo(r *board.Row, other bool) (agent bool, why string) {
 	case !minePR(pr):
 		return other && notes && m.checkedOut(r) != nil, ""
 	case !other && !notes && m.notesKey(r) != "":
-		return false, "Its checkout is behind GitHub: no notes for its agent (C: a comment on GitHub)"
+		return false, "Its checkout is behind GitHub: no notes for its agent (d: a comment on GitHub)"
 	case !other && !notes:
-		return false, "Checked out nowhere here: no notes for an agent (C: a comment on GitHub)"
+		return false, "Checked out nowhere here: no notes for an agent (d: a comment on GitHub)"
 	}
 	return !other, ""
 }

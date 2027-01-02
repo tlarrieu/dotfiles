@@ -13,7 +13,7 @@ import (
 func TestEmojiTyped(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Nice :thumbs")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
@@ -80,7 +80,7 @@ func TestEmojiNarrowed(t *testing.T) {
 
 	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, ":th")
 	if v := m.View(); !strings.Contains(v, ":three:") || strings.ContainsRune(v, '\u20e3') {
 		t.Errorf("listed:\n%s", ansi.Strip(v))
@@ -96,7 +96,7 @@ func TestEmojiNarrowed(t *testing.T) {
 func TestAskCentered(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")
 	top, bottom := -1, -1
 	for i, l := range lines {

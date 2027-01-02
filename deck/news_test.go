@@ -128,7 +128,7 @@ func TestNewsTab(t *testing.T) {
 	if at := m.talkAt(); m.paneStops[at].key != "r1" || m.paneStops[at].group == m.paneStops[0].group {
 		t.Errorf("j: on %+v", m.paneStops[at])
 	}
-	press(m, "esc", "C")
+	press(m, "esc", "d")
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new {
 		t.Error("C: no new comment")
 	}

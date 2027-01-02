@@ -350,7 +350,7 @@ func TestLinesTo(t *testing.T) {
 	if len(m.workNotes[m.notesKey(r)]) != 1 || s.lastOf("github_draft_comment") != "" {
 		t.Fatal("c: not a note")
 	}
-	drawn(m, "esc", "C")
+	drawn(m, "esc", "d")
 	if !m.lineOn() || m.lines.agent || !strings.Contains(bottom(), glyphs.ModeLines+" "+glyphs.GitHub) {
 		t.Fatalf("C: %+v, %q", m.lines, bottom())
 	}
@@ -418,13 +418,13 @@ func TestLinesToWhom(t *testing.T) {
 	if m.lineOn() || !strings.Contains(m.note, "Checked out nowhere") {
 		t.Errorf("mine, checked out nowhere: %q", m.note)
 	}
-	drawn(m, "C")
+	drawn(m, "d")
 	if !m.lineOn() || m.lines.agent {
 		t.Error("mine: C, not GitHub")
 	}
 	drawn(m, "esc")
 	r.Group = board.Review
-	for _, k := range []string{"c", "C"} {
+	for _, k := range []string{"c", "d"} {
 		drawn(m, k)
 		if !m.lineOn() || m.lines.agent {
 			t.Errorf("someone else's: %s, not GitHub", k)
@@ -432,7 +432,7 @@ func TestLinesToWhom(t *testing.T) {
 		drawn(m, "esc")
 	}
 	m, _ = notesModel(t, "1")
-	drawn(m, "C")
+	drawn(m, "d")
 	if m.lineOn() || !strings.Contains(m.note, "No pull request") {
 		t.Errorf("local work: C: %q", m.note)
 	}

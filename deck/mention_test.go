@@ -25,7 +25,7 @@ func TestMentionGitHub(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Thanks @b")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	bob, bobby, zed := strings.Index(view, "@bob "), strings.Index(view, "@bobby"), strings.Index(view, "@zed")
@@ -75,7 +75,7 @@ func TestMentionLinear(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "@c")
 	found := m.ask.Mentioned()
 	if len(found) != 2 || found[0].Handle != "carol" || found[0].Rank != 0 {
@@ -90,7 +90,7 @@ func TestMentionLinear(t *testing.T) {
 	s.called = nil
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	if s.times("linear_members") == 0 {
 		t.Errorf("not read again: %q", s.called)
 	}
@@ -111,7 +111,7 @@ func TestMentionKinds(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabActivity)
 	m.View()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "@de")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	wantIn(t, view, gReviewTeam+" @devs", "Devs · my team", glyphs.Assignee+" @deb", gAppUser+" @depbot")

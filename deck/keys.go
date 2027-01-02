@@ -256,7 +256,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				return m.editDescription(r)
 			}
 		}
-	case "C":
+	case "d":
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch {
 			case m.focused() && m.linesHere(r):

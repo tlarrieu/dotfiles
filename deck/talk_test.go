@@ -312,7 +312,7 @@ func TestTalkActions(t *testing.T) {
 		t.Fatalf("c on a comment: %v", m.ask)
 	}
 	m.ask = nil
-	press(m, "C") // on a comment: a new one all the same
+	press(m, "d") // on a comment: a new one all the same
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " || !m.talkOn() {
 		t.Fatalf("C in the mode: %v", m.ask)
 	}
@@ -338,7 +338,7 @@ func TestTalkActions(t *testing.T) {
 func TestTalkOnlyOnComments(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiff)
 	m.View()
-	press(m, "c", "C")
+	press(m, "c", "d")
 	if m.talk != nil || m.ask != nil || m.lines != nil {
 		t.Fatalf("c, C on the Code tab: comment mode %v, a prompt %v", m.talk != nil, m.ask != nil)
 	}

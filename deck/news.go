@@ -308,5 +308,5 @@ func (m *model) newsStops(r *board.Row, width int) (out []string, stops []stop) 
 	return out, stops
 }
 
-// talkTab: comments to go through on it (c, C)
+// talkTab: comments to go through on it (c, d)
 func talkTab(t int) bool { return t == tabActivity || t == tabNews }

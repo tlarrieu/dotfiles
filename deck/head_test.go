@@ -376,7 +376,7 @@ func TestProjectComments(t *testing.T) {
 		t.Errorf("on an update: %q", s.called)
 	}
 	back()
-	press(m, "C")
+	press(m, "d")
 	typed(m, "Hello")
 	press(m, "enter")
 	if s.times("linear_comment project:p1 Hello ") == 0 {

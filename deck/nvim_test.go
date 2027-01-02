@@ -175,7 +175,7 @@ func TestNvimGitAnywhere(t *testing.T) {
 		{"a line's comment", false, func(t *testing.T, m *model) { drawn(m, "c", "c"); typed(m, "Half a thought") }},
 		{"comment mode", true, func(t *testing.T, m *model) {}},
 		{"a reply", true, func(t *testing.T, m *model) { press(m, "c"); typed(m, "Half a thought") }},
-		{"a new comment", true, func(t *testing.T, m *model) { press(m, "C"); typed(m, "Half a thought") }},
+		{"a new comment", true, func(t *testing.T, m *model) { press(m, "d"); typed(m, "Half a thought") }},
 		{"a picker, filtered", false, func(t *testing.T, m *model) { press(m, "a"); typed(m, "b") }},
 		{"a question", false, func(t *testing.T, m *model) {
 			m.confirm = &confirm{title: "Sure?", lines: []string{"Really"}, yes: "Yes", onYes: func() tea.Cmd { return nil }}

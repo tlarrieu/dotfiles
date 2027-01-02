@@ -343,7 +343,7 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 			return m.editLatest(r), true
 		}
 		return m.answerStop(r, s), true
-	case "C":
+	case "d":
 		return m.newComment(r), true
 	case "y":
 		if s.url == "" {
