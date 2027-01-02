@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,20 +25,14 @@ func Apply(name string) {
 	Refresh()
 }
 
-func build(name string) (err error) {
-	theme, err := colors.LoadTheme(name)
-
-	if err != nil {
-		return
-	}
-
+func mappings() ([]Mapping, error) {
 	homedir, err := os.UserHomeDir()
 	if err != nil {
-		return
+		return nil, err
 	}
 	config := filepath.Join(homedir, ".config")
 
-	mappings := []Mapping{
+	return []Mapping{
 		{app: "nvim", dir: []string{config, "nvim", "lua", "colors", "palettes"}, extension: ".lua"},
 		{app: "awesome", dir: []string{config, "awesome", "colors"}, extension: ".lua"},
 		{app: "kitty", dir: []string{config, "kitty"}, extension: "-theme.auto.conf"},
@@ -48,28 +43,59 @@ func build(name string) (err error) {
 		{app: "nsxiv", dir: []string{homedir, ".Xresources.d", "nsxiv"}},
 		{app: "claude", dir: []string{homedir, ".claude", "colors"}, extension: ".json"},
 		{app: "deck", dir: []string{config, "deck"}, extension: ".json"},
+	}, nil
+}
+
+// file: where an app's theme goes, for a variant (light, dark)
+func (m Mapping) file(variant string) string {
+	return filepath.Join(filepath.Join(m.dir...), variant+m.extension)
+}
+
+func build(name string) (err error) {
+	theme, err := colors.LoadTheme(name)
+	if err != nil {
+		return
+	}
+
+	all, err := mappings()
+	if err != nil {
+		return
 	}
 
 	if err = os.RemoveAll("theme"); err != nil {
 		return
 	}
 
-	for _, mapping := range mappings {
-		if err = apply("light", theme.Light, mapping.dir, mapping.app, "light"+mapping.extension); err != nil {
-			return
-		}
-		if err = apply("dark", theme.Dark, mapping.dir, mapping.app, "dark"+mapping.extension); err != nil {
-			return
+	for _, mapping := range all {
+		for _, variant := range []string{"light", "dark"} {
+			if err = mapping.apply(variant, theme.Of(variant)); err != nil {
+				return
+			}
 		}
 	}
 
 	return
 }
 
-func apply(variant string, palette colors.Palette, dir []string, software, out string) (err error) {
-	var raw []byte
-	path := filepath.Join("templates", software+".tmpl")
-	raw, err = os.ReadFile(path)
+func (m Mapping) apply(variant string, palette colors.Palette) error {
+	out, err := render(m.app, variant, palette)
+	if err != nil {
+		return err
+	}
+	file := m.file(variant)
+	if err := os.MkdirAll(filepath.Dir(file), os.ModePerm); err != nil {
+		return err
+	}
+	return os.WriteFile(file, out, 0o644)
+}
+
+// render: an app's theme
+func render(app, variant string, palette colors.Palette) ([]byte, error) {
+	path := filepath.Join("templates", app+".tmpl")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
 	tmpl, err := template.New(path).Funcs(template.FuncMap{
 		"bare": func(c colors.Color) string {
 			return colors.ToHex(c)[1:]
@@ -85,21 +111,10 @@ func apply(variant string, palette colors.Palette, dir []string, software, out s
 			return variant
 		},
 	}).Parse(string(raw))
-
 	if err != nil {
-		return
+		return nil, err
 	}
-
-	themedir := filepath.Join(dir...)
-	if err = os.MkdirAll(themedir, os.ModePerm); err != nil {
-		return
-	}
-
-	f, err := os.Create(filepath.Join(themedir, out))
-	if err != nil {
-		return
-	}
-	defer f.Close()
-
-	return tmpl.Execute(f, palette)
+	var out bytes.Buffer
+	err = tmpl.Execute(&out, palette)
+	return out.Bytes(), err
 }

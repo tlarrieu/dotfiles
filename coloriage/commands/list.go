@@ -7,6 +7,12 @@ import (
 )
 
 func List() {
+	for _, name := range names() {
+		fmt.Println(name)
+	}
+}
+
+func names() (all []string) {
 	files, err := os.ReadDir("palettes")
 	if err != nil {
 		panic(err)
@@ -14,6 +20,7 @@ func List() {
 
 	for _, file := range files {
 		name, _ := strings.CutSuffix(file.Name(), ".json")
-		fmt.Println(name)
+		all = append(all, name)
 	}
+	return
 }

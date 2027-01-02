@@ -77,6 +77,7 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
         'scratchpad',
         'quake',
         'deck',
+        'coloriage',
         'htop',
         'monkeytype.com',
       },
@@ -171,6 +172,21 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
         helpers.resize_and_center(client)
         helpers.create_tag_and_attach_to(client)
       end
+    },
+  },
+
+  -- The themes' picker (see coloriage/commands/pick.go): room for its cards, the themes showing around
+  {
+    rule = { class = 'coloriage' },
+    properties = {
+      floating = true,
+      ontop = true,
+      size_hints_honor = false,
+      callback = function(client)
+        local area = client.screen.workarea
+        client:geometry({ width = math.min(1310, area.width), height = math.min(850, area.height) })
+        awful.placement.centered(client, { honor_workarea = true })
+      end,
     },
   },
 

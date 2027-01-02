@@ -47,6 +47,8 @@ func FromHex(s string) (c Color, err error) {
 	return
 }
 
+func (c Color) RGB() (r, g, b uint8) { return c.red, c.green, c.blue }
+
 func ToHex(c Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.red, c.green, c.blue)
 }

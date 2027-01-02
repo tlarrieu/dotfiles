@@ -19,3 +19,11 @@ type Theme struct {
 	Light Palette
 	Dark  Palette
 }
+
+// Of: a variant's palette, light or dark
+func (t Theme) Of(variant string) Palette {
+	if variant == "dark" {
+		return t.Dark
+	}
+	return t.Light
+}

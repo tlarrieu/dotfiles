@@ -219,7 +219,11 @@ local keyboard = {
       signal = spawner.actions.JUMP,
     }),
 
-    spawner.key({ super }, 'Return', spawner.shell('rofi-theme')),
+    spawner.key({ super }, 'Return', {
+      app = spawner.terminal('~/git/dotfiles/coloriage/coloriage pick', { class = 'coloriage' }),
+      props = { class = 'coloriage' },
+      signal = spawner.actions.JUMP,
+    }),
 
     spawner.key({ super, ctrl }, 'b', {
       app = 'browser-with-context',
