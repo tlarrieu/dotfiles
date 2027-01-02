@@ -143,6 +143,12 @@ const linear = (db, calls) => {
       calls.push(["UpdateIssue", a]);
       return {};
     },
+    CreateIssue(a) {
+      only(a, "title", "description", "team", "state", "assignee", "delegate", "project", "priority", "dueDate", "labels");
+      if (!a.title || !a.team.id || (a.dueDate && !a.dueDate.date)) fail("title, team, dueDate");
+      calls.push(["CreateIssue", a]);
+      return { id: "uuid-new", identifier: "INV-99" };
+    },
     DeleteIssue(a) { only(a, "issue"); if (!/^uuid-/.test(a.issue.id)) fail("issue"); calls.push(["DeleteIssue", a]); return {}; },
     RestoreIssue(a) { only(a, "issue"); if (!/^uuid-/.test(a.issue.id)) fail("issue"); calls.push(["RestoreIssue", a]); return {}; },
     UpdateProject(a) {

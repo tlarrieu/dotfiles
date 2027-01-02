@@ -135,6 +135,9 @@ func (m *model) click(msg tea.MouseMsg) bool {
 // inBox: the box typed in; nil: none
 func (m *model) inBox() (*ui.BoxScroll, *textarea.Model) {
 	switch {
+	case m.newticket != nil:
+		in := m.newticket.input()
+		return &in.BoxScroll, &in.Input
 	case m.ask != nil:
 		return &m.ask.BoxScroll, &m.ask.Input
 	case m.answer != nil && m.answer.typing:
@@ -160,6 +163,9 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) {
 		return m.pickerMouse(msg)
+	}
+	if m.newticket != nil {
+		return m.newTicketMouse(msg)
 	}
 	if cmd, handled := m.selectMouse(msg); handled {
 		return cmd

@@ -68,6 +68,9 @@ func (m *model) draw() string {
 	if m.pool != nil && m.confirm == nil && !m.help {
 		frame = m.overPool(frame)
 	}
+	if m.newticket != nil && !m.help && m.confirm == nil {
+		frame = m.overNewTicket(frame)
+	}
 	if m.picker != nil {
 		frame = m.overPicker(frame)
 	}

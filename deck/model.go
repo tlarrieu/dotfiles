@@ -95,6 +95,10 @@ type model struct {
 	picking   *ui.Selection // nil: none
 	clicked   ui.Clicks
 
+	newticket   *newTicket   // the ticket being written (C); nil: none
+	leftTickets []*newTicket // those closed before created, the last one back with C
+	created     created
+
 	showDone    bool // closed tickets, others', those of projects not mine shown (za), else hidden
 	showTrash   bool // tickets deleted, in the projects' view (zt), else hidden
 	seen        map[string]seenMark
@@ -738,6 +742,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case boardMsg:
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
+		m.toCreated()
 		m.unspawned = m.readUnspawned()
 		return m, tea.Batch(m.fetchDetails(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed; the others prefetched
 	case notesMsg:
@@ -951,6 +956,8 @@ func (m *model) toInput(msg tea.Msg) tea.Cmd {
 	switch p := m.peekShown(); {
 	case p != nil && p.search.Typing:
 		m.inPeek(p, func() { cmd = m.searchInput(msg) })
+	case m.newticket != nil:
+		cmd = m.newticket.update(msg)
 	case m.ask != nil:
 		cmd = m.ask.Update(msg)
 	case m.filtering:

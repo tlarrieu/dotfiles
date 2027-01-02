@@ -30,6 +30,7 @@ const (
 	Archive      = ""                   // cod archive
 	Pinned       = ""                   // cod pinned
 	Label        = "󰓹"                   // md tag
+	Project      = string(rune(0xF01A7)) // md cube outline: Linear's
 	Due          = "󰃰"                   // md calendar clock
 	Team         = ""                   // oct people
 	Assignee     = "󰀉"                   // md account circle

@@ -78,6 +78,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"Queued", Queued, 0xF4DB},
 		{"Merged", Merged, 0xF419},
 		{"Unassigned", Unassigned, 0xF2BE},
+		{"Project", Project, 0xF01A7},
 		{"Archive", Archive, 0xEA98},
 		{"Pinned", Pinned, 0xEBA0},
 		{"PullRequest", PullRequest, 0xF407},

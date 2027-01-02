@@ -191,21 +191,47 @@ func Save(ctx context.Context, id, fields string) (string, error) {
   }`)
 }
 
+// Create: a ticket, its identifier told. fields: a JSON object: title, team (its
+// name), and, those set, description, state (else its backlog), assignee (me), delegate,
+// project (ids), priority, dueDate (2027-01-08), labels (names)
+func Create(ctx context.Context, fields string) (string, error) {
+	var f map[string]json.RawMessage
+	var compact bytes.Buffer
+	if err := json.Unmarshal([]byte(fields), &f); err != nil || f == nil || json.Compact(&compact, []byte(fields)) != nil {
+		return "", errors.New("not a JSON object: " + fields)
+	}
+	return JS(ctx, `async () => {
+    const {team: name, state, assignee, delegate, project, dueDate, labels = [], ...fields} = `+compact.String()+`;
+    const {id} = await team(name), ref = id => id && {id};
+    const labelled = async name => {
+      const {labels} = await ask('ListIssueLabels', {view: {type: 'Team', team: {id}}, name, select: every('id', 'name')});
+      if (!labels.length) throw new Error('no label ' + name);
+      return {id: labels[0].id};
+    };
+    const args = {...fields, team: {id}, state: ref(state) || {type: 'backlog'}, delegate: ref(delegate), project: ref(project), dueDate: dueDate && {date: dueDate},
+      assignee: ref(assignee === 'me' ? (await whoami()).id : assignee), labels: labels.length ? await Promise.all(labels.map(labelled)) : undefined};
+    `+mayLack("CreateIssue", "Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))", "create")+`
+    const made = told.issue || told;
+    return made.identifier || (await retrieve('Issue', [made.id], {identifier: true}))[0].identifier;
+  }`)
+}
+
 // Delete: to Linear's trash, for 30 days. A portal may not let its tool
 // through: told so
 func Delete(ctx context.Context, id string) error {
 	_, err := JS(ctx, `async () => {
     const {uuid} = await issue(`+jq.Lit(id)+`);
-    `+mayLack("DeleteIssue", "delete")+`
+    `+mayLack("DeleteIssue", "{issue: {id: uuid}}", "delete")+`
     return true;
   }`)
 	return err
 }
 
-// mayLack: tool run on uuid's ticket
-func mayLack(tool, what string) string {
-	return `try {
-      await ask('` + tool + `', {issue: {id: uuid}});
+// mayLack: tool run, its answer in told
+func mayLack(tool, args, what string) string {
+	return `let told;
+    try {
+      told = await ask('` + tool + `', ` + args + `);
     } catch (e) {
       throw /` + tool + `.*(not found|not a function)/i.test(String(e)) ? new Error('the MCP portal has no tool to ` + what + ` tickets') : e;
     }`
@@ -215,7 +241,7 @@ func mayLack(tool, what string) string {
 func Restore(ctx context.Context, id string) error {
 	_, err := JS(ctx, `async () => {
     const {uuid} = await issue(`+jq.Lit(id)+`);
-    `+mayLack("RestoreIssue", "restore")+`
+    `+mayLack("RestoreIssue", "{issue: {id: uuid}}", "restore")+`
     return true;
   }`)
 	return err

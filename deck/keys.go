@@ -256,6 +256,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				return m.editDescription(r)
 			}
 		}
+	case "C":
+		return m.newTicket()
 	case "d":
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch {
@@ -350,6 +352,8 @@ func (m *model) dialogKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		return m.askKey(msg), true
 	case m.picker != nil:
 		return m.pickerKey(msg), true
+	case m.newticket != nil:
+		return m.newTicketKey(msg), true
 	case m.pool != nil && !m.help:
 		return m.poolKey(msg.String()), true
 	case m.help:

@@ -547,7 +547,7 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	case "o":
 		return m.browse(p.url, p.url)
 	case "ctrl+z": // a dialog's text; one of deck's tabs: once back there
-		if d := m.discard; d != nil && !d.ask.pane && d.ask.talk == nil {
+		if d := m.discard; d != nil && d.ask != nil && !d.ask.pane && d.ask.talk == nil {
 			cmd, _ := m.undoDiscard()
 			return cmd
 		}

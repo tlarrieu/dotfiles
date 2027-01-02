@@ -272,7 +272,7 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.sendNotes(r), true
-	case "w", "t", "g":
+	case "w", "t", "g", "C":
 		return nil, false
 	default:
 		return nil, !strings.HasPrefix(k, "ctrl+") && k != "tab" && k != "shift+tab" // other keys: the pane's.

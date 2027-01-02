@@ -19,6 +19,7 @@ const discardLife = 6 * time.Second
 // come back.
 type discarded struct {
 	ask       *ask
+	ticket    *newTicket // one being written, instead
 	until     time.Time
 	talkDraft *talkDraft
 	prompt    *promptDraft
@@ -28,7 +29,7 @@ type discarded struct {
 
 // boxOpen: ctrl+c closes it first
 func (m *model) boxOpen() bool {
-	return m.confirm != nil || m.answer != nil || m.ask != nil || m.picker != nil || m.filtering || m.search.Typing
+	return m.confirm != nil || m.answer != nil || m.ask != nil || m.newticket != nil || m.picker != nil || m.filtering || m.search.Typing
 }
 
 // cancelKey: false when nothing was open to cancel.
@@ -44,6 +45,9 @@ func (m *model) cancelKey() (tea.Cmd, bool) {
 		return nil, true
 	case m.picker != nil:
 		return m.pickerKey(esc), true
+	case m.newticket != nil:
+		m.discardTicket()
+		return nil, true
 	case m.filtering || m.search.Typing:
 		return m.key(esc), true
 	}
@@ -94,12 +98,16 @@ func (m *model) discardAsk(a *ask) {
 // Its row no longer listed: said so.
 func (m *model) undoDiscard() (tea.Cmd, bool) {
 	d := m.discard
-	if d == nil || m.ask != nil || m.picker != nil || m.confirm != nil || m.answer != nil {
+	if d == nil || m.ask != nil || m.newticket != nil || m.picker != nil || m.confirm != nil || m.answer != nil {
 		return nil, false
 	}
 	m.discard = nil
 	if time.Now().After(d.until) {
 		return nil, true
+	}
+	if d.ticket != nil {
+		m.newticket, m.note = d.ticket, ""
+		return d.ticket.focus(), true
 	}
 	a := d.ask
 	row, tab := "", -1

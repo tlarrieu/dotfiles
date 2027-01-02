@@ -167,6 +167,7 @@ var native = map[string]func(a args) (string, error){
 	"linear_project_states": func(a args) (string, error) { return linear.ProjectStates(a.ctx) },
 	"linear_project_labels": func(a args) (string, error) { return linear.ProjectLabels(a.ctx, a.at(0)) },
 	"linear_save":           func(a args) (string, error) { return linear.Save(a.ctx, a.at(0), a.at(1)) },
+	"linear_create":         func(a args) (string, error) { return linear.Create(a.ctx, a.at(0)) },
 	"linear_delete":         func(a args) (string, error) { return "", linear.Delete(a.ctx, a.at(0)) },
 	"linear_restore":        func(a args) (string, error) { return "", linear.Restore(a.ctx, a.at(0)) },
 	"linear_describe":       func(a args) (string, error) { return linear.Describe(a.ctx, a.at(0), a.at(1), a.at(2)) },

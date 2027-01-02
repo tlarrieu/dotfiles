@@ -30,7 +30,9 @@ func (m *model) refill(list string, lines []string) {
 // newPicker: about: the row it's about, closed once that's gone; nil: none
 func newPicker(about *board.Row, title string, items []ui.PickItem, multi bool, onDone func([]ui.PickItem) tea.Cmd) *ui.Picker {
 	p := ui.NewPicker(title, items, multi, onDone)
-	p.About = rowKey(about)
+	if about == nil || about.Ticket == nil || about.Ticket.ID != unwritten { // (in no list, never gone)
+		p.About = rowKey(about)
+	}
 	return p
 }
 

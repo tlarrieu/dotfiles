@@ -295,6 +295,10 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyEnter, Alt: true}
 		case "esc":
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case "ctrl+enter": // as kitty sends it in deck
+			msg = tea.KeyMsg{Type: tea.KeyCtrlJ}
+		case "alt+s", "alt+p", "alt+a", "alt+l", "alt+P", "alt+d", "alt+T":
+			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k[4:]), Alt: true}
 		case "backspace":
 			msg = tea.KeyMsg{Type: tea.KeyBackspace}
 		case "down":

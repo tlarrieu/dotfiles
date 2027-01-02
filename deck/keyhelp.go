@@ -35,7 +35,7 @@ var keyRows = []struct {
 			{"x", "Jobs: stop, then clear"}, {"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
 			{"p", "verify, agent pushes"}, {"O", "open merge queue"}}, nil},
-		{"Linear", [][2]string{{"s", "status, delete"}, {"p", "priority"},
+		{"Linear", [][2]string{{"C", "new ticket (anywhere)"}, {"s", "status, delete"}, {"p", "priority"},
 			{"a", "assignee, project's lead"}, {"l", "labels"}, {"P", "move to a project"}, {"D", "due date"}, {"v", "project's status update"},
 			{"gp", "pin projects (anywhere)"}}, nil},
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},

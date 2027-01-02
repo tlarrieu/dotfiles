@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"slices"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -412,6 +412,31 @@ func TestRestore(t *testing.T) {
 	}
 	if err := linear.Restore(context.Background(), "INV-1"); err != nil || strings.Join(*calls, "|") != `RestoreIssue {"issue":{"id":"uuid-INV-1"}}` {
 		t.Errorf("%v %q", err, *calls)
+	}
+}
+
+// Its team by name, its labels by id, me by mine; in the backlog, no status
+// told. No such team, a portal without the tool: told, nothing created
+func TestCreate(t *testing.T) {
+	db, calls := world(t)
+	id, err := linear.Create(context.Background(), `{"team":"Core","title":"New","description":"Why","assignee":"me","priority":2,"project":"p1","dueDate":"2027-01-08","labels":["Bug"]}`)
+	if want := `CreateIssue {"title":"New","description":"Why","priority":2,"team":{"id":"t1"},"state":{"type":"backlog"},"project":{"id":"p1"},"dueDate":{"date":"2027-01-08"},"assignee":{"id":"u1"},"labels":[{"id":"l2"}]}`; err != nil || id != "INV-99" || !sameCall(strings.Join(*calls, "|"), want) {
+		t.Errorf("%v %q %q", err, id, *calls)
+	}
+	*calls = nil
+	if _, err := linear.Create(context.Background(), `{"team":"Core","title":"Bare","state":"s1"}`); err != nil || !sameCall(strings.Join(*calls, "|"), `CreateIssue {"title":"Bare","team":{"id":"t1"},"state":{"id":"s1"}}`) {
+		t.Errorf("%v %q", err, *calls)
+	}
+	*calls = nil
+	if _, err := linear.Create(context.Background(), `{"team":"None","title":"New"}`); err == nil || !strings.Contains(err.Error(), "no team None") {
+		t.Errorf("no team: %v", err)
+	}
+	db["without"] = []string{"CreateIssue"}
+	if _, err := linear.Create(context.Background(), `{"team":"Core","title":"New"}`); err == nil || !strings.Contains(err.Error(), "the MCP portal has no tool to create tickets") {
+		t.Errorf("no tool: %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("%q", *calls)
 	}
 }
 

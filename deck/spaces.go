@@ -30,6 +30,10 @@ func (m *model) saveLinear(r *board.Row, fields map[string]any, edit func(*board
 }
 
 func (m *model) saveLinearOr(r *board.Row, fields map[string]any, edit func(*board.Row), back func() tea.Cmd) tea.Cmd {
+	if m.writing(r) { // not created yet: no more than written down
+		m.newticket.set(fields, edit)
+		return nil
+	}
 	data, _ := json.Marshal(fields)
 	if r.Head != nil {
 		return m.changeOr(r, ui.Cut(r.Head.Name, 40), "not saved", commentTrackers(r), edit, back, "linear_save_project", r.Head.ID, string(data))
@@ -42,7 +46,7 @@ func (m *model) saveLinearOr(r *board.Row, fields map[string]any, edit func(*boa
 // will tell it, but one listed there already (the projects' aside). back:
 // out of it again, its save failed; nil: nothing claimed
 func (m *model) claimTicket(r *board.Row) (back func() tea.Cmd) {
-	if m.claim == nil || m.rebuild == nil || r.Ticket == nil || m.listedMine(r.Ticket.ID) != nil {
+	if m.claim == nil || m.rebuild == nil || r.Ticket == nil || m.writing(r) || m.listedMine(r.Ticket.ID) != nil {
 		return nil
 	}
 	rec := board.TicketRecord(r)
@@ -188,7 +192,7 @@ func (m *model) pickStatus(r *board.Row, lines []string, now, field string, face
 		items = append(items, it)
 	}
 	const gone = "delete" // (a state's: its id)
-	if r.Ticket != nil {
+	if r.Ticket != nil && !m.writing(r) {
 		items = append(items, ui.PickItem{Label: "Delete", Value: gone, Risky: true, Glyph: theme.Red.Render(glyphs.Delete + " ")})
 	}
 	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
@@ -264,7 +268,9 @@ func (m *model) setDue(r *board.Row) tea.Cmd {
 		}
 		return save(day)
 	})
-	m.picker.About = rowKey(r)
+	if r.Ticket.ID != unwritten {
+		m.picker.About = rowKey(r)
+	}
 	if !now.IsZero() {
 		m.picker.Cal.None = func() tea.Cmd { return save(time.Time{}) }
 	}
@@ -574,8 +580,12 @@ func (m *model) gotList(msg listMsg) {
 		m.refill(msg.kind+"/"+msg.team, msg.lines)
 	}
 	if msg.row != nil {
-		m.release(syncKey(msg.row)) // read, kept: its key opens it at once
-		if !m.dialogOpen(msg.row.Label() + "'s " + msg.kind) {
+		m.release(syncKey(msg.row))                                    // read, kept: its key opens it at once
+		if r := msg.row; r.Ticket != nil && r.Ticket.ID == unwritten { // for the ticket being written, unless it's closed since
+			if m.writing(r) && m.picker == nil && m.confirm == nil {
+				msg.open(r, msg.lines)
+			}
+		} else if !m.dialogOpen(msg.row.Label() + "'s " + msg.kind) {
 			msg.open(msg.row, msg.lines)
 		}
 	}
@@ -649,7 +659,7 @@ func (m *model) used(team string) map[string]int {
 func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	var items []ui.PickItem
 	for _, s := range m.status.Spaces {
-		if !s.Team && s.Name != r.Ticket.Project { // its own: in the title
+		if !s.Team && s.Name != r.Ticket.Project && (!m.writing(r) || inTeam(s, r.Ticket.Team)) { // its own: in the title
 			items = append(items, ui.PickItem{Label: s.Name, Value: s.ID, Note: s.State})
 		}
 	}

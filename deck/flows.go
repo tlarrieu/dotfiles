@@ -406,7 +406,7 @@ func (m *model) dropStale() {
 
 // dialogOpen: a late answer doesn't replace an open dialog: said, dropped
 func (m *model) dialogOpen(what string) bool {
-	if m.confirm == nil && m.ask == nil && m.picker == nil {
+	if m.confirm == nil && m.ask == nil && m.picker == nil && m.newticket == nil {
 		return false
 	}
 	m.say("%s: ready, another dialog open meanwhile (press its key again once closed)", what)

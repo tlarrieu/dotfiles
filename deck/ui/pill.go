@@ -155,3 +155,22 @@ func PillBar(build func(keys bool) []string, tabs []int, sides map[int]string, o
 	}
 	return pills, spots
 }
+
+// Chip: a field's value on a pill, its glyph first, styled; unset: dimmed
+func Chip(glyph, text string, glyphStyle lipgloss.Style, set bool) string {
+	back := theme.Pill.GetBackground()
+	tinted := back != (lipgloss.NoColor{})
+	if text != "" { // (the glyph: two cells)
+		text = " " + text
+	}
+	switch {
+	case !tinted:
+		if set {
+			return "(" + glyphStyle.Render(glyph+" ") + text + ")"
+		}
+		return theme.Dim.Render("(" + glyph + " " + text + ")")
+	case !set:
+		return theme.PillCap.Render(glyphs.CapLeft) + theme.Pill.Faint(true).Render(glyph+" "+text) + theme.PillCap.Render(glyphs.CapRight)
+	}
+	return theme.PillCap.Render(glyphs.CapLeft) + glyphStyle.Background(back).Render(glyph+" ") + theme.Pill.Render(text) + theme.PillCap.Render(glyphs.CapRight)
+}

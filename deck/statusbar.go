@@ -20,7 +20,7 @@ func (m *model) barModeOf() theme.Mode {
 	switch {
 	case m.chord != "":
 		return theme.ModeCommand
-	case m.filtering || m.typingSearch() || m.picker != nil || m.ask != nil:
+	case m.filtering || m.typingSearch() || m.picker != nil || m.ask != nil || m.newticket != nil:
 		return theme.ModeInsert
 	case m.lineOn() && m.lines.anchor >= 0: // a range: visual, as vim's v
 		return theme.ModeVisual
@@ -217,6 +217,8 @@ func (m *model) barTold(room int) string {
 		return " " + style.Render(ui.Cut(m.note, max(room-2, 1)))
 	case m.answer != nil:
 		return " " + ui.KeyHints(m.answerKeys(), max(room-2, 1))
+	case m.newticket != nil:
+		return " " + ui.KeyHints(m.newTicketKeys(), max(room-2, 1))
 	case m.poolDoing != "" && m.pool == nil: // a worktrees' action, the view closed
 		return " " + theme.Accent.Render(ui.Cut(m.poolDoing+"…", max(room-2, 1)))
 	}
