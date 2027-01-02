@@ -137,7 +137,7 @@ const issuesJS = `async () => {
   const links = await linksAsked, ticketsOf = p => links[p.pr] || p.names;
   const linked = [...FOLLOWED, ...pulls.flatMap(ticketsOf)], shown = new Set(pulls.filter(p => p.open).flatMap(ticketsOf));
   const others = [...new Set([...flagged, ...linked, ...Object.keys(named)])].filter(id => !listed.has(id));
-  const me = await meAsked, told = await issuesOf(others, FULL);
+  const me = await meAsked, told = (await issuesOf(others, FULL)).filter(i => i.statusType !== "trashed");
   const mine = i => !!me && i.assigneeId === me.id;
   add(told.filter(i => flagged.includes(i.id)), i => ({mine: mine(i), flagged: true}));
   add(told.filter(i => named[i.id] && !over(i)), i => ({mine: mine(i)}));
@@ -175,7 +175,7 @@ const ticketJS = `async () => {
     const ids = IDS;SESSIONROW
     const [me, issues] = await Promise.all([whoami(), Promise.all(ids.map(id => issue(id)))]);
     const sessions = await sessionsOf(issues), since = Date.now() - CLOSED_SECONDS * 1000;
-    return issues.map(i => ({open: OPEN.includes(i.statusType) || Date.parse(i.updatedAt) >= since, row: rowOf(i, me.id, sessions[i.id])}));
+    return issues.map(i => ({open: [...OPEN, "trashed"].includes(i.statusType) || Date.parse(i.updatedAt) >= since, row: rowOf(i, me.id, sessions[i.id])}));
   }`
 
 const spacesJS = `async () => {
@@ -190,12 +190,13 @@ const spacesJS = `async () => {
 // (a call's rows: what its answer holds, packed)
 const pageJS = `async () => {
     const [me, by, id, space, state, start] = ARGS;SESSIONROW
-    const filter = {[by]: {$is: id}, statusType: {$is: state},
-      ...(OVER.includes(state) ? {updatedAt: {$after: "CLOSED_WITHIN"}} : {})};
+    const trash = state === "trashed"; // (Linear's, of 30 days)
+    const filter = {[by]: {$is: id}, ...(trash ? {} : {statusType: {$is: state}}),
+      ...(OVER.includes(state) && !trash ? {updatedAt: {$after: "CLOSED_WITHIN"}} : {})};
     const rows = [];
     let next = start === "-" ? 0 : Number(start);
     while (next !== null && rows.length < 40) {
-      const r = await list(filter, {}, next);
+      const r = await list(filter, {}, next, trash ? "trashed" : undefined);
       const kept = r.issues.filter(i => by === "project" || i.teamId === id); // (a team's: its sub-teams' too)
       const sessions = await sessionsOf(kept);
       rows.push(...kept.map(i => rowOf(i, me, sessions[i.id])));

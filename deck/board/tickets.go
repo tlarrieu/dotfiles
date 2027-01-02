@@ -17,7 +17,7 @@ import (
 // that one linked, under it only.
 type Ticket struct {
 	ID, Title   string // ID: API-123
-	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started, completed, canceled, duplicate
+	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started, completed, canceled, duplicate; trashed: deleted
 	Priority    int    // 0 none, 1 urgent, 2 high, 3 medium, 4 low
 	Estimate    string
 	Due         time.Time // zero: none
@@ -44,8 +44,11 @@ type Ticket struct {
 // Waits: on others (in validation): never needing me for its state
 func (t *Ticket) Waits() bool { return TicketFace(t) == "TICKET_VALIDATION" }
 
+// Trashed: deleted, in Linear's trash still
+func (t *Ticket) Trashed() bool { return t.Type == "trashed" }
+
 func (t *Ticket) Closed() bool {
-	return t.Type == "completed" || t.Type == "canceled" || t.Type == "duplicate"
+	return t.Trashed() || t.Type == "completed" || t.Type == "canceled" || t.Type == "duplicate"
 }
 
 // Ready: likely done, to mark so

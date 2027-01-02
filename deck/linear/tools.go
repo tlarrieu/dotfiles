@@ -6,7 +6,7 @@ package linear
 const toolsJS = `
   const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x);
   const ask = async (tool, args = {}) => p(await codemode['linear_mcp_server_' + tool](args));
-  const OPEN = ['triage', 'backlog', 'unstarted', 'started'], OVER = ['completed', 'canceled', 'duplicate'];
+  const OPEN = ['triage', 'backlog', 'unstarted', 'started'], OVER = ['completed', 'canceled', 'duplicate', 'trashed'];
   // A team's, a label's name comes after its parent's: "Kind › Bug"
   const own = name => name ? name.split(' › ').pop() : name;
   // A list given a limit comes as {page, items}
@@ -16,21 +16,22 @@ const toolsJS = `
 
   const FIELDS = every('identifier', 'title', 'status', 'statusType', 'priority', 'estimate', 'dueDate', 'url', 'team', 'project',
     'parentIssue', 'labels', 'createdAt', 'startedAt', 'completedAt', 'updatedAt', 'creator', 'externalUserCreator', 'assignee',
-    'delegate', 'cycleId');
+    'delegate', 'cycleId', 'trashed', 'archivedAt');
   // Pull requests come apart from the attachments. One among these isn't the
   // ticket's: unlinked from it, or a link to a comment there
   const LINKS = {attachments: {limit: 100, select: every('title', 'url')}, pullRequests: {limit: 100, select: every('title', 'url')}};
   const STATES = {team: {select: {...every('id', 'name'), issueStates: {limit: 100, select: every('name', 'stateType')}}}};
   const RELATIONS = {relations: {limit: 100, select: {relationType: true, issue: {select: every('identifier', 'title', 'status', 'statusType')}}}};
   const SUBS = {subIssues: {limit: 250, select: every('identifier', 'statusType', 'assignee')}};
+  // One deleted keeps its status: of a type of its own here, changed last then
   const issueOf = i => {
     const of = x => x || {};
-    return {uuid: i.id, states: Object.fromEntries(items(of(i.team).issueStates).map(s => [s.name, s.stateType])), id: i.identifier, title: i.title, status: i.status, statusType: i.statusType, url: i.url,
+    return {uuid: i.id, states: Object.fromEntries(items(of(i.team).issueStates).map(s => [s.name, s.stateType])), id: i.identifier, title: i.title, status: i.status, statusType: i.trashed ? 'trashed' : i.statusType, url: i.url,
       priority: {value: ['Urgent', 'High', 'Medium', 'Low'].indexOf(i.priority) + 1},
       estimate: i.estimate ? i.estimate.replace(/ points?$/i, '') : null, dueDate: i.dueDate,
       team: own(of(i.team).name), teamId: of(i.team).id, project: of(i.project).name, projectId: of(i.project).id,
       parentId: of(i.parentIssue).identifier, labels: items(i.labels).map(l => own(l.name)), cycleId: i.cycleId,
-      createdAt: i.createdAt, startedAt: i.startedAt, completedAt: i.completedAt, updatedAt: i.updatedAt,
+      createdAt: i.createdAt, startedAt: i.startedAt, completedAt: i.completedAt, updatedAt: i.trashed ? i.archivedAt : i.updatedAt,
       createdBy: of(i.creator || i.externalUserCreator).name, assignee: of(i.assignee).name, assigneeId: of(i.assignee).id,
       delegate: of(i.delegate).name, description: i.description,
       attachments: [...items(i.pullRequests), ...items(i.attachments).filter(a => !/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/[0-9]/.test(a.url || ''))]
@@ -51,8 +52,8 @@ const toolsJS = `
     return found;
   };
   // next: what to skip for the next page; null: the last one
-  const list = async (filter, more = {}, skip = 0) => {
-    const r = await ask('ListIssues', {view: {type: 'All'}, filter, limit: 50, skip, orderBy: 'createdAt', select: {...FIELDS, ...more}});
+  const list = async (filter, more = {}, skip = 0, archiveMode) => {
+    const r = await ask('ListIssues', {view: {type: 'All'}, filter, ...(archiveMode ? {archiveMode} : {}), limit: 50, skip, orderBy: 'createdAt', select: {...FIELDS, ...more}});
     return {issues: r.issues.map(issueOf), next: r.page.hasMore && r.issues.length ? skip + r.issues.length : null};
   };
   // Comments as asked for, then flat, a thread's replies after its first

@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/ui"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -64,6 +65,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.handled(r)
 	case r.Head != nil:
 		return m.editSpace(k, r)
+	case r.Ticket != nil && r.Ticket.Trashed() && strings.Contains("aplP", k):
+		m.say("%s: deleted, s restores it", r.Label())
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
 			"l": m.labels, "P": m.moveTicket, " ": m.acknowledgeTalk}[k]; f != nil {
@@ -388,6 +391,8 @@ func (m *model) chordKey(k string) tea.Cmd {
 	case "za":
 		m.showDone = !m.showDone
 		m.refilter()
+	case "zt":
+		m.toggleTrash()
 	case "gg": // the details full: their top
 		if m.talkOn() {
 			m.talkTo(talkFirst(m.paneStops, -1))

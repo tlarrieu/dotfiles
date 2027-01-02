@@ -191,6 +191,36 @@ func Save(ctx context.Context, id, fields string) (string, error) {
   }`)
 }
 
+// Delete: to Linear's trash, for 30 days. A portal may not let its tool
+// through: told so
+func Delete(ctx context.Context, id string) error {
+	_, err := JS(ctx, `async () => {
+    const {uuid} = await issue(`+jq.Lit(id)+`);
+    `+mayLack("DeleteIssue", "delete")+`
+    return true;
+  }`)
+	return err
+}
+
+// mayLack: tool run on uuid's ticket
+func mayLack(tool, what string) string {
+	return `try {
+      await ask('` + tool + `', {issue: {id: uuid}});
+    } catch (e) {
+      throw /` + tool + `.*(not found|not a function)/i.test(String(e)) ? new Error('the MCP portal has no tool to ` + what + ` tickets') : e;
+    }`
+}
+
+// Restore: out of Linear's trash
+func Restore(ctx context.Context, id string) error {
+	_, err := JS(ctx, `async () => {
+    const {uuid} = await issue(`+jq.Lit(id)+`);
+    `+mayLack("RestoreIssue", "restore")+`
+    return true;
+  }`)
+	return err
+}
+
 // Describe: Save, refused when id's description is no longer was: someone's
 // edit would be lost
 func Describe(ctx context.Context, id, fields, was string) (string, error) {

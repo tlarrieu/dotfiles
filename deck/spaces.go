@@ -71,6 +71,60 @@ func (m *model) releaseTicket(r *board.Row) (back func() tea.Cmd) {
 	}
 }
 
+// zt: the tickets deleted shown, in the projects' view: to it, from another
+func (m *model) toggleTrash() {
+	m.showTrash = !m.showTrash || m.mode != projectsMode
+	if m.mode != projectsMode {
+		m.view(projectsMode)
+	} else {
+		m.refilter()
+	}
+	if m.showTrash && !slices.ContainsFunc(m.rows, func(r *board.Row) bool { return r.Ticket != nil && r.Ticket.Trashed() }) {
+		m.say("Nothing in Linear's trash")
+	}
+}
+
+// pickRestore: s on a ticket deleted: back to the state it had (states: id,
+// name, type a line)
+func (m *model) pickRestore(r *board.Row, states []string) {
+	typ := "unstarted" // (not among them: till its trackers tell)
+	for _, l := range states {
+		if f := strings.Split(l, "\t"); len(f) > 2 && f[1] == r.Ticket.State {
+			typ = f[2]
+		}
+	}
+	items := []ui.PickItem{{Label: "Deleted", Glyph: faceGlyph("TICKET_TRASHED"), Note: "now"},
+		{Label: "Restore", Glyph: faceGlyph(board.TicketFace(&board.Ticket{State: r.Ticket.State, Type: typ}))}}
+	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
+		if chosen[0].Note == "now" {
+			return nil
+		}
+		return m.change(r, r.Ticket.ID, "not restored", commentTrackers(r), func(r *board.Row) { retype(r, typ) }, "linear_restore", r.Ticket.ID)
+	}).FixedChoices()
+	m.picker.Sel = 1
+}
+
+func retype(r *board.Row, typ string) {
+	r.Ticket.Type = typ
+	r.CI = board.TicketFace(r.Ticket)
+	r.Faded = r.Ticket.Assignee != "" && r.Ticket.Assignee != "me" || r.Ticket.Closed()
+}
+
+// deleteTicket: s, Delete: once confirmed
+func (m *model) deleteTicket(r *board.Row) tea.Cmd {
+	lines := []string{"Linear keeps it 30 days: zt in the projects' view shows it, s restores it."}
+	if r.Session != "" {
+		lines = append(lines, "Its agent isn't closed (x closes it).")
+	}
+	m.confirm = &confirm{about: syncKey(r), title: headed("delete ", rowRef(r)), lines: lines, yes: "Delete it", onYes: func() tea.Cmd {
+		return m.change(r, r.Ticket.ID, "not deleted", commentTrackers(r), func(r *board.Row) {
+			retype(r, "trashed")
+			r.NeedsMe = false
+		}, "linear_delete", r.Ticket.ID)
+	}}
+	return nil
+}
+
 // listedMine: id's row in my list (the projects' aside); nil: none
 func (m *model) listedMine(id string) *board.Row {
 	key := board.TicketKey(id)
@@ -87,12 +141,16 @@ func (m *model) assign(r *board.Row) tea.Cmd {
 	return m.withList(r, "members", "members", m.openMembers)
 }
 
-// s: its status, picked among its team's, in Linear's order
+// s: its status, picked among its team's, in Linear's order; or it deleted
 func (m *model) setStatus(r *board.Row) tea.Cmd {
 	return m.withList(r, "states", "statuses", m.openStates)
 }
 
 func (m *model) openStates(r *board.Row, lines []string) {
+	if r.Ticket.Trashed() {
+		m.pickRestore(r, lines)
+		return
+	}
 	lines = slices.Clone(lines)
 	slices.SortStableFunc(lines, func(a, b string) int { // in Linear's order, a list kept from before too
 		fa, fb := strings.Split(a, "\t"), strings.Split(b, "\t")
@@ -113,7 +171,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 }
 
 // pickStatus: r's status, now, picked among lines (id, name, type), saved as
-// Linear's field
+// Linear's field. A ticket's: or it deleted, last
 func (m *model) pickStatus(r *board.Row, lines []string, now, field string, face func(state, typ string) string, edit func(r *board.Row, state, typ string)) {
 	var items []ui.PickItem
 	types, sel := map[string]string{}, 0
@@ -129,10 +187,17 @@ func (m *model) pickStatus(r *board.Row, lines []string, now, field string, face
 		}
 		items = append(items, it)
 	}
+	const gone = "delete" // (a state's: its id)
+	if r.Ticket != nil {
+		items = append(items, ui.PickItem{Label: "Delete", Value: gone, Risky: true, Glyph: theme.Red.Render(glyphs.Delete + " ")})
+	}
 	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
-		if to.Note == "now" {
+		switch {
+		case to.Note == "now":
 			return nil
+		case to.Value == gone:
+			return m.deleteTicket(r)
 		}
 		return m.saveLinear(r, map[string]any{field: to.Value}, func(r *board.Row) { edit(r, to.Label, types[to.Value]) })
 	}).FixedChoices()

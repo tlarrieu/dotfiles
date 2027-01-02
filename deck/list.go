@@ -368,6 +368,8 @@ func (m *model) listable() map[*board.Row]bool {
 		ok := m.inView(r) && typed.Match(r.Search)
 		switch {
 		case !ok:
+		case r.Ticket != nil && r.Ticket.Trashed():
+			ok = m.showTrash && m.mode == projectsMode
 		case m.mode != projectsMode && (m.away[r] || m.flat() && m.put(r)): // the boards show all of theirs
 			if m.put(r) {
 				away = append(away, r)

@@ -49,6 +49,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"Draft", Draft, 0xF4DD},
 		{"Changes", Changes, 0xF03EB},
 		{"Discard", Discard, 0xF0187},
+		{"Delete", Delete, 0xF0683},
 		{"Approved", Approved, 0xF0514},
 		{"Viewed", Viewed, 0xF0D05},
 		{"HexagonChecked", HexagonChecked, 0xF0058},

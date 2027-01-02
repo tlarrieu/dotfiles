@@ -278,3 +278,20 @@ func TestLinearProjectsDuty(t *testing.T) {
 	duty("forever", `"Billing"`)
 	w.fine(w.projects(), "on again")
 }
+
+// Those deleted: whatever their state or when, told trashed; one alone too
+func TestLinearProjectsTrashed(t *testing.T) {
+	w := newProjectsWorld(t)
+	gone := obj{"archivedAt": "2026-12-05T10:00:00.000Z"}
+	w.db["issues"] = []obj{ticket("INV-1", inProject("p1"), on(3)), ticket("INV-2", inProject("p1"), on(2), gone),
+		ticket("INV-3", on(1), gone, obj{"statusType": "completed", "status": "Done"})}
+	want := []string{"INV-2 project:p1 trashed In Progress 1796464800", "INV-3 team:t1 trashed Done 1796464800"}
+	r := w.fine(w.projects(), "all")
+	got := slices.DeleteFunc(r.tickets("id", "space", "type", "state", "updated"), func(l string) bool { return strings.HasPrefix(l, "INV-1 ") })
+	slices.Sort(got)
+	w.same("trashed", got, want...)
+	w.db["issues"].([]obj)[0]["archivedAt"] = "2026-12-06T10:00:00.000Z"
+	if got := w.fine(w.projects("--ticket", "INV-1"), "deleted since").tickets("id", "type"); !slices.Contains(got, "INV-1 trashed") {
+		t.Errorf("deleted since: %q", got)
+	}
+}

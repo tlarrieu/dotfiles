@@ -38,8 +38,8 @@ const (
 	closedSeconds = 7 * 24 * 3600
 )
 
-// states: the state types, open ones first
-var states = []string{"triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"}
+// states: the state types, open ones first; trashed: deleted, whatever its state
+var states = []string{"triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate", "trashed"}
 
 func closedState(kind string) bool { return slices.Contains(states[4:], kind) }
 

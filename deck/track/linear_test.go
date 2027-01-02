@@ -547,3 +547,12 @@ func TestLinearIssuesLinks(t *testing.T) {
 		}
 	}
 }
+
+// One deleted, though mentioned on: not listed, its state told open still
+func TestLinearIssuesTrashed(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2", obj{"assigneeId": "u2", "assignee": "Ada", "archivedAt": ago(time.Hour)})}
+	w.db["inbox"] = []obj{{"id": "n", "category": "mentions", "createdAt": ago(2 * time.Hour), "inboxUrl": "https://linear.app/acme/issue/INV-2/notification/n#c",
+		"subject": obj{"type": "Comment", "id": "c2"}}}
+	w.same("the other alone", w.fine(w.issues(), "all").columns("id"), "INV-1")
+}

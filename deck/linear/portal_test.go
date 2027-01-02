@@ -377,3 +377,39 @@ func TestProjectChanges(t *testing.T) {
 		t.Errorf("states: %v\n%s", err, got)
 	}
 }
+
+// By its own id, not its identifier; none such, or a portal without the tool:
+// told, nothing deleted
+func TestDelete(t *testing.T) {
+	db, calls := world(t)
+	if err := linear.Delete(context.Background(), "INV-1"); err != nil || strings.Join(*calls, "|") != `DeleteIssue {"issue":{"id":"uuid-INV-1"}}` {
+		t.Errorf("%v %q", err, *calls)
+	}
+	*calls = nil
+	if err := linear.Delete(context.Background(), "INV-9"); err == nil || !strings.Contains(err.Error(), "no ticket INV-9") {
+		t.Errorf("none such: %v", err)
+	}
+	db["without"] = []string{"DeleteIssue"}
+	if err := linear.Delete(context.Background(), "INV-1"); err == nil || !strings.Contains(err.Error(), "the MCP portal has no tool to delete tickets") {
+		t.Errorf("no tool: %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("%q", *calls)
+	}
+}
+
+// One deleted: told so, whatever its status; restored by its own id
+func TestRestore(t *testing.T) {
+	db, calls := world(t)
+	db["issues"].([]obj)[0]["archivedAt"] = "2026-12-03T10:00:00.000Z"
+	var told struct {
+		Issue struct{ StatusType, UpdatedAt string }
+	}
+	out, err := linear.Issue(context.Background(), "INV-1")
+	if _ = json.Unmarshal([]byte(out), &told); err != nil || told.Issue.StatusType != "trashed" || told.Issue.UpdatedAt != "2026-12-03T10:00:00.000Z" {
+		t.Errorf("%v %+v", err, told)
+	}
+	if err := linear.Restore(context.Background(), "INV-1"); err != nil || strings.Join(*calls, "|") != `RestoreIssue {"issue":{"id":"uuid-INV-1"}}` {
+		t.Errorf("%v %q", err, *calls)
+	}
+}

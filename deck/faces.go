@@ -59,6 +59,7 @@ var faces = map[string]face{
 	"TICKET_VALIDATION": {gTicketValidation, theme.Cyan, "in validation"},
 	"TICKET_COMPLETED":  {gTicketDone, theme.Dim, "done"},
 	"TICKET_CANCELED":   {gTicketCanceled, theme.Dim, "canceled"},
+	"TICKET_TRASHED":    {glyphs.Delete, theme.Red, "deleted"},
 	"TICKET_DUPLICATE":  {gTicketDuplicate, theme.Dim, "duplicate"},
 	"URGENT":            {glyphs.Urgent, theme.Red.Bold(true), "urgent"},
 	"HIGH":              {glyphs.High, theme.Red, "high"},

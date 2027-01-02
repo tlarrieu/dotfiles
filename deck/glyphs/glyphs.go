@@ -83,6 +83,7 @@ const (
 	Hexagon        = "󰋙" // md hexagon outline
 	HexagonOn      = "󰫈" // md hexagon slice 6
 	HexagonChecked = "󰁘" // md arrow right bold hexagon outline
+	Delete         = "󰚃" // md delete circle
 	Telescope      = "" // fae telescope: a picker's filter
 	Paperclip      = "󰏢" // md paperclip: a file attached
 )

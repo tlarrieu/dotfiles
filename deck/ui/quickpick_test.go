@@ -2,9 +2,13 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
+	"deck/theme"
+
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/termenv"
 )
 
 // A quick picker: gg its first, G its last, another key between two g's
@@ -34,5 +38,17 @@ func TestPickerEnds(t *testing.T) {
 	p = pick(11)
 	if keys(p, "jgG"); p.Filter.Value() != "jgG" {
 		t.Errorf("not typed: %q", p.Filter.Value())
+	}
+}
+
+// A risky one: red, the cursor on it or not
+func TestPickerRisky(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	p := NewPicker("t", []PickItem{{Label: "Keep"}, {Label: "Delete", Risky: true}}, false, nil).FixedChoices()
+	want := theme.Red.Render("Delete")
+	for p.Sel = range p.Items {
+		if v := p.View(80); !strings.Contains(v, strings.TrimSuffix(want, "\x1b[0m")) {
+			t.Errorf("on %d: %q", p.Sel, v)
+		}
 	}
 }

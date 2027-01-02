@@ -4,7 +4,7 @@
 import { createInterface } from "node:readline";
 
 const FIELDS = {
-  Issue: "id identifier title status statusType priority estimate dueDate url team project parentIssue labels createdAt startedAt completedAt updatedAt creator externalUserCreator assignee delegate cycleId description relations attachments pullRequests subIssues comments",
+  Issue: "id identifier title status statusType priority estimate dueDate url team project parentIssue labels createdAt startedAt completedAt updatedAt creator externalUserCreator assignee delegate cycleId archivedAt trashed description relations attachments pullRequests subIssues comments",
   Comment: "id body createdAt resolvedAt author authorName botActor replies",
   User: "id name displayName email role teams",
   Team: "id name key issueStates",
@@ -49,7 +49,7 @@ const linear = (db, calls) => {
       .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   };
   const present = i => ({
-    ...i, id: "uuid-" + i.id, identifier: i.id, priority: i.priority ? i.priority.name : "No priority",
+    ...i, trashed: !!i.archivedAt, id: "uuid-" + i.id, identifier: i.id, priority: i.priority ? i.priority.name : "No priority",
     estimate: i.estimate == null ? null : i.estimate + " Points", team: { ...ref(i.teamId, "Parent › " + i.team), issueStates: { items: (teams.find(t => t.id === i.teamId) || {}).issueStates || [] } }, project: ref(i.projectId, i.project),
     parentIssue: i.parentId ? { id: "uuid-" + i.parentId, identifier: i.parentId } : null,
     labels: (i.labels || []).map(l => ({ id: "label-" + l, name: "Kind › " + l })), creator: ref("", i.createdBy),
@@ -71,10 +71,10 @@ const linear = (db, calls) => {
   const project = x => ({ ...x, statusType: x.status.type, status: { id: x.status.id || "s", name: x.status.name } });
   const tools = {
     ListIssues(a) {
-      only(a, "view", "filter", "limit", "skip", "orderBy", "select");
+      only(a, "view", "filter", "archiveMode", "limit", "skip", "orderBy", "select");
       if (a.view.type !== "All" || a.limit > 50) fail("view, limit");
       for (const k in a.filter) if (!holds[k]) fail("filter " + k);
-      const all = db.issues.filter(i => Object.entries(a.filter).every(([k, v]) => holds[k](i, v)));
+      const all = db.issues.filter(i => !!i.archivedAt === (a.archiveMode === "trashed")).filter(i => Object.entries(a.filter).every(([k, v]) => holds[k](i, v)));
       const { page, some } = window(all, a, db.page);
       return { page, issues: some.map(i => pick("Issue", present(i), a.select)) };
     },
@@ -142,6 +142,8 @@ const linear = (db, calls) => {
       calls.push(["UpdateIssue", a]);
       return {};
     },
+    DeleteIssue(a) { only(a, "issue"); if (!/^uuid-/.test(a.issue.id)) fail("issue"); calls.push(["DeleteIssue", a]); return {}; },
+    RestoreIssue(a) { only(a, "issue"); if (!/^uuid-/.test(a.issue.id)) fail("issue"); calls.push(["RestoreIssue", a]); return {}; },
     UpdateProject(a) {
       only(a, "project", "name", "content", "status", "priority", "lead", "labels");
       if (a.content && a.content.some(c => c.type !== "replace")) fail("content");
@@ -161,7 +163,7 @@ const linear = (db, calls) => {
   return new Proxy({}, {
     get: (_, name) => async args => {
       const tool = name.replace("linear_mcp_server_", "");
-      if (!tools[tool]) throw new Error(`Tool "${name}" not found`);
+      if (!tools[tool] || (db.without || []).includes(tool)) throw new Error(`Tool "${name}" not found`);
       if ((db.down || []).includes(tool)) throw new Error(tool + " down");
       return [{ text: JSON.stringify(tools[tool](args)) }];
     },

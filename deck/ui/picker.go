@@ -63,6 +63,7 @@ type PickItem struct {
 	Group   string // its header; "" for none. A group's items stay together, at the first's place.
 	Checked bool
 	Rare    bool // shown only once something's typed (or checked)
+	Risky   bool // red, under the cursor too
 	Off     bool // not to pick now: dimmed; picking says why, and the picker stays open.
 }
 
@@ -421,6 +422,8 @@ func (p *Picker) View(width int) string {
 		switch {
 		case it.Off:
 			label = theme.Dim.Render(label)
+		case it.Risky:
+			label = theme.Red.Render(label)
 		case k == p.Sel:
 			label = theme.Accent.Render(label)
 		}

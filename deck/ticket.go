@@ -698,6 +698,10 @@ func lockClone(dir string) func() {
 }
 
 func (m *model) startTicket(r *board.Row) tea.Cmd {
+	if r.Ticket.Trashed() {
+		m.say("%s: deleted, s restores it", r.Label())
+		return nil
+	}
 	if r.Session != "" {
 		m.say("An agent is on it already (i: prompt it)")
 		return nil

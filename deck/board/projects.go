@@ -36,7 +36,7 @@ type Space struct {
 }
 
 var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3,
-	"completed": 4, "canceled": 5, "duplicate": 5}
+	"completed": 4, "canceled": 5, "duplicate": 5, "trashed": 6}
 
 // Sub-issues and pull requests come from linear-issues' records (known):
 // linear-projects doesn't ask.
@@ -134,7 +134,8 @@ func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, h
 	kids := map[*Row][]*Row{}
 	var roots []*Row
 	for _, r := range tickets {
-		if p := rowOf[r.Ticket.Parent]; p != nil && p != r && p.Space == r.Space && !under(p, r, rowOf) {
+		if p := rowOf[r.Ticket.Parent]; p != nil && p != r && p.Space == r.Space && !under(p, r, rowOf) &&
+			(r.Ticket.Trashed() || !p.Ticket.Trashed()) { // (under one deleted: listed all the same)
 			r.Child, r.Parent = true, p
 			kids[p] = append(kids[p], r)
 		} else {

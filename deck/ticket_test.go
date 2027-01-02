@@ -510,7 +510,7 @@ func TestStatesOrdered(t *testing.T) {
 	for _, it := range m.picker.Items {
 		got = append(got, it.Label)
 	}
-	if want := "Todo,In Progress,On Hold,In Review,Support validation,Done"; strings.Join(got, ",") != want {
+	if want := "Todo,In Progress,On Hold,In Review,Support validation,Done,Delete"; strings.Join(got, ",") != want {
 		t.Errorf("%s, want %s", strings.Join(got, ","), want)
 	}
 }

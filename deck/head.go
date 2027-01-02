@@ -313,7 +313,7 @@ func (m *model) countTickets(space string, width int) []string {
 	var all []*status
 	cycle, over := 0, 0
 	for _, r := range m.rows {
-		if r.Ticket == nil || r.Group != board.Projects || r.Space != space {
+		if r.Ticket == nil || r.Ticket.Trashed() || r.Group != board.Projects || r.Space != space {
 			continue
 		}
 		t := r.Ticket

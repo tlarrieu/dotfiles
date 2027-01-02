@@ -96,6 +96,7 @@ type model struct {
 	clicked   ui.Clicks
 
 	showDone    bool // closed tickets, others', those of projects not mine shown (za), else hidden
+	showTrash   bool // tickets deleted, in the projects' view (zt), else hidden
 	seen        map[string]seenMark
 	seenKept    *files.Kept[seenMark]
 	levelsKept  *files.Kept[levelMark]

@@ -724,6 +724,23 @@ func TestSpaces(t *testing.T) {
 	}
 }
 
+// One deleted: last, faded; its sub-issue, not deleted: on its own, not under it
+func TestSpacesTrashed(t *testing.T) {
+	_, rows := Spaces(records(spaceHeader,
+		tab("team", "-", "t1", "Invoicing", "-", "-", "-", "-", "-", "-", "INV", "-", "team:t1", "-", "-", "-"),
+		tab("ticket", "900", "A-1", "Deleted", "Todo", "trashed", "1", "-", "-", "u", "Invoicing", "-", "team:t1", "-", "-", "-"),
+		tab("ticket", "200", "A-2", "Its sub-issue", "Todo", "unstarted", "0", "-", "-", "u", "Invoicing", "-", "team:t1", "A-1", "-", "-"),
+		tab("ticket", "100", "A-3", "Done", "Done", "completed", "0", "-", "-", "u", "Invoicing", "-", "team:t1", "-", "-", "-"),
+		tab("ticket", "300", "A-4", "Another, deleted", "Todo", "trashed", "0", "-", "-", "u", "Invoicing", "-", "team:t1", "A-2", "-", "-")),
+		nil, nil, nil, Labels{}, "/c/api")
+	if got := keys(rows); got != "space:A-2 space:A-4 space:A-3 space:A-1" {
+		t.Fatalf("rows: %s", got)
+	}
+	if rows[0].Child || !rows[1].Child || !rows[3].Faded || !rows[3].Ticket.Closed() {
+		t.Errorf("%+v %+v %+v", rows[0], rows[1], rows[3])
+	}
+}
+
 // Faded, under the space's open ones, above its closed ones. A parent in
 // another area takes its sub-issues down with it
 func TestSpacesAreas(t *testing.T) {
