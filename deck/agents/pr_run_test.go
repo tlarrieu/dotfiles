@@ -231,6 +231,9 @@ func TestPRTellsItsAgent(t *testing.T) {
 			if c.prompt != "" && q[0].Prompt != c.prompt {
 				t.Errorf("told %q, want %q", q[0].Prompt, c.prompt)
 			}
+			if c.prompt == "" && strings.Contains(q[0].Prompt, pr7[:8]+" (https://github.com/acme/app/pull/7), at its latest commit") {
+				t.Error("told it's at the latest commit: it may not be")
+			}
 			if !strings.Contains(q[0].Prompt, c.where) {
 				t.Errorf("not where to push: %q", q[0].Prompt)
 			}
