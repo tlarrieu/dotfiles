@@ -244,9 +244,6 @@ func (m *model) runsOn() string {
 	if cost := money(on.Cost); cost != "" {
 		told = append(told, theme.Dim.Render(cost))
 	}
-	if g := m.limitGauges(); g != "" {
-		told = append(told, g)
-	}
 	if on.Installed != "" {
 		told = append(told, theme.Yellow.Faint(true).Render("↑ "+on.Installed))
 	}

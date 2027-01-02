@@ -10,6 +10,7 @@ import (
 // call them by those names.
 var Commands = map[string][]string{
 	"agent-jump":        {"agent", "jump"},
+	"agent-limits":      {"agent", "limits"},
 	"agent-list":        {"agent", "list"},
 	"agent-notify":      {"agent", "notify"},
 	"agent-pr":          {"agent", "pr"},

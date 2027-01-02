@@ -4,27 +4,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/agentd/wire"
 )
 
-// Hexagons in the bottom line, bars in /cost's dialog, from the latest any
-// agent told.
+// Bars in /cost's dialog, from the latest any agent told.
 func TestLimits(t *testing.T) {
 	m, _ := demoModel(t)
 	m.now = time.Date(2026, 12, 24, 11, 0, 0, 0, time.Local)
 	m.running = map[string]wire.Info{}
-	if m.limitGauges() != "" || m.limitLines() != nil {
+	if m.limitLines() != nil {
 		t.Fatal("none told, told")
 	}
 	m.running["1"] = wire.Info{Limits: &wire.Limits{Session: wire.Limit{Used: 0.9}, At: 1}}
 	m.running["2"] = wire.Info{Limits: &wire.Limits{At: 2,
 		Session: wire.Limit{Used: 0.034, Resets: time.Date(2026, 12, 24, 15, 10, 0, 0, time.Local).Unix()},
 		Week:    wire.Limit{Used: 0.004, Resets: time.Date(2026, 12, 28, 4, 0, 0, 0, time.Local).Unix()}}}
-	if got := ansi.Strip(m.limitGauges()); got != "session 󰫃 3% · weekly 󰋙 0%" {
-		t.Errorf("gauges: %q", got)
-	}
 	got := plainText(m.limitLines())
 	wantIn(t, got, "Current session\n▰▱", "▱  3% used\nResets 3:10pm", "Current week\n▱▱", "▱  0% used\nResets Dec 28, 4am")
 }

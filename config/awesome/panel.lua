@@ -5,6 +5,7 @@ local glyphs = require('glyphs')
 local context = require('context')
 
 local agents = require('widgets.agents')
+local limits = require('widgets.limits')
 local reviews = require('widgets.reviews')
 local merge_queue = require('widgets.merge_queue')
 local pull_requests = require('widgets.pull_requests')
@@ -33,6 +34,7 @@ M.init = function(screen)
   battery.update()
   earbuds.update()
   agents.update()
+  limits.update()
   reviews.update()
   merge_queue.update()
   pull_requests.update()
@@ -119,6 +121,7 @@ M.init = function(screen)
         sentry.widget,
         linear.widget,
         agents.widget,
+        limits.widget,
         { current_context, layout = wibox.container.margin },
         { spacer, left = 10, right = 10, layout = wibox.container.margin },
         { date, layout = wibox.container.margin },

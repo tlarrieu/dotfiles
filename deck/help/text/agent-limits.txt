@@ -1,0 +1,8 @@
+Keeps the account's usage limits as a Claude in a terminal tells them (its
+status line, see config/claude/statusline.sh), for awesome's panel
+(widgets/limits.lua): in ~/.local/state/deck/limits.tsv. Only what's newer is
+taken: a later window, or more used of the same one, as a status line is drawn
+again with what its session last heard. Those of deck's agents are kept by the
+daemon (see agentd).
+Usage: deck agent limits <session %> <resets> <week %> <resets>
+(resets: unix seconds; -: not told)

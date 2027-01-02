@@ -192,6 +192,7 @@ func thaw(f handedAgent) (*agent, error) {
 	a.mu.Lock()
 	a.ask(ad.hello()) // its options again: the program before us may have kept less of them
 	a.look()          // what it may not have known to
+	a.keepLimits()    // nor to keep: they're seldom told
 	if a.info.Window == 0 {
 		a.measure()
 	}

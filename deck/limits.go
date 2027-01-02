@@ -13,7 +13,8 @@ import (
 )
 
 // Usage limits: the account's session (five hours) and week, as its agents'
-// Claude last told it. Hexagons in the bottom line; bars in /cost's dialog.
+// Claude last told it: bars in /cost's dialog. Awesome's panel has them too
+// (widgets/limits.lua, from what agents.KeepLimits keeps).
 
 // limits: the latest told by any agent, the same account's; nil: none told.
 func (m *model) limits() *wire.Limits {
@@ -38,20 +39,6 @@ func limitStyle(pct int) lipgloss.Style {
 		return theme.Yellow
 	}
 	return lipgloss.NewStyle()
-}
-
-// limitGauges: the bottom line's ("session 󰫃 3% · weekly 󰋙 0%"; "": none told), a
-// hexagon each, as progress is told: its room goes to the rows and the filter
-func (m *model) limitGauges() string {
-	l := m.limits()
-	if l == nil {
-		return ""
-	}
-	gauge := func(label string, lim wire.Limit) string {
-		pct := usedPct(lim)
-		return limitStyle(pct).Faint(true).Render(fmt.Sprintf("%s %s %d%%", label, glyphs.Filled(pct), pct))
-	}
-	return gauge("session", l.Session) + theme.Dim.Render(" · ") + gauge("weekly", l.Week)
 }
 
 // gauged: a bar width wide at pct, its cells filled and not. Some used shows

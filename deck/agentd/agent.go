@@ -304,6 +304,7 @@ func (a *agent) event(e Event) {
 		}
 	case limited:
 		a.info.Limits = e.Limits
+		a.keepLimits()
 	case used:
 		a.measured(e)
 	case compacted:
@@ -772,4 +773,14 @@ func (t *tail) last() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return strings.TrimSpace(string(t.b))
+}
+
+// keepLimits: for awesome's panel, which shows them without any agent
+func (a *agent) keepLimits() {
+	if a.info.Limits == nil {
+		return
+	}
+	if err := agents.KeepLimits(*a.info.Limits); err != nil {
+		fmt.Fprintln(os.Stderr, "limits not kept:", err)
+	}
 }

@@ -13,7 +13,7 @@ import (
 // wrappers of their names
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errs, "usage: deck agent <state|list|sweep|worktree|hold|warm|freshen|spawn|jump|pr|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
+		fmt.Fprintln(errs, "usage: deck agent <state|list|sweep|worktree|hold|warm|freshen|spawn|jump|pr|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|limits|fake> [<argument>…]")
 		return 2
 	}
 	arg := func(i int) string {
@@ -87,6 +87,8 @@ func Main(args []string, out, errs io.Writer) int {
 		return SetupWait()
 	case "spawn-times":
 		return SpawnTimes(args[1:], out)
+	case "limits":
+		return Limits(args[1:], errs)
 	case "fake":
 		return FakeAgent(args[1:], os.Stdin, out, errs)
 	}

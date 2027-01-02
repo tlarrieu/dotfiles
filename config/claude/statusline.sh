@@ -3,16 +3,22 @@
 
 input=$(cat)
 
-IFS=$'\t' read -r model effort dir context session week < <(
+IFS=$'\t' read -r model effort dir context session week session_resets week_resets < <(
   jq -r '[
     .model.display_name // "",
     .effort.level // "",
     .workspace.current_dir // "",
     .context_window.used_percentage // "",
     .rate_limits.five_hour.used_percentage // "",
-    .rate_limits.seven_day.used_percentage // ""
+    .rate_limits.seven_day.used_percentage // "",
+    .rate_limits.five_hour.resets_at // "",
+    .rate_limits.seven_day.resets_at // ""
   ] | map(tostring | if . == "" then "-" else . end) | @tsv' <<<"$input"
 )
+# For awesome's panel (see deck help agent limits)
+if [ "$session$week" != "--" ]; then
+  ~/bin/deck agent limits "$session" "$session_resets" "$week" "$week_resets" &>/dev/null &
+fi
 for var in model effort dir context session week; do
   [ "${!var}" = "-" ] && printf -v "$var" ''
 done
