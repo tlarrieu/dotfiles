@@ -4,6 +4,7 @@ import (
 	"context"
 	"deck/diff"
 	"deck/editor"
+	"deck/files"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -30,7 +31,7 @@ import (
 // nvimDir: where t runs neovim on r: its checkout, an agent's row: its
 // worktree ("", or gone: nowhere here)
 func nvimDir(r *board.Row) string {
-	if (r.Dir == "" || !dirExists(r.Dir)) && r.Session != "" {
+	if (r.Dir == "" || !files.DirExists(r.Dir)) && r.Session != "" {
 		return source.ReadAgent(r.Session).Get("root")
 	}
 	return r.Dir
@@ -44,7 +45,7 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	var args []string
 	pr := detailRow(r)
 	switch {
-	case dir != "" && dirExists(dir):
+	case dir != "" && files.DirExists(dir):
 	case r.Issue != nil, r.Ticket != nil, r.Head != nil && !r.Head.Team:
 		m.say("Nothing checked out there (f: an agent on it, i: one on your prompt)")
 		return nil
@@ -84,7 +85,7 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 func (m *model) gitKey() tea.Cmd {
 	dir := ""
 	if p := m.pool; p != nil {
-		if p.sel < len(p.rows) && dirExists(p.rows[p.sel].Worktree) {
+		if p.sel < len(p.rows) && files.DirExists(p.rows[p.sel].Worktree) {
 			dir = p.rows[p.sel].Worktree
 		}
 	} else {
@@ -234,7 +235,7 @@ func (m *model) suspendedOn(r *board.Row) *nvimJob {
 		return nil
 	}
 	dirs, pr := []string{m.checkoutOf(r)}, ""
-	if dir := nvimDir(r); dirExists(dir) {
+	if dir := nvimDir(r); files.DirExists(dir) {
 		dirs = append(dirs, dir)
 	} else if p := detailRow(r); r.Issue == nil && r.Ticket == nil && p != nil && prRow(p) {
 		pr = prName(p)

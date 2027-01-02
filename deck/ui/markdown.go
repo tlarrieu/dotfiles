@@ -342,7 +342,7 @@ func mdBlocks(lines []string, at CodeAt, width int, base lipgloss.Style) []strin
 				if !colors {
 					file = ""
 				}
-				texts, margin := LineTexts(diff), b2i(CodeCols(diff, false).margin)
+				texts, margin := LineTexts(diff), B2i(CodeCols(diff, false).margin)
 				for k, l := range DiffBlock(diff, cmp.Or(file, at.File), width, base) {
 					if at.Copied {
 						whole := string(diff[k].Sign) + " " + texts[k]

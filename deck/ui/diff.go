@@ -83,7 +83,7 @@ func CodeCols(lines []DiffLine, bare bool) lineCols {
 }
 
 func (c lineCols) Lead() int {
-	at := 2*b2i(c.marked) + b2i(c.margin) + 2*b2i(c.signed)
+	at := 2*B2i(c.marked) + B2i(c.margin) + 2*B2i(c.signed)
 	if c.num > 0 {
 		at += c.num + 3
 	}

@@ -195,7 +195,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 func (m *model) focusFoot(at, width int) []string {
 	viewed := 0
 	for _, s := range m.focusSpans {
-		viewed += b2i(s.Viewed)
+		viewed += ui.B2i(s.Viewed)
 	}
 	place := fmt.Sprintf("%d/%d", at+1, len(m.focusSpans))
 	if viewed > 0 {

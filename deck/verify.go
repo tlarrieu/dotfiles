@@ -381,7 +381,7 @@ func (v *verify) answered() int {
 	n := 0
 	if v.report != nil {
 		for _, p := range v.report.Parts {
-			n += b2i(p.State == codecheck.Done || p.State == codecheck.Failed)
+			n += ui.B2i(p.State == codecheck.Done || p.State == codecheck.Failed)
 		}
 	}
 	return n

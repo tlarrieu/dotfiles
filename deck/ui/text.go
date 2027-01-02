@@ -115,7 +115,7 @@ func KeyHints(keys [][2]string, room int) string {
 	return out
 }
 
-func b2i(b bool) int {
+func B2i(b bool) int {
 	if b {
 		return 1
 	}

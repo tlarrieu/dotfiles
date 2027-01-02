@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"deck/board"
 	"deck/clean"
+	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -281,7 +282,7 @@ func ago(t time.Time, now time.Time) string {
 // issueHome: where an agent on the issue starts, in a worktree of its own;
 // "" (said why): none here
 func (m *model) issueHome(r *board.Row) string {
-	if r.Home == "" || !dirExists(r.Home) {
+	if r.Home == "" || !files.DirExists(r.Home) {
 		m.say("No clone of %s here for an agent to work in (o: its page on Sentry)", r.Issue.Project)
 		return ""
 	}

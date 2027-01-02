@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/diff"
+	"deck/files"
 	"deck/theme"
 	"deck/ui"
 	"deck/work"
@@ -51,7 +52,7 @@ func (m *model) codeDir(r *board.Row) string {
 
 // workKey: what a checkout's code is kept by; "": not there
 func workKey(dir string) string {
-	if dir == "" || !dirExists(dir) {
+	if dir == "" || !files.DirExists(dir) {
 		return ""
 	}
 	return "work:" + dir
@@ -455,7 +456,7 @@ func (d *rowDiff) markLocal() {
 				case '-':
 					l.Local = !slices.ContainsFunc(pushed, func(h work.Hunk) bool { return l.Num >= h.Old && l.Num < h.Old+h.OldN })
 				}
-				f.Local += b2i(l.Local)
+				f.Local += ui.B2i(l.Local)
 			}
 		}
 	}

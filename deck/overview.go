@@ -155,8 +155,8 @@ func foldShards(checks []pullrequest.Check) []pullrequest.Check {
 	for _, c := range checks {
 		if j, ok := jobOf(c); ok {
 			shards[j]++
-			done[j] += b2i(c.State != "PENDING")
-			passed[j] += b2i(c.State == "SUCCESS")
+			done[j] += ui.B2i(c.State != "PENDING")
+			passed[j] += ui.B2i(c.State == "SUCCESS")
 		}
 	}
 	var out []pullrequest.Check
@@ -207,8 +207,8 @@ func workflowLines(checks []pullrequest.Check, most, width int) []string {
 			t = &tally{name: c.Workflow}
 			by[c.Workflow] = t
 		}
-		t.passed += b2i(c.State == "SUCCESS")
-		t.skipped += b2i(c.State == "SKIPPED")
+		t.passed += ui.B2i(c.State == "SUCCESS")
+		t.skipped += ui.B2i(c.State == "SKIPPED")
 	}
 	var lines []*tally
 	others := &tally{name: "Others"}
@@ -229,7 +229,7 @@ func workflowLines(checks []pullrequest.Check, most, width int) []string {
 	byPassed := func(a, b *tally) int {
 		return cmp.Or(b.passed-a.passed, b.skipped-a.skipped, strings.Compare(a.name, b.name))
 	}
-	if len(lines)+b2i(others.passed+others.skipped > 0) > most {
+	if len(lines)+ui.B2i(others.passed+others.skipped > 0) > most {
 		slices.SortFunc(lines, func(a, b *tally) int {
 			return cmp.Or(b.passed+b.skipped-a.passed-a.skipped, byPassed(a, b))
 		})

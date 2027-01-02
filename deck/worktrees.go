@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -140,7 +141,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 	case "enter":
 		if s := m.agentIn(r.Worktree); s != nil {
 			return m.wantAgent(s.Session)
-		} else if r.State != "missing" && dirExists(r.Worktree) {
+		} else if r.State != "missing" && files.DirExists(r.Worktree) {
 			return m.neovim("kitty_at", r.Worktree)
 		} else {
 			m.say("No worktree there (r: make it)")

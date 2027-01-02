@@ -10,7 +10,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/files"
 	"deck/source"
+	"deck/ui"
 )
 
 // A project asked for from outside (awesome's keys): shows the agent in its
@@ -58,9 +60,9 @@ func (m *model) agentsIn(dir string) []*board.Row {
 	slices.SortStableFunc(out, func(a, b *board.Row) int {
 		switch {
 		case a.NeedsMe != b.NeedsMe:
-			return b2i(b.NeedsMe) - b2i(a.NeedsMe)
+			return ui.B2i(b.NeedsMe) - ui.B2i(a.NeedsMe)
 		case a.NeedsMe && a.Level != b.Level:
-			return b2i(b.Level.Over(a.Level)) - b2i(a.Level.Over(b.Level))
+			return ui.B2i(b.Level.Over(a.Level)) - ui.B2i(a.Level.Over(b.Level))
 		}
 		return b.Since.Compare(a.Since)
 	})
@@ -79,7 +81,7 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 	case m.dialogUp():
 		m.say("%s: not shown (a dialog's open)", name)
 		return nil
-	case !dirExists(dir):
+	case !files.DirExists(dir):
 		m.warn("No such project: %s", msg.dir)
 		return nil
 	case dir == home: // no project set: no agent loose at home

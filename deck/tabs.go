@@ -360,9 +360,9 @@ func unresolved(threads []pullrequest.Thread) int {
 func drafts(threads []pullrequest.Thread) int {
 	n := 0
 	for _, t := range threads {
-		n += b2i(t.Draft)
+		n += ui.B2i(t.Draft)
 		for _, c := range t.Comments {
-			n += b2i(c.Draft)
+			n += ui.B2i(c.Draft)
 		}
 	}
 	return n

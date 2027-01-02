@@ -1,7 +1,6 @@
 package track
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -98,24 +97,24 @@ func localWork(t *T, args []string) int {
 		}
 	}
 	squashed := func(clone, ref, onto string) bool {
-		tip, _ := gitOut(ctx, clone, "rev-parse", ref)
-		to, _ := gitOut(ctx, clone, "rev-parse", onto)
+		tip, _ := work.Git(ctx, clone, "rev-parse", ref)
+		to, _ := work.Git(ctx, clone, "rev-parse", onto)
 		verdict := known[tip]
 		if verdict != "merged" && verdict != to+" not" {
 			was := verdict
 			verdict = to + " not"
-			if base, err := gitOut(ctx, clone, "merge-base", to, tip); err == nil {
+			if base, err := work.Git(ctx, clone, "merge-base", to, tip); err == nil {
 				from := base
 				if seen, ok := strings.CutSuffix(was, " not"); ok {
-					if _, err := gitOut(ctx, clone, "merge-base", "--is-ancestor", seen, to); err == nil {
+					if _, err := work.Git(ctx, clone, "merge-base", "--is-ancestor", seen, to); err == nil {
 						from = seen
 					}
 				}
-				diff, failed := gitRaw(ctx, clone, nil, "diff", "-U0", base, tip)
+				diff, failed := work.Git(ctx, clone, "diff", "-U0", base, tip)
 				mine := patchIDs(ctx, diff)
 				if len(mine) > 0 && mine[0] != "" {
 					var log string
-					log, failed = gitRaw(ctx, clone, nil, "log", "-p", "-U0", "--format=commit %H", from+".."+to)
+					log, failed = work.Git(ctx, clone, "log", "-p", "-U0", "--format=commit %H", from+".."+to)
 					if slices.Contains(patchIDs(ctx, log), mine[0]) {
 						verdict = "merged"
 					}
@@ -190,7 +189,7 @@ func localWork(t *T, args []string) int {
 		if err != nil {
 			continue
 		}
-		def, _ := gitOut(ctx, clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+		def, _ := work.Git(ctx, clone, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
 		def = strings.TrimPrefix(def, "origin/")
 		if def == "" {
 			def = "master"
@@ -198,25 +197,17 @@ func localWork(t *T, args []string) int {
 
 		checkedOut := map[string]string{}
 		var detached []string
-		list, _ := gitOut(ctx, clone, "worktree", "list", "--porcelain")
-		wt, head, behind := "", "", false
-		tip, _ := gitOut(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}")
-		for _, l := range strings.Split(list, "\n") {
-			key, value, _ := strings.Cut(strings.TrimLeft(l, " \t"), " ")
-			value = strings.TrimLeft(value, " \t")
-			switch key {
-			case "worktree":
-				wt = value
-			case "HEAD":
-				head = value
-			case "branch":
-				checkedOut[strings.TrimPrefix(value, "refs/heads/")] = wt
-			case "detached":
-				if !idleAgentWorktree(clone, wt, agentWorktree) {
-					detached = append(detached, wt)
-				} else if tip != "" && head != tip && filepath.Dir(filepath.Dir(wt)) == filepath.Dir(clone) {
-					behind = true
-				}
+		behind := false
+		tip, _ := work.Git(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}")
+		for _, w := range work.Worktrees(ctx, clone) {
+			switch {
+			case w.Branch != "":
+				checkedOut[w.Branch] = w.Dir
+			case !w.Detached: // bare
+			case !idleAgentWorktree(clone, w.Dir, agentWorktree):
+				detached = append(detached, w.Dir)
+			case tip != "" && w.Head != tip && filepath.Dir(filepath.Dir(w.Dir)) == filepath.Dir(clone):
+				behind = true
 			}
 		}
 		// Idle agent worktrees behind origin's default branch: moved there
@@ -236,7 +227,7 @@ func localWork(t *T, args []string) int {
 		})
 
 		var tips map[string][]string
-		refs, _ := gitOut(ctx, clone, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)%1f%(objectname)%1f%(committerdate:unix)")
+		refs, _ := work.Git(ctx, clone, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)%1f%(objectname)%1f%(committerdate:unix)")
 		for _, l := range strings.Split(refs, "\n") {
 			if l == "" {
 				continue
@@ -264,27 +255,27 @@ func localWork(t *T, args []string) int {
 			var uncounted error
 			switch state {
 			case "yes":
-				ahead, uncounted = gitOut(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
+				ahead, uncounted = work.Git(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
 			default: // gone: its commits may be on this machine alone, unless merged
-				ahead, uncounted = gitOut(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
+				ahead, uncounted = work.Git(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
 			}
 			count := 0
 			if where != "-" {
 				count = changesOf(where)
 			}
 			onDefault := func() bool {
-				_, err := gitOut(ctx, clone, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/remotes/origin/"+def)
+				_, err := work.Git(ctx, clone, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/remotes/origin/"+def)
 				return err == nil
 			}
 			// A commit of the default branch's own line: nothing was merged
 			// (or fast-forwarded: not told apart)
 			empty := func() bool {
-				since, err := gitOut(ctx, clone, "rev-list", "--first-parent", f[3]+"..refs/remotes/origin/"+def)
+				since, err := work.Git(ctx, clone, "rev-list", "--first-parent", f[3]+"..refs/remotes/origin/"+def)
 				if err != nil || since == "" {
 					return true
 				}
 				first := since[strings.LastIndex(since, "\n")+1:]
-				parent, err := gitOut(ctx, clone, "rev-parse", first+"^1")
+				parent, err := work.Git(ctx, clone, "rev-parse", first+"^1")
 				return err != nil || parent == f[3]
 			}
 			unmerged := func() bool {
@@ -305,7 +296,7 @@ func localWork(t *T, args []string) int {
 				}
 				continue
 			}
-			at, _ := gitOut(ctx, clone, "log", "-1", "--format=%ct", "refs/heads/"+branch, "--not", "refs/remotes/origin/"+def)
+			at, _ := work.Git(ctx, clone, "log", "-1", "--format=%ct", "refs/heads/"+branch, "--not", "refs/remotes/origin/"+def)
 			var split []string
 			if state == "none" && n > 0 {
 				if tips == nil {
@@ -323,12 +314,12 @@ func localWork(t *T, args []string) int {
 			if b := baseOf[where]; b != "" {
 				not = append(not, b)
 			}
-			stray, _ := gitOut(ctx, where, append([]string{"rev-list", "--count", "HEAD"}, not...)...)
+			stray, _ := work.Git(ctx, where, append([]string{"rev-list", "--count", "HEAD"}, not...)...)
 			count := changesOf(where)
 			if n, _ := strconv.Atoi(stray); n <= 0 && count <= 0 && !kept[where] {
 				continue
 			}
-			at, _ := gitOut(ctx, where, append([]string{"log", "-1", "--format=%ct", "HEAD"}, not...)...)
+			at, _ := work.Git(ctx, where, append([]string{"log", "-1", "--format=%ct", "HEAD"}, not...)...)
 			add(repo, clone, "-", where, "none", stray, count, at)
 		}
 	}
@@ -365,7 +356,7 @@ func tellDeleted(ctx context.Context, untold []string) {
 		if len(f) != 3 {
 			continue
 		}
-		if _, err := gitOut(ctx, f[1], "rev-parse", "--verify", "--quiet", "refs/heads/"+f[2]); err != nil {
+		if _, err := work.Git(ctx, f[1], "rev-parse", "--verify", "--quiet", "refs/heads/"+f[2]); err != nil {
 			in := f[0] + "\t" + f[1]
 			deleted[in] = append(deleted[in], f[2])
 		}
@@ -453,26 +444,11 @@ func countChanges(ctx context.Context, worktrees []string, into map[string]*chan
 	wg.Wait()
 }
 
-func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := gitRaw(ctx, dir, nil, args...)
-	return strings.TrimSuffix(out, "\n"), err
-}
-
-func gitRaw(ctx context.Context, dir string, in []byte, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	if in != nil {
-		cmd.Stdin = bytes.NewReader(in)
-	}
-	out, err := cmd.Output()
-	return string(out), err
-}
-
 // pastTips: by commit, the branches that were at it once, as clone's reflogs
 // tell (git drops those entries after 30 days, by default)
 func pastTips(ctx context.Context, clone string) map[string][]string {
 	tips := map[string][]string{}
-	log, _ := gitOut(ctx, clone, "log", "-g", "--branches", "--format=%H %gD")
+	log, _ := work.Git(ctx, clone, "log", "-g", "--branches", "--format=%H %gD")
 	for _, l := range strings.Split(log, "\n") {
 		commit, at, _ := strings.Cut(l, " ")
 		i := strings.LastIndex(at, "@{")
@@ -491,7 +467,7 @@ func pastTips(ctx context.Context, clone string) map[string][]string {
 // its newest such: a backup's, made before a rebase, an amend; its tip; yes
 // when its commits were redone on one of those. nil: none
 func splitFrom(ctx context.Context, clone, branch, def string, tips map[string][]string) []string {
-	list, _ := gitOut(ctx, clone, "rev-list", "refs/heads/"+branch, "--not", "--remotes")
+	list, _ := work.Git(ctx, clone, "rev-list", "refs/heads/"+branch, "--not", "--remotes")
 	own := strings.Split(list, "\n")
 	for _, commit := range own {
 		others := slices.DeleteFunc(slices.Clone(tips[commit]), func(b string) bool { return b == branch })
@@ -511,9 +487,9 @@ func splitFrom(ctx context.Context, clone, branch, def string, tips map[string][
 // (newest first) in other commits: each one's, or all of them squashed
 func redone(ctx context.Context, clone string, own []string, onto, def string) bool {
 	args := []string{"log", "-p", "-U0", "--max-count=200", "--format=commit %H", "refs/heads/" + onto}
-	pushed, _ := gitOut(ctx, clone, "log", "-g", "--max-count=20", "--format=%H", "refs/remotes/origin/"+onto, "--")
+	pushed, _ := work.Git(ctx, clone, "log", "-g", "--max-count=20", "--format=%H", "refs/remotes/origin/"+onto, "--")
 	args = append(args, strings.Fields(pushed)...)
-	log, err := gitRaw(ctx, clone, nil, append(args, "--not", def, "--")...)
+	log, err := work.Git(ctx, clone, append(args, "--not", def, "--")...)
 	if err != nil {
 		return false
 	}
@@ -523,7 +499,7 @@ func redone(ctx context.Context, clone string, own []string, onto, def string) b
 			has[id] = true
 		}
 	}
-	mine, err := gitRaw(ctx, clone, nil, append([]string{"log", "-p", "-U0", "--no-walk", "--format=commit %H"}, own...)...)
+	mine, err := work.Git(ctx, clone, append([]string{"log", "-p", "-U0", "--no-walk", "--format=commit %H"}, own...)...)
 	if err != nil {
 		return false
 	}
@@ -531,7 +507,7 @@ func redone(ctx context.Context, clone string, own []string, onto, def string) b
 	if !slices.ContainsFunc(own, func(c string) bool { return !has[ids[c]] }) { // one without a patch (a merge): not told redone
 		return true
 	}
-	whole, err := gitRaw(ctx, clone, nil, "diff", "-U0", own[len(own)-1]+"^", own[0])
+	whole, err := work.Git(ctx, clone, "diff", "-U0", own[len(own)-1]+"^", own[0])
 	return err == nil && has[patchIDs(ctx, whole)[0]]
 }
 

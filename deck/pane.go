@@ -181,10 +181,10 @@ func (m *model) paneFeet(p *paneDraw, height int) {
 func (m *model) scrollPane(p *paneDraw) {
 	lines, room, r := len(p.content), p.room, m.selected()
 	if p.follow != nil { // under what's above told; a file's head pinned.
-		m.scroll = talkScroll(*p.follow, lines, room, 1+2*b2i(p.sticky), m.fromEnd())
+		m.scroll = talkScroll(*p.follow, lines, room, 1+2*ui.B2i(p.sticky), m.fromEnd())
 	}
 	if p.lineAt >= 0 && p.follow == nil {
-		m.scroll = lineScroll(m.scroll, p.lineAt, room, hunkTop*b2i(p.sticky))
+		m.scroll = lineScroll(m.scroll, p.lineAt, room, hunkTop*ui.B2i(p.sticky))
 	}
 	if p.boxFrom >= 0 {
 		m.scrollToBox(p)

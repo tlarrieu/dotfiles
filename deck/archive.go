@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"deck/glyphs"
+	"deck/ui"
 	"fmt"
 	"slices"
 	"strings"
@@ -568,7 +569,7 @@ func (m *model) archiveSection(r *board.Row) string {
 func (m *model) byArchived(rows []*board.Row) {
 	slices.SortStableFunc(rows, func(a, b *board.Row) int {
 		x, y := m.groupNamed[m.groups[a]], m.groupNamed[m.groups[b]]
-		return cmp.Or(b2i(y.mine)-b2i(x.mine), y.at.Compare(x.at), strings.Compare(m.groups[a], m.groups[b]))
+		return cmp.Or(ui.B2i(y.mine)-ui.B2i(x.mine), y.at.Compare(x.at), strings.Compare(m.groups[a], m.groups[b]))
 	})
 	for _, r := range rows {
 		if g := m.groupNamed[m.groups[r]]; g.top == nil {

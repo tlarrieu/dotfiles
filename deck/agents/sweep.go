@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	"deck/agentd/wire"
 	"deck/source"
+	"deck/work"
 )
 
 func slotsDir() string { return filepath.Join(source.StateHome(), "agents", "slots") }
@@ -29,8 +31,7 @@ func lockSlots(dir string) (*os.File, error) {
 }
 
 func git(dir string, args ...string) (string, error) {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
-	return strings.TrimSuffix(string(out), "\n"), err
+	return work.Git(context.Background(), dir, args...)
 }
 
 // ours: this process and its parents: not to stop
@@ -133,13 +134,7 @@ func prOf(dir string) string {
 }
 
 func onPR(clone, pr string) bool {
-	list, _ := git(clone, "worktree", "list", "--porcelain")
-	for _, l := range strings.Split(list, "\n") {
-		if dir, ok := strings.CutPrefix(l, "worktree "); ok && prOf(dir) == pr {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(work.Worktrees(context.Background(), clone), func(w work.Worktree) bool { return prOf(w.Dir) == pr })
 }
 
 var slotName = regexp.MustCompile(`^[0-9]+$`)

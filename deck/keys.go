@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/ui"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -144,7 +145,7 @@ func (m *model) halfPage(dir, half int) {
 	}
 	last := m.rowLines[len(m.rowLines)-1]
 	m.pin.key = ""
-	m.offset = max(min(m.offset+dir*half, last+1+b2i(m.listHeight() >= listGapMin)-m.listHeight()), 0)
+	m.offset = max(min(m.offset+dir*half, last+1+ui.B2i(m.listHeight() >= listGapMin)-m.listHeight()), 0)
 	target := m.rowLines[m.cursor] + dir*half
 	to := m.cursor
 	if dir > 0 {

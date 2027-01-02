@@ -216,14 +216,14 @@ func main() {
 		}
 		run(m.fetchDetails())
 		m.View()
-		if fetch := ui.FetchCode(); fetch != nil { // GC runs half as often, a few MB more: each frame is thrown away.
+		if fetch := ui.FetchCode(); fetch != nil {
 			m.Update(fetch())
 		}
 		fmt.Println(m.View())
 		return
 	}
 
-	if os.Getenv("GOGC") == "" {
+	if os.Getenv("GOGC") == "" { // it runs half as often, a few MB more: each frame is thrown away
 		debug.SetGCPercent(200)
 	}
 	m.prefetch = !*demo

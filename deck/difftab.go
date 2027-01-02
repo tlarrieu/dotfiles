@@ -3,6 +3,7 @@ package main
 import (
 	"deck/board"
 	"deck/diff"
+	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -44,7 +45,7 @@ func diffKey(r *board.Row) string {
 		return ""
 	case r.Issue == nil && r.Ticket == nil && detailKey(r) != "":
 		return "diff:" + detailKey(r)
-	case r.Dir != "" && dirExists(r.Dir):
+	case r.Dir != "" && files.DirExists(r.Dir):
 		return "work:" + r.Dir
 	}
 	return ""
@@ -112,13 +113,6 @@ func (m *model) gotDiff(msg diffMsg) {
 	if msg.err == "" {
 		m.followNotes(msg.key, msg.d)
 	}
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func (m *model) codeView(r *board.Row) diff.View {

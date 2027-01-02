@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/files"
 )
 
 // Fetched behind the list, before the pane shows them: the view's rows
@@ -123,7 +124,7 @@ func (m *model) prefetchRefs() tea.Cmd {
 		}
 		m.refsAt[key], m.refsBusy = m.now, true
 		dir := r.Dir
-		if dir != "" && !dirExists(dir) {
+		if dir != "" && !files.DirExists(dir) {
 			dir = ""
 		}
 		sh, repo, number := m.sh, r.Repo, itoa(r.Number)

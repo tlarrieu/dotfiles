@@ -301,7 +301,7 @@ func (m *model) unfold(folding bool) bool {
 	if h.File != "" { // its place in its file: where it is, whatever's open
 		land.file, land.fold, land.k = h.File, "", 0
 		for _, o := range s.Hits[:s.At] {
-			land.k += b2i(o.File == h.File)
+			land.k += ui.B2i(o.File == h.File)
 		}
 	}
 	filed := m.openFile(h, folding)

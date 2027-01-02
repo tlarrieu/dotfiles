@@ -403,6 +403,25 @@ func worst(errs []error) error {
 	return first
 }
 
+// toPatch: Linear's answer, err, told; the cache locked to write it in. nil:
+// over, with this exit status
+func (t *T) toPatch(err error, writeLock string) (lock *os.File, code int) {
+	if err != nil {
+		_ = os.WriteFile(t.File(".error"), []byte(portalSaid(err)+"\n"), 0o644)
+		t.PrintCache()
+		if errors.Is(err, mcp.ErrUnconfigured) {
+			return nil, 2
+		}
+		return nil, 1
+	}
+	_ = os.WriteFile(t.File(".error"), nil, 0o644)
+	lock, ok := flock(writeLock, 30*time.Second)
+	if !ok {
+		return nil, t.Stale()
+	}
+	return lock, 0
+}
+
 // ticketPatch: a ticket in none of my spaces: its row dropped. A full
 // refresh under way keeps the patches
 func ticketPatch(t *T, ids []string, writeLock, patches string) int {
@@ -411,21 +430,12 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 		return 2
 	}
 	asked := strconv.FormatInt(time.Now().Unix(), 10)
-	code := strings.NewReplacer("IDS", jsonText(ids), "SESSION", sessionJS, "ROW", rowJS,
+	js := strings.NewReplacer("IDS", jsonText(ids), "SESSION", sessionJS, "ROW", rowJS,
 		"CLOSED_SECONDS", strconv.Itoa(closedSeconds)).Replace(ticketJS)
-	answer, err := linear.JS(t.Ctx(), code)
-	if err != nil {
-		_ = os.WriteFile(t.File(".error"), []byte(portalSaid(err)+"\n"), 0o644)
-		t.PrintCache()
-		if errors.Is(err, mcp.ErrUnconfigured) {
-			return 2
-		}
-		return 1
-	}
-	_ = os.WriteFile(t.File(".error"), nil, 0o644)
-	lock, ok := flock(writeLock, 30*time.Second)
-	if !ok {
-		return t.Stale()
+	answer, err := linear.JS(t.Ctx(), js)
+	lock, code := t.toPatch(err, writeLock)
+	if lock == nil {
+		return code
 	}
 	defer lock.Close()
 	var spaces []string
@@ -469,18 +479,9 @@ func projectPatch(t *T, ids []string, writeLock string) int {
 	if err == nil {
 		facts, err = projectFacts(t.Ctx(), strings.Trim(strings.TrimSpace(me), `"`), ids)
 	}
-	if err != nil {
-		_ = os.WriteFile(t.File(".error"), []byte(portalSaid(err)+"\n"), 0o644)
-		t.PrintCache()
-		if errors.Is(err, mcp.ErrUnconfigured) {
-			return 2
-		}
-		return 1
-	}
-	_ = os.WriteFile(t.File(".error"), nil, 0o644)
-	lock, ok := flock(writeLock, 30*time.Second)
-	if !ok {
-		return t.Stale()
+	lock, code := t.toPatch(err, writeLock)
+	if lock == nil {
+		return code
 	}
 	defer lock.Close()
 	_ = Replace(t.Cache, joinLines(withFacts(Lines(t.Cache), facts)))

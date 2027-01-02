@@ -93,9 +93,6 @@ func (m *model) setStatus(r *board.Row) tea.Cmd {
 }
 
 func (m *model) openStates(r *board.Row, lines []string) {
-	var items []ui.PickItem
-	types := map[string]string{}
-	sel := 0
 	lines = slices.Clone(lines)
 	slices.SortStableFunc(lines, func(a, b string) int { // in Linear's order, a list kept from before too
 		fa, fb := strings.Split(a, "\t"), strings.Split(b, "\t")
@@ -105,31 +102,39 @@ func (m *model) openStates(r *board.Row, lines []string) {
 		ra, rb := board.StateRank(fa[1], fa[2]), board.StateRank(fb[1], fb[2])
 		return cmp.Or(cmp.Compare(ra[0], rb[0]), cmp.Compare(ra[1], rb[1]))
 	})
+	face := func(state, typ string) string { return board.TicketFace(&board.Ticket{State: state, Type: typ}) }
+	m.pickStatus(r, lines, r.Ticket.State, "state", face, func(r *board.Row, state, typ string) {
+		r.Ticket.State, r.Ticket.Type = state, typ
+		r.CI = board.TicketFace(r.Ticket)
+		if r.Group == board.Projects {
+			r.Faded = r.Ticket.Assignee != "" && r.Ticket.Assignee != "me" || r.Ticket.Closed()
+		}
+	})
+}
+
+// pickStatus: r's status, now, picked among lines (id, name, type), saved as
+// Linear's field
+func (m *model) pickStatus(r *board.Row, lines []string, now, field string, face func(state, typ string) string, edit func(r *board.Row, state, typ string)) {
+	var items []ui.PickItem
+	types, sel := map[string]string{}, 0
 	for _, l := range lines {
-		f := strings.Split(l, "\t") // id, name, type
+		f := strings.Split(l, "\t")
 		if len(f) < 3 || f[0] == "" {
 			continue
 		}
 		types[f[0]] = f[2]
-		it := ui.PickItem{Label: f[1], Value: f[0], Glyph: faceGlyph(board.TicketFace(&board.Ticket{State: f[1], Type: f[2]}))}
-		if f[1] == r.Ticket.State {
+		it := ui.PickItem{Label: f[1], Value: f[0], Glyph: faceGlyph(face(f[1], f[2]))}
+		if f[1] == now {
 			it.Note, sel = "now", len(items)
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, headed("status on ", r.Ticket.ID), items, false, func(chosen []ui.PickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
 		if to.Note == "now" {
 			return nil
 		}
-		typ := types[to.Value]
-		return m.saveLinear(r, to.Label+" now", map[string]any{"state": to.Value}, func(r *board.Row) {
-			r.Ticket.State, r.Ticket.Type = to.Label, typ
-			r.CI = board.TicketFace(r.Ticket)
-			if r.Group == board.Projects {
-				r.Faded = r.Ticket.Assignee != "" && r.Ticket.Assignee != "me" || r.Ticket.Closed()
-			}
-		})
+		return m.saveLinear(r, to.Label+" now", map[string]any{field: to.Value}, func(r *board.Row) { edit(r, to.Label, types[to.Value]) })
 	}).FixedChoices()
 	m.picker.Sel = sel
 }

@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"deck/agents"
+	"deck/files"
 	"deck/source"
 	"deck/work"
 	"errors"
@@ -51,7 +52,7 @@ func Nvim(args []string) (r Run, err error) {
 			hold = true
 		}
 	}
-	if !dirExists(dir) {
+	if !files.DirExists(dir) {
 		return r, errors.New("no such directory: " + dir)
 	}
 	open := target{dir: dir, git: *git}
@@ -174,5 +175,3 @@ func baseRev(dir string) string {
 	}
 	return "HEAD"
 }
-
-func dirExists(d string) bool { st, err := os.Stat(d); return err == nil && st.IsDir() }

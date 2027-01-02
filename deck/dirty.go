@@ -2,6 +2,7 @@ package main
 
 import (
 	"deck/board"
+	"deck/files"
 	"deck/glyphs"
 	"deck/source"
 	"deck/theme"
@@ -190,10 +191,10 @@ func (m *model) checkoutOf(r *board.Row) string {
 		return ""
 	}
 	dir := m.codeDir(r)
-	if !dirExists(dir) && r.Session != "" {
+	if !files.DirExists(dir) && r.Session != "" {
 		dir = source.ReadAgent(r.Session).Get("root")
 	}
-	if !dirExists(dir) {
+	if !files.DirExists(dir) {
 		return ""
 	}
 	return dir

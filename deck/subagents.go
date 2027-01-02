@@ -9,6 +9,7 @@ import (
 
 	"deck/board"
 	"deck/transcript"
+	"deck/ui"
 )
 
 // subagents: how many work for r's agent: those of the selected row as its
@@ -20,7 +21,7 @@ func (m *model) subagents(r *board.Row) int {
 	}
 	n := 0
 	for _, s := range m.crews[r.Session].Subagents {
-		n += b2i(s.State == transcript.SubRunning)
+		n += ui.B2i(s.State == transcript.SubRunning)
 	}
 	return n
 }

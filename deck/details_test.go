@@ -137,7 +137,7 @@ func TestRowFollowsDetails(t *testing.T) {
 	}
 	times := func() (n int) {
 		for _, l := range s.reran {
-			n += b2i(l == rerun)
+			n += ui.B2i(l == rerun)
 		}
 		return n
 	}
@@ -153,7 +153,7 @@ func TestRowFollowsDetails(t *testing.T) {
 	} {
 		m.caughtUp = nil
 		land(step.out)
-		want := n + b2i(step.what != "the same")
+		want := n + ui.B2i(step.what != "the same")
 		if n = times(); n != want {
 			t.Errorf("%s: rerun %d times, not %d", step.what, n, want)
 			n = want

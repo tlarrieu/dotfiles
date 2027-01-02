@@ -889,7 +889,7 @@ func stickyPrompt(full []string, start int, lines []string, width int) (out []st
 	if start+head <= rule { // a long one's last lines in sight still
 		return lines, nil
 	}
-	if start+head >= bottom || len(lines)-b2i(start+len(lines) < len(full)) <= head {
+	if start+head >= bottom || len(lines)-ui.B2i(start+len(lines) < len(full)) <= head {
 		return lines, nil
 	}
 	out = append([]string{ui.Dashed("╭", "╮", ui.Hidden("↑", start), width)}, prompt...)

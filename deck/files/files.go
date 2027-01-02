@@ -31,6 +31,8 @@ func Write(path string, data []byte, perm os.FileMode) error {
 	return err
 }
 
+func DirExists(d string) bool { st, err := os.Stat(d); return err == nil && st.IsDir() }
+
 // Locked runs f holding path's lock, waited for: its folder made if need be
 func Locked(path string, f func() error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

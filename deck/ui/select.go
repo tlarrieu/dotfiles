@@ -135,7 +135,7 @@ func (s *Selection) Follow(p SelectPane, left int) {
 	first, last := p.bounds(s.From.Line)
 	row, col := s.Mouse.Y-p.Top, s.Mouse.X-left
 	// the rows whose lines are seen
-	low, high := max(len(p.Pinned), b2i(p.Above)), p.N-1-b2i(p.Below)
+	low, high := max(len(p.Pinned), B2i(p.Above)), p.N-1-B2i(p.Below)
 	to := Spot{p.From + row, col}
 	pinned := func(line int) bool {
 		for _, l := range p.Pinned {
@@ -150,10 +150,10 @@ func (s *Selection) Follow(p SelectPane, left int) {
 		to.Line = p.Pinned[row]
 	case row < low:
 		to = Spot{p.From + low, 0}
-		s.Edge = -b2i(first < to.Line)
+		s.Edge = -B2i(first < to.Line)
 	case row > high:
 		to = Spot{p.From + high, math.MaxInt32}
-		s.Edge = b2i(last > to.Line)
+		s.Edge = B2i(last > to.Line)
 	}
 	switch {
 	case to.Line < first:

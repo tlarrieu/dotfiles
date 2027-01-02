@@ -173,12 +173,12 @@ func (m *model) agentName(r *board.Row) string {
 func (m *model) jobsCount(r *board.Row) string { return ui.PillCount(m.jobsRunning(r)) }
 
 func (m *model) jobsRunning(r *board.Row) int {
-	n := b2i(m.verifyRuns(r))
+	n := ui.B2i(m.verifyRuns(r))
 	for _, s := range m.crews[r.Session].Subagents {
-		n += b2i(s.State == transcript.SubRunning)
+		n += ui.B2i(s.State == transcript.SubRunning)
 	}
 	for _, t := range m.crews[r.Session].Tasks {
-		n += b2i(t.State == transcript.SubRunning)
+		n += ui.B2i(t.State == transcript.SubRunning)
 	}
 	return n
 }

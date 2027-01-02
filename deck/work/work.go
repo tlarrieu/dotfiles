@@ -48,6 +48,42 @@ func git(ctx context.Context, limit time.Duration, dir string, args ...string) (
 	return out.String(), err
 }
 
+// Git: git, without a limit but ctx's; its output, but the last line break
+func Git(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := git(ctx, 0, dir, args...)
+	return strings.TrimSuffix(out, "\n"), err
+}
+
+// Worktree: one of a clone's. Branch: "", detached (or a bare clone)
+type Worktree struct {
+	Dir, Head, Branch string
+	Detached          bool
+}
+
+// Worktrees: clone's, itself first; none when git fails
+func Worktrees(ctx context.Context, clone string) []Worktree {
+	list, _ := git(ctx, 0, clone, "worktree", "list", "--porcelain")
+	var out []Worktree
+	for _, l := range strings.Split(list, "\n") {
+		key, value, _ := strings.Cut(l, " ")
+		if key == "worktree" {
+			out = append(out, Worktree{Dir: value})
+		}
+		if len(out) == 0 {
+			continue
+		}
+		switch w := &out[len(out)-1]; key {
+		case "HEAD":
+			w.Head = value
+		case "branch":
+			w.Branch = strings.TrimPrefix(value, "refs/heads/")
+		case "detached":
+			w.Detached = true
+		}
+	}
+	return out
+}
+
 // clones: ~/dev/*/, ~/git/*
 func clones() []string {
 	home, _ := os.UserHomeDir()

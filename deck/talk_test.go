@@ -221,7 +221,7 @@ func TestTalkSkipsFolded(t *testing.T) {
 	talkIn(m)
 	folded := 0
 	for _, s := range m.paneStops {
-		folded += b2i(!talkable(s))
+		folded += ui.B2i(!talkable(s))
 	}
 	if folded == 0 {
 		t.Fatal("the demo has no resolved thread, no hidden comment")

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"deck/board"
 	"deck/clean"
+	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -359,7 +360,7 @@ func (m *model) countTickets(space string, width int) []string {
 		by[t.State].n++
 		if t.Cycle == "yes" {
 			cycle++
-			over += b2i(t.Closed())
+			over += ui.B2i(t.Closed())
 		}
 	}
 	if len(all) == 0 {
@@ -457,30 +458,10 @@ func (m *model) editSpace(k string, r *board.Row) tea.Cmd {
 }
 
 func (m *model) openProjectStates(r *board.Row, lines []string) {
-	var items []ui.PickItem
-	types, sel := map[string]string{}, 0
-	for _, l := range lines {
-		f := strings.Split(l, "\t") // id, name, type
-		if len(f) < 3 || f[0] == "" {
-			continue
-		}
-		types[f[0]] = f[2]
-		it := ui.PickItem{Label: f[1], Value: f[0], Glyph: faceGlyph(projectFace(board.Space{State: f[1], Type: f[2]}))}
-		if f[1] == r.Head.State {
-			it.Note, sel = "now", len(items)
-		}
-		items = append(items, it)
-	}
-	m.picker = newPicker(r, headed("status on ", rowRef(r)), items, false, func(chosen []ui.PickItem) tea.Cmd {
-		to := chosen[0]
-		if to.Note == "now" {
-			return nil
-		}
-		return m.saveLinear(r, to.Label+" now", map[string]any{"status": to.Value}, func(r *board.Row) {
-			r.Head.State, r.Head.Type = to.Label, types[to.Value]
-		})
-	}).FixedChoices()
-	m.picker.Sel = sel
+	face := func(state, typ string) string { return projectFace(board.Space{State: state, Type: typ}) }
+	m.pickStatus(r, lines, r.Head.State, "status", face, func(r *board.Row, state, typ string) {
+		r.Head.State, r.Head.Type = state, typ
+	})
 }
 
 func (m *model) openLeads(r *board.Row, lines []string) {
@@ -679,7 +660,7 @@ func (m *model) projectContext(r *board.Row) string {
 }
 
 func (m *model) spawnOnProject(r *board.Row, prompt string) tea.Cmd {
-	if r.Home == "" || !dirExists(r.Home) {
+	if r.Home == "" || !files.DirExists(r.Home) {
 		m.say("No main checkout here for an agent to work in (see ~/.project)")
 		return nil
 	}

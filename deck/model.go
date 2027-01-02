@@ -16,7 +16,6 @@ import (
 	"deck/ui"
 	"fmt"
 	"maps"
-	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -377,7 +376,6 @@ type (
 
 func itoa(n int) string        { return strconv.Itoa(n) }
 func lower(s string) string    { return strings.ToLower(s) }
-func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
 func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
 func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists(false), m.resumeVerifies()) }
 

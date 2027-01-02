@@ -2,6 +2,7 @@ package editor
 
 import (
 	"context"
+	"deck/files"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,7 +21,7 @@ import (
 // there, in deck's own terminal.
 func Kitty(dir string) (Run, error) {
 	dir = strings.TrimSuffix(dir, "/")
-	if !dirExists(dir) {
+	if !files.DirExists(dir) {
 		return Run{}, errors.New("no such directory: " + dir)
 	}
 	if best, ok := kittyWindowAt(dir, kittySockets()); ok && jumpToX(best.window) {

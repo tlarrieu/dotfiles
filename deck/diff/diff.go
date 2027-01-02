@@ -77,8 +77,8 @@ func Parse(text string) *Diff {
 		case h == nil || l == "" || l[0] == '\\':
 		default:
 			if lines >= MaxLines { // its counts still told
-				f.Add += b2i(l[0] == '+')
-				f.Del += b2i(l[0] == '-')
+				f.Add += ui.B2i(l[0] == '+')
+				f.Del += ui.B2i(l[0] == '-')
 				continue
 			}
 			lines++
@@ -145,11 +145,4 @@ func (f File) Matches(q string) int {
 		}
 	}
 	return n
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

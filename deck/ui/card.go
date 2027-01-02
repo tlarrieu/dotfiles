@@ -252,7 +252,7 @@ func StickyCard(full []string, start int) (top, bottom int, ok bool) {
 // before its bottom border and the window's last line; its pinned head takes
 // the 3 rows above it.
 func StickyContent(full []string, start, bottom, room int) int {
-	return min(bottom-1-start, room-1-b2i(start+room < len(full)))
+	return min(bottom-1-start, room-1-B2i(start+room < len(full)))
 }
 
 // SnapSticky: the scroll where a pinned head has no content left under it:
@@ -260,7 +260,7 @@ func StickyContent(full []string, start, bottom, room int) int {
 // (its own top, for a card too short).
 func SnapSticky(full []string, start, room int, down bool) int {
 	top, bottom, ok := StickyCard(full, start)
-	if !ok || room-1-b2i(start+room < len(full)) < 4 || StickyContent(full, start, bottom, room) >= 3 {
+	if !ok || room-1-B2i(start+room < len(full)) < 4 || StickyContent(full, start, bottom, room) >= 3 {
 		return start
 	}
 	if down {

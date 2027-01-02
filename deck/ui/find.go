@@ -306,7 +306,7 @@ func TextHits(l SearchLine, line int, texts []RowText, q string, shown string) (
 	}
 	for _, t := range texts {
 		r := []rune(t.Text)
-		lead := b2i(t.Skip > 0)
+		lead := B2i(t.Skip > 0)
 		seen := t.Room
 		if lead+Width(string(r[t.Skip:])) > t.Room {
 			seen--

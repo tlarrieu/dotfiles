@@ -5,6 +5,7 @@ import (
 	"deck/agents"
 	"deck/board"
 	"deck/clean"
+	"deck/files"
 	"deck/pullrequest"
 	"deck/source"
 	"deck/theme"
@@ -537,7 +538,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 			if busy, err := sh("agent_free", p.session); err != nil {
 				p.busy = cmp.Or(busy, "gone")
 			}
-			if p.dir = source.ReadAgent(p.session).Get("root"); !dirExists(p.dir) {
+			if p.dir = source.ReadAgent(p.session).Get("root"); !files.DirExists(p.dir) {
 				p.dir = ""
 			}
 		case task != "":
@@ -546,7 +547,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 			if p.dir = r.Dir; p.dir == "" && !p.spawning {
 				p.dir, _ = sh("github_clone", repo)
 			}
-		case r.Dir != "" && dirExists(r.Dir):
+		case r.Dir != "" && files.DirExists(r.Dir):
 		case r.Home != "":
 			p.dir = mainCloneOf(r.Home)
 		}
@@ -610,7 +611,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		return m.openAgentAsk("agent on ", pr, p.dir, func(text string) tea.Cmd {
 			return m.agentTo(r, task, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
-	case r.Dir != "" && dirExists(r.Dir):
+	case r.Dir != "" && files.DirExists(r.Dir):
 		// Local work checked out: started right there, in place.
 		return m.openAgentAsk("agent in ", filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
@@ -637,7 +638,7 @@ func (m *model) promptProject() tea.Cmd {
 	if strings.HasPrefix(dir, "~/") {
 		dir = filepath.Join(home, dir[2:])
 	}
-	if err != nil || !dirExists(dir) {
+	if err != nil || !files.DirExists(dir) {
 		m.warn("No current project (see ~/.project)")
 		return nil
 	}

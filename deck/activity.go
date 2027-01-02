@@ -124,7 +124,7 @@ func activityOf(d *detail, threads []thread, width int, now, seen time.Time, ope
 	cards = append(cards, pushCards(d.History, inner, now)...)
 	slices.SortStableFunc(cards, func(a, b card) int {
 		if a.mine != b.mine {
-			return b2i(a.mine) - b2i(b.mine)
+			return ui.B2i(a.mine) - ui.B2i(b.mine)
 		}
 		return a.at.Compare(b.at)
 	})
@@ -335,7 +335,7 @@ func hiddenLines(h pullrequest.Review, open bool, now time.Time, width int) []st
 
 func openFirst(threads []thread) []thread {
 	out := slices.Clone(threads)
-	slices.SortStableFunc(out, func(a, b thread) int { return b2i(a.Resolved) - b2i(b.Resolved) })
+	slices.SortStableFunc(out, func(a, b thread) int { return ui.B2i(a.Resolved) - ui.B2i(b.Resolved) })
 	return out
 }
 

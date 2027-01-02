@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"deck/board"
 	"deck/clean"
+	"deck/files"
 	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
@@ -661,7 +662,7 @@ func ticketContext(r *board.Row, d *ticketDetail) string {
 }
 
 func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
-	if r.Home == "" || !dirExists(r.Home) {
+	if r.Home == "" || !files.DirExists(r.Home) {
 		m.say("No main checkout here for an agent to work in (see ~/.project)")
 		return nil
 	}

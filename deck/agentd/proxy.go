@@ -2,18 +2,19 @@ package agentd
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 
 	"deck/source"
+	"deck/work"
 )
 
 // claudeCommands: claude's own subcommands: no prompt's
@@ -126,15 +127,15 @@ func trusted(dir string) bool {
 // any; "": none
 func repositoryOf(dir string) string {
 	git := func(dir string, args ...string) string {
-		out, _ := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...).Output()
-		return strings.TrimSpace(string(out))
+		out, _ := work.Git(context.Background(), dir, append([]string{"--no-optional-locks"}, args...)...)
+		return strings.TrimSpace(out)
 	}
 	top, common := git(dir, "rev-parse", "--show-toplevel"), git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if top == "" || common == "" {
 		return ""
 	}
 	main := filepath.Dir(common)
-	if !slices.Contains(strings.Split(git(main, "worktree", "list", "--porcelain"), "\n"), "worktree "+top) {
+	if !slices.ContainsFunc(work.Worktrees(context.Background(), main), func(w work.Worktree) bool { return w.Dir == top }) {
 		return ""
 	}
 	return main

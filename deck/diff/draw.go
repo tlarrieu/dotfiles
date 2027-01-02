@@ -69,7 +69,7 @@ func (d *Diff) Draw(notes []Note, width int, view View) ([]string, []Placed, Mar
 		if e.Viewed {
 			mark, room = theme.Green.Render(glyphs.Viewed+" ")+theme.CardLine.Render("│")+" ", max(room-4, 1)
 		}
-		headed := ui.RowText{Text: f.head(), Col: 2 + 4*b2i(e.Viewed), Room: room, Skip: ui.TailSkip(f.head(), room)}
+		headed := ui.RowText{Text: f.head(), Col: 2 + 4*ui.B2i(e.Viewed), Room: room, Skip: ui.TailSkip(f.head(), room)}
 		name := theme.Bold.Render(ui.CutLeft(f.Path, room))
 		if f.From != "" {
 			name = ui.CutLeft(theme.Dim.Render(f.From+" → ")+name, room)

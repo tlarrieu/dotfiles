@@ -222,14 +222,9 @@ func nothingToPush(dir string) bool {
 }
 
 func checkedOut(clone, branch string) string {
-	list, _ := git(clone, "worktree", "list", "--porcelain")
-	at := ""
-	for _, l := range strings.Split(list, "\n") {
-		if p, ok := strings.CutPrefix(l, "worktree "); ok {
-			at = p
-		}
-		if l == "branch refs/heads/"+branch {
-			return at
+	for _, w := range work.Worktrees(context.Background(), clone) {
+		if branch != "" && w.Branch == branch {
+			return w.Dir
 		}
 	}
 	return ""
