@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"deck/glyphs"
 	"deck/theme"
 	"deck/ui"
 
@@ -18,6 +17,8 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+const promptGlyph = "\ueb5c" // cod symbol_color: a palette
 
 // Pick: a theme picked among cards (see grid), filtered by what's typed (as
 // deck's filters), shown all over as one is moved to (see preview): enter sets
@@ -253,7 +254,7 @@ func (m *picking) View() string {
 	case m.why != "":
 		lines[m.grid.filter] = middle(theme.Red.Render(ui.Cut(m.why, m.width)))
 	case typed != "": // nothing but the cards till then
-		lines[m.grid.filter] = middle(theme.Accent.Render(glyphs.Telescope+"  ") + ui.TypedIn(typed, m.filter.Position(), m.width-6))
+		lines[m.grid.filter] = middle(theme.Accent.Render(promptGlyph+"  ") + ui.TypedIn(typed, m.filter.Position(), m.width-6))
 	}
 	return ui.PlaceCursor(strings.Join(lines, "\n"))
 }
