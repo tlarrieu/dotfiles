@@ -17,4 +17,20 @@ M.set = function(box, markup)
   box.forced_width = box:get_preferred_size(screen.primary) + 2
 end
 
+-- A hexagon by sixths done (as deck's progress: see deck/glyphs/numbers.go)
+local hexagons = { '󰋙', '󰫃', '󰫄', '󰫅', '󰫆', '󰫇', '󰫈' }
+
+-- A percentage as a hexagon filling up: some done shows, and full is all done only
+---@param pct number
+---@return string
+M.progress = function(pct)
+  local sixths = math.floor((pct * 6 + 50) / 100)
+  if pct >= 100 then
+    sixths = 6
+  elseif pct > 0 then
+    sixths = math.min(math.max(sixths, 1), 5)
+  end
+  return hexagons[sixths + 1]
+end
+
 return M

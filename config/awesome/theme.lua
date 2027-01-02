@@ -54,10 +54,6 @@ return {
     theme.notification_border_width = 0
     theme.notification_icon_size = 32
 
-    theme.progressbar_bg = colors.fg.base
-    theme.progressbar_fg = colors.bg.base
-    theme.progressbar_paddings = 1
-
     theme.notification_font = ('%s 13'):format(font_name)
     theme.notification_max_width = 800
 

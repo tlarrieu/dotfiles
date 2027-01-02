@@ -16,22 +16,6 @@ local file = (os.getenv('XDG_STATE_HOME') or os.getenv('HOME') .. '/.local/state
 -- Seconds after which what was told is faded: used elsewhere since, maybe
 local stale_after = 3600
 
--- By sixths used (as deck's progress: see deck/glyphs/numbers.go)
-local hexagons = { '󰋙', '󰫃', '󰫄', '󰫅', '󰫆', '󰫇', '󰫈' }
-
--- Some used shows, and full is all used only
----@param pct integer
----@return string
-local hexagon = function(pct)
-  local sixths = math.floor((pct * 6 + 50) / 100)
-  if pct >= 100 then
-    sixths = 6
-  elseif pct > 0 then
-    sixths = math.min(math.max(sixths, 1), 5)
-  end
-  return hexagons[sixths + 1]
-end
-
 ---@class LimitGauge
 ---@field name string Its name on hover
 ---@field key string Its field in deck's file
@@ -104,7 +88,7 @@ local update = function()
         or pct >= 75 and colors.yellow.base
         or stale and colors.fg.dimmer
         or colors.fg.dim
-    glyph.set(gauge.icon, ('<span font="%s 16" color="%s">%s</span>'):format(beautiful.icon_font, color, hexagon(pct)))
+    glyph.set(gauge.icon, ('<span font="%s 16" color="%s">%s</span>'):format(beautiful.icon_font, color, glyph.progress(pct)))
     gauge.text.markup = ('<span color="%s">%d%%</span>'):format(color, pct)
 
     table.insert(hover, ('%s: %d%% used%s'):format(gauge.name, pct,

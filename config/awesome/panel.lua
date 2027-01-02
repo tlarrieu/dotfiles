@@ -23,8 +23,8 @@ local utcclock = wibox.widget({ format = '(󱉊 %H:%M)', opacity = 0.5, timezone
 
 -- [[ Gauges (battery / earbuds power) ]] --------------------------------------
 
-local battery = require('widgets.gauge').make('󰁹', 'battery_')
-local earbuds = require('widgets.gauge').make('󰥈', 'headset_')
+local battery = require('widgets.gauge').make('󰌢', 'battery_')
+local earbuds = require('widgets.gauge').make('󱡒', 'headset_')
 
 -- [[ Public interface ]] ------------------------------------------------------
 

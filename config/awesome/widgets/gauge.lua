@@ -1,10 +1,11 @@
---- Power gauges (battery, earbuds…), fed by upower
+--- Power gauges (battery, earbuds…), a hexagon as full as they are, fed by upower
 --- Panel widget factory: require('widgets.gauge').make(icon, device_pattern)
 --- returns a PanelWidget. A single `upower --monitor` serves all the gauges.
 
 local awful = require('awful')
 local beautiful = require('beautiful')
 local wibox = require('wibox')
+local glyph = require('widgets.glyph')
 
 ---@class Gauge: PanelWidget
 ---@field pattern string upower device path fragment (battery_, headset_…)
@@ -35,39 +36,20 @@ local M = {}
 
 -- A gauge for the first upower device matching `device_pattern`, hidden when
 -- there's none (or it reports no percentage)
----@param icon string Markup shown before the bar
+---@param icon string Glyph shown before the hexagon
 ---@param device_pattern string upower device path fragment (battery_, headset_…)
 ---@return Gauge
 M.make = function(icon, device_pattern)
-  ---@type ProgressBar
-  local bar = wibox.widget({
-    min_value    = 0,
-    max_value    = 100,
-    forced_width = 80,
-    paddings     = 1,
-    border_width = 0,
-    visible      = false,
-    widget       = wibox.widget.progressbar,
-  })
-
-  -- Room for the icon, whatever its glyph: two cells of the panel font at
-  -- the icon's size, so that the bars line up
-  ---@type number
-  local icon_width = wibox.widget.textbox.get_markup_geometry('<span size="large">00</span>', screen.primary).width
+  local device, level = glyph.make(), glyph.make()
+  ---@type Widget
+  local text = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
 
   ---@type Widget
   local widget = wibox.widget({
-    {
-      {
-        markup = ('<span size="large">%s</span>'):format(icon),
-        forced_width = icon_width,
-        widget = wibox.widget.textbox,
-      },
-      { bar, top = 10, bottom = 10, layout = wibox.container.margin },
-      layout = wibox.layout.fixed.horizontal,
-    },
+    { device, level, text, spacing = 5, layout = wibox.layout.fixed.horizontal },
     left = 6,
     right = 6,
+    visible = false,
     layout = wibox.container.margin
   })
 
@@ -88,13 +70,16 @@ M.make = function(icon, device_pattern)
       return
     end
 
+    value = math.floor(value + 0.5)
     local colors = beautiful.colors
-    widget.visible = true
-    bar.visible = true
-    bar.value = value
-    bar.background_color = value <= 10 and colors.red.base
-        or (value <= 20 and colors.yellow.base)
+    local color = value <= 10 and colors.red.base
+        or value <= 20 and colors.yellow.base
         or colors.fg.base
+    for box, shown in pairs({ [device] = icon, [level] = glyph.progress(value) }) do
+      glyph.set(box, ('<span font="%s 16" color="%s">%s</span>'):format(beautiful.icon_font, color, shown))
+    end
+    text.markup = ('<span color="%s">%d%%</span>'):format(color, value)
+    widget.visible = true
   end
 
   ---@type Gauge
