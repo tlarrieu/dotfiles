@@ -35,6 +35,24 @@ local render_text = function(textbox, n)
   end
 end
 
+-- How long a notification stays when its preset is timed_by_length (ours, see theme.lua), in seconds: the time to notice
+-- it, then to read it, within bounds
+local notice, per_second, shortest, longest = 5, 20, 7, 30 -- (per_second: characters read)
+local reading_time = function(n)
+  local text = ((n.title or '') .. ' ' .. (n.message or '')):gsub('<[^>]*>', '')
+  local _, length = text:gsub('[^\128-\191]', '') -- characters, not bytes
+  return math.max(shortest, math.min(longest, math.floor(notice + length / per_second + 0.5)))
+end
+
+-- Before its timer first starts, then at each change of its text (e.g. replaced through its id)
+local time_by_length = function(n)
+  if not (n.preset and n.preset.timed_by_length) then return end
+  local set = function() n.timeout = reading_time(n) end
+  set()
+  n:connect_signal('property::title', set)
+  n:connect_signal('property::message', set)
+end
+
 local closed = naughty.notification_closed_reason
 
 -- Reported as the default action to D-Bus senders (see sendNotificationClosed in naughty/dbus.lua)
@@ -189,6 +207,7 @@ local restack = function(s, position)
 end
 
 local display = function(n)
+  time_by_length(n)
   local s = n.screen or awful.screen.focused()
   local position = n.position or 'top_right'
   local popup = awful.popup({

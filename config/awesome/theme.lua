@@ -4,6 +4,18 @@ local naughty = require('naughty')
 -- Our presets in naughty's mapping, by app name: a theme switch gives them new colors, in place
 local presets = {}
 
+-- Deck's notifications, by app name (see deck/agents, deck/track), stay as long as they take to read (see reading_time in
+-- notifications.lua): more to read than most. Not its critical ones, which stay until dismissed
+for _, appname in ipairs({
+  'agents', 'agents.spawn.started', 'agents.spawn.launched', 'agents.spawn.failed',
+  'github', 'linear', 'local-work', 'merge-queue', 'reviews', 'sentry', 'status',
+}) do
+  for _, urgency in ipairs({ 'low', 'normal' }) do
+    table.insert(require('naughty.dbus').config.mapping,
+      { { appname = appname, urgency = urgency }, { timed_by_length = true } })
+  end
+end
+
 return {
   config = function()
     local colors = loadfile(os.getenv('HOME') .. '/.config/awesome/colors/' .. require('mode').current() .. '.lua')()
