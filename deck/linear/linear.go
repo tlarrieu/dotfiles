@@ -163,7 +163,7 @@ func usersKept(out string, err error) (string, error) {
 	return jq.Lit(all), nil
 }
 
-// Save: fields: a JSON object
+// Save: fields: a JSON object. dueDate: 2027-01-08, null for none
 func Save(ctx context.Context, id, fields string) (string, error) {
 	var f map[string]json.RawMessage
 	var compact bytes.Buffer
@@ -171,7 +171,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 		return "", errors.New("not a JSON object: " + fields)
 	}
 	return JS(ctx, `async () => {
-    const {state, assignee, delegate, project, addLabels = [], removeLabels = [], ...fields} = `+compact.String()+`;
+    const {state, assignee, delegate, project, dueDate, addLabels = [], removeLabels = [], ...fields} = `+compact.String()+`;
     const id = `+jq.Lit(id)+`, now = await issue(id);
     const ref = id => id === undefined ? undefined : id && {id};
     // By id, one's name being any team's, any group's. (issueOf tells names alone)
@@ -184,7 +184,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
     const ids = {add: await Promise.all(addLabels.map(add)),
       remove: has.filter(l => removeLabels.includes(own(l.name))).map(l => l.id)};
     const labels = Object.entries(ids).filter(([, ids]) => ids.length).map(([type, ids]) => ({type, ids}));
-    const args = {issue: {id: now.uuid}, ...fields, state: ref(state), delegate: ref(delegate), project: ref(project),
+    const args = {issue: {id: now.uuid}, ...fields, state: ref(state), delegate: ref(delegate), project: ref(project), dueDate: dueDate && {date: dueDate},
       assignee: ref(assignee === 'me' ? (await whoami()).id : assignee), labels: labels.length ? labels : undefined};
     await ask('UpdateIssue', Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)));
     return now.id;

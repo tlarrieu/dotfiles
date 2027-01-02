@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -411,5 +412,24 @@ func TestRestore(t *testing.T) {
 	}
 	if err := linear.Restore(context.Background(), "INV-1"); err != nil || strings.Join(*calls, "|") != `RestoreIssue {"issue":{"id":"uuid-INV-1"}}` {
 		t.Errorf("%v %q", err, *calls)
+	}
+}
+
+// sameCall: whatever the order of their arguments
+func sameCall(got, want string) bool {
+	tool, args, _ := strings.Cut(got, " ")
+	wanted, wantedArgs, _ := strings.Cut(want, " ")
+	var a, b any
+	return tool == wanted && json.Unmarshal([]byte(args), &a) == nil && json.Unmarshal([]byte(wantedArgs), &b) == nil && reflect.DeepEqual(a, b)
+}
+
+// A due date set, or none
+func TestSaveDue(t *testing.T) {
+	_, calls := world(t)
+	for fields, want := range map[string]string{`{"dueDate":"2027-01-08"}`: `{"date":"2027-01-08"}`, `{"dueDate":null}`: `null`} {
+		*calls = nil
+		if _, err := linear.Save(context.Background(), "INV-1", fields); err != nil || !sameCall(strings.Join(*calls, "|"), `UpdateIssue {"issue":{"id":"uuid-INV-1"},"dueDate":`+want+`}`) {
+			t.Errorf("%v %q", err, *calls)
+		}
 	}
 }

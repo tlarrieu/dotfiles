@@ -65,11 +65,11 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.handled(r)
 	case r.Head != nil:
 		return m.editSpace(k, r)
-	case r.Ticket != nil && r.Ticket.Trashed() && strings.Contains("aplP", k):
+	case r.Ticket != nil && r.Ticket.Trashed() && strings.Contains("aplPD", k):
 		m.say("%s: deleted, s restores it", r.Label())
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
-			"l": m.labels, "P": m.moveTicket, " ": m.acknowledgeTalk}[k]; f != nil {
+			"l": m.labels, "P": m.moveTicket, "D": m.setDue, " ": m.acknowledgeTalk}[k]; f != nil {
 			return f(r)
 		}
 	case r.Issue != nil && k == "s":
@@ -272,7 +272,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			}
 			return m.submitReview(r)
 		}
-	case "s", "a", "p", "l", "P", "e", "b", " ":
+	case "s", "a", "p", "l", "P", "D", "e", "b", " ":
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.edit(k, r)
 		}

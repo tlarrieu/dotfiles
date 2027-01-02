@@ -21,7 +21,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// The projects' view's edits, keys s p a l P, on a ticket, each saved
+// The projects' view's edits, keys s p a l P D, on a ticket, each saved
 // through linear_save, but P on a project (linear_save_project). The trackers asked again: linear-projects for one ticket
 // (--ticket), linear-issues whole (what's mine changes)
 
@@ -241,6 +241,33 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 		})
 	}).FixedChoices()
 	m.picker.Sel = sel
+	return nil
+}
+
+// D: its due date, picked in a calendar
+func (m *model) setDue(r *board.Row) tea.Cmd {
+	now := r.Ticket.Due
+	save := func(day time.Time) tea.Cmd {
+		var due any // none: null
+		if !day.IsZero() {
+			due = day.Format("2006-01-02")
+		}
+		return m.saveLinear(r, map[string]any{"dueDate": due}, func(r *board.Row) { r.Ticket.Due = day })
+	}
+	from := now
+	if now.IsZero() {
+		from = m.now
+	}
+	m.picker = ui.NewCalendar(headed("due date of ", rowRef(r)), m.now, from, func(day time.Time) tea.Cmd {
+		if !now.IsZero() && ui.DaysTo(now, day) == 0 {
+			return nil
+		}
+		return save(day)
+	})
+	m.picker.About = rowKey(r)
+	if !now.IsZero() {
+		m.picker.Cal.None = func() tea.Cmd { return save(time.Time{}) }
+	}
 	return nil
 }
 

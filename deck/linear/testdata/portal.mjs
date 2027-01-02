@@ -138,7 +138,8 @@ const linear = (db, calls) => {
       return { page, users: some.map(u => pick("User", u, a.select)) };
     },
     UpdateIssue(a) {
-      only(a, "issue", "title", "description", "priority", "state", "assignee", "delegate", "project", "labels");
+      only(a, "issue", "title", "description", "priority", "state", "assignee", "delegate", "project", "labels", "dueDate");
+      if (a.dueDate && !a.dueDate.date) fail("dueDate");
       calls.push(["UpdateIssue", a]);
       return {};
     },

@@ -41,8 +41,8 @@ func TestCalendarKeys(t *testing.T) {
 		"k k h h h h h": "Mon 28 Dec",
 		"L":             "Mon 15 Feb",
 		"j j L":         "Fri 26 Feb", // 29 Jan: the 28th, a Sunday
-		"L L t":         "Fri 1 Jan",
-		"k k h h t":     "Fri 1 Jan",
+		"L L t":         "Mon 28 Dec",
+		"k k h h t":     "Mon 28 Dec",
 		"3 w /":         "Fri 15 Jan", // no keys
 	} {
 		m, _ := calendarModel(t)

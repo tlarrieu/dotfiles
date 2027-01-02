@@ -36,7 +36,7 @@ var keyRows = []struct {
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
 			{"p", "verify, agent pushes"}, {"O", "open merge queue"}}, nil},
 		{"Linear", [][2]string{{"s", "status, delete"}, {"p", "priority"},
-			{"a", "assignee, project's lead"}, {"l", "labels"}, {"P", "move to a project"}, {"v", "project's status update"},
+			{"a", "assignee, project's lead"}, {"l", "labels"}, {"P", "move to a project"}, {"D", "due date"}, {"v", "project's status update"},
 			{"gp", "pin projects (anywhere)"}}, nil},
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},

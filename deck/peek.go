@@ -471,7 +471,7 @@ func (m *model) peekDialogKey(msg tea.KeyMsg) (cmd tea.Cmd) {
 // (inPeek): the list's own selection is what an edit keeps. ok: a key that acts
 func (m *model) peekAct(p *peek, k string) (cmd tea.Cmd, ok bool) {
 	listed := slices.Contains([]string{"e", "b", "f", "x"}, k) // what's archived, or has an agent: rows
-	if !listed && !slices.Contains([]string{"s", "a", "p", "l", "P", "v", " "}, k) {
+	if !listed && !slices.Contains([]string{"s", "a", "p", "l", "P", "D", "v", " "}, k) {
 		return nil, false
 	}
 	r := m.peekRow(p)
@@ -514,7 +514,7 @@ func (m *model) peekHeaded(p *peek) bool {
 func (m *model) peekHints(r *board.Row) [][2]string {
 	switch {
 	case r.Ticket != nil:
-		return [][2]string{{"s", "status"}, {"a", "assign"}, {"p", "priority"}, {"l", "labels"}, {"P", "project"}}
+		return [][2]string{{"s", "status"}, {"a", "assign"}, {"p", "priority"}, {"l", "labels"}, {"P", "project"}, {"D", "due date"}}
 	case r.Issue != nil:
 		return [][2]string{{"s", "status"}, {"a", "assign"}}
 	case r.Group == board.Review:

@@ -11,12 +11,13 @@ import (
 )
 
 // calendar: a picker of a working day, from today on: a month, a cursor on a
-// day. h j k l, H L (a month), t (this Friday) move it.
+// day. h j k l, H L (a month), t (today) move it.
 type calendar struct {
 	now   time.Time
 	Day   time.Time // the cursor's, at midnight
 	pick  func(day time.Time) tea.Cmd
-	After int // the first day to pick, days from today
+	None  func() tea.Cmd // backspace: no day; nil: one it is
+	After int            // the first day to pick, days from today
 	// Where the days were drawn last, in the box: the first one's line and
 	// column
 	top, left int
@@ -83,6 +84,10 @@ func (c *calendar) key(msg tea.KeyMsg) Outcome {
 		return Outcome{Closed: true}
 	case "enter":
 		return c.pickDay(c.Day)
+	case "backspace":
+		if c.None != nil {
+			return Outcome{Closed: true, Do: c.None}
+		}
 	case "left", "h":
 		c.To(DayOf(c.Day, -1), -1)
 	case "right", "l":
@@ -98,7 +103,7 @@ func (c *calendar) key(msg tea.KeyMsg) Outcome {
 	case "pgdown", "L":
 		c.month(1)
 	case "t":
-		c.To(Friday(c.now), 1)
+		c.To(c.now, 1)
 	}
 	return Outcome{}
 }
@@ -150,8 +155,12 @@ func (p *Picker) viewCalendar(width int) string {
 		}
 		lines = append(lines, line)
 	}
+	keys := [][2]string{{"h/l", "day"}, {"j/k", "week"}, {"H/L", "month"}, {"t", "today"}}
+	if c.None != nil {
+		keys = append(keys, [2]string{"⌫", "none"})
+	}
 	told := c.Day.Format("Mon 2 Jan") + theme.Dim.Render(" · "+inDays(DaysTo(c.now, c.Day)))
-	lines = append(lines, "", center(told), "", center(KeyHints([][2]string{{"h/l", "day"}, {"j/k", "week"}, {"H/L", "month"}, {"t", "this Friday"}}, inner)), "")
+	lines = append(lines, "", center(told), "", center(KeyHints(keys, inner)), "")
 	var out []string
 	for _, l := range lines {
 		out = append(out, Shade(Pad(" "+Cut(l, inner), inner+2), inner+2, theme.Prompt))
