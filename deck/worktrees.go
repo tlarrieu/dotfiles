@@ -42,7 +42,10 @@ type (
 		dir  string
 		size int64
 	}
-	poolDoneMsg struct{ note, err string }
+	poolDoneMsg struct {
+		note, err string
+		said      bool // as doneMsg's
+	}
 )
 
 func (m *model) openPool() tea.Cmd {
@@ -83,6 +86,8 @@ func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 		m.poolDoing = ""
 		if msg.err != "" {
 			m.failed("%s", msg.err)
+		} else if msg.said {
+			m.say("%s", msg.note)
 		} else {
 			m.told("%s", msg.note)
 		}
@@ -157,7 +162,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 				if err := lifecycle.Recreate(r.root, r.N); err != nil {
 					return poolDoneMsg{err: "Not recreated: " + err.Error()}
 				}
-				return poolDoneMsg{note: "Recreated " + name}
+				return poolDoneMsg{note: "Recreated " + name, said: true}
 			}
 		}
 		if r.State == "missing" || r.State == "idle" {
@@ -181,7 +186,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 					if err := lifecycle.Remove(r.root, r.N); err != nil {
 						return poolDoneMsg{err: "Not removed: " + err.Error()}
 					}
-					return poolDoneMsg{note: "Removed " + name}
+					return poolDoneMsg{note: "Removed " + name, said: true}
 				}
 			}}
 	case "w":

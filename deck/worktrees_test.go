@@ -60,8 +60,8 @@ func TestPoolActionClosed(t *testing.T) {
 		t.Errorf("reopened: another one started (%q)", m.note)
 	}
 	press(m, "esc")
-	m.Update(poolDoneMsg{note: "Recreated api's slot 2"})
-	if m.poolDoing != "" || s.last(s.told) != "Recreated api's slot 2" {
-		t.Errorf("over, closed: doing %q, told %q", m.poolDoing, s.last(s.told))
+	m.Update(poolDoneMsg{note: "Recreated api's slot 2", said: true})
+	if m.poolDoing != "" || m.note != "Recreated api's slot 2" || len(s.told) > 0 {
+		t.Errorf("over, closed: doing %q, said %q, told %q", m.poolDoing, m.note, s.told)
 	}
 }

@@ -88,7 +88,7 @@ func TestPushWork(t *testing.T) {
 		t.Errorf("pushed: %q", got)
 	}
 	sent, _ := json.Marshal(p)
-	if s.lastOf("work_push") != "work_push /c/web "+string(sent) || s.last(s.reran) != "local-work" || !strings.Contains(s.last(s.told), "1 commit pushed to") {
+	if s.lastOf("work_push") != "work_push /c/web "+string(sent) || s.last(s.reran) != "local-work" || len(s.told) > 0 {
 		t.Errorf("ran %q, reran %q, told %q", s.lastOf("work_push"), s.reran, s.told)
 	}
 }

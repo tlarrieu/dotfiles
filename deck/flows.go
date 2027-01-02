@@ -72,16 +72,16 @@ type ask struct {
 }
 
 type (
-	// doneMsg: an operation over; what it came to ("": seen on the board
-	// already), trackers to rerun.
+	// doneMsg: an operation over; what it came to, in a notification ("": seen
+	// on the board already, as most I ask for are), trackers to rerun.
 	doneMsg struct {
-		note    string
-		failed  bool
-		nothing bool // nothing to do, said, not told
-		undo    func()
-		back    func() tea.Cmd // failed: after undo, what's built in taken back
-		saved   func()         // once it didn't fail
-		rerun   []string
+		note   string
+		failed bool
+		said   bool // in the bottom line, no notification
+		undo   func()
+		back   func() tea.Cmd // failed: after undo, what's built in taken back
+		saved  func()         // once it didn't fail
+		rerun  []string
 		// The row it was about: refreshed alone at once, marked until its
 		// rerun ends.
 		key  string
@@ -334,7 +334,7 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 		case err != nil:
 			return doneMsg{note: pr + ": not added to the merge queue: " + err.Error(), failed: true, undo: undo}
 		case queue == "in":
-			return doneMsg{note: pr + " left the merge queue", rerun: rerun, edit: edit, shown: true, held: true}
+			return doneMsg{rerun: rerun, edit: edit, shown: true, held: true}
 		}
 		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: rerun, edit: edit, shown: true, held: true}
 	})
@@ -469,7 +469,7 @@ func (m *model) adopt(r *board.Row) tea.Cmd {
 			if _, err := m.sh("agent_adopt", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " not taken over: " + err.Error(), failed: true}
 			}
-			return doneMsg{note: "The agent on " + name + " is deck's now"}
+			return doneMsg{}
 		})
 	}}
 	return nil
@@ -498,7 +498,7 @@ func (m *model) restart(r *board.Row) tea.Cmd {
 			if _, err := m.sh("agent_restart", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " not restarted: " + err.Error(), failed: true}
 			}
-			return doneMsg{note: "Restarted the agent on " + name}
+			return doneMsg{note: "Restarted the agent on " + name, said: true}
 		})
 	}}
 	return nil
@@ -820,7 +820,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 				return m.askCost(m.selected())
 			}
 			if value != "" {
-				return m.setAgent(a.session, what, value, value)
+				return m.setAgent(a.session, what, value)
 			}
 			return m.settle(m.selected(), what)
 		}

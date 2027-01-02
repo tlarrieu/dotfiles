@@ -31,9 +31,10 @@ func TestSettle(t *testing.T) {
 	if m.picker == nil || len(m.picker.Items) != 2 || !m.picker.Items[0].Checked || m.picker.Items[1].Checked {
 		t.Fatalf("models: %+v", m.picker)
 	}
+	said := len(s.told)
 	press(m, "2")
-	if got := s.last(s.called); got != "agent_set 1 model sonnet" || !strings.Contains(s.last(s.told), "Its model: Sonnet") {
-		t.Errorf("picked: %q, said %q", got, s.last(s.told))
+	if got := s.last(s.called); got != "agent_set 1 model sonnet" || len(s.told) != said {
+		t.Errorf("picked: %q, said %q", got, s.told[said:])
 	}
 	press(m, "E")
 	if m.picker == nil || len(m.picker.Items) != 3 || !m.picker.Items[2].Checked || m.picker.Sel != 2 {
@@ -49,7 +50,7 @@ func TestSettle(t *testing.T) {
 		t.Fatalf("modes: %+v", m.picker)
 	}
 	press(m, "4")
-	if s.last(s.called) != "agent_set 1 mode auto" || !strings.Contains(s.last(s.failed), "auto mode unavailable") {
+	if s.last(s.called) != "agent_set 1 mode auto" || !strings.Contains(s.last(s.failed), "Mode not changed: auto mode unavailable") {
 		t.Errorf("refused: %q, said %q", s.last(s.called), s.last(s.failed))
 	}
 	delete(s.replies, "agent_set")

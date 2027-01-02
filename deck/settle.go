@@ -157,19 +157,20 @@ func (m *model) gotSettle(msg settleMsg) {
 		if len(chosen) == 0 {
 			return nil
 		}
-		return m.setAgent(msg.session, msg.what, chosen[0].Value, chosen[0].Label)
+		return m.setAgent(msg.session, msg.what, chosen[0].Value)
 	}).FixedChoices()
 	m.picker.Sel = max(slices.IndexFunc(items, func(i ui.PickItem) bool { return i.Checked }), 0) // on what it's on
 }
 
-// setAgent: session's what set to value, told as name
-func (m *model) setAgent(session, what, value, name string) tea.Cmd {
+// setAgent: session's what set to value. Only a refusal is told: the bottom
+// line shows what it's on
+func (m *model) setAgent(session, what, value string) tea.Cmd {
 	sh := m.sh
 	return func() tea.Msg {
 		if _, err := sh("agent_set", session, what, value); err != nil {
-			return doneMsg{note: "Its " + what + " not changed: " + err.Error(), failed: true}
+			return doneMsg{note: strings.ToUpper(what[:1]) + what[1:] + " not changed: " + err.Error(), failed: true}
 		}
-		return doneMsg{note: "Its " + what + ": " + name}
+		return doneMsg{}
 	}
 }
 
@@ -180,7 +181,7 @@ func (m *model) nextMode(session string) tea.Cmd {
 	}
 	at := slices.IndexFunc(agentModes[:modesCycled], func(i ui.PickItem) bool { return i.Value == l.mode })
 	next := agentModes[(at+1)%modesCycled]
-	return m.setAgent(session, "mode", next.Value, next.Label)
+	return m.setAgent(session, "mode", next.Value)
 }
 
 type runningMsg map[string]wire.Info

@@ -122,6 +122,6 @@ func (m *model) pushNow(r *board.Row, dir string, p work.Push) tea.Cmd {
 		if _, err := sh("work_push", dir, string(data)); err != nil {
 			return doneMsg{note: p.Branch + ": not pushed: " + err.Error(), failed: true, undo: func() { undo(); counted(was) }}
 		}
-		return doneMsg{note: ui.Plural(len(p.Commits), "commit") + " pushed to " + p.To, saved: saved, rerun: []string{"local-work"}, edit: edit, shown: true}
+		return doneMsg{saved: saved, rerun: []string{"local-work"}, edit: edit, shown: true}
 	})
 }

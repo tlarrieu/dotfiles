@@ -863,12 +863,9 @@ func TestRequestReviews(t *testing.T) {
 	if got := s.last(s.called); got != "github_request_reviews acme/api 4127 team:platform,user:zoe user:bob" {
 		t.Fatalf("not requested: %q", s.called)
 	}
-	if got := s.last(s.told); !strings.HasSuffix(got, "#4127: review requested from Platform, Zoé Far") { // those added alone
-		t.Errorf("note %q", got)
-	}
 	press(m, "a", "down", "down", "tab", "enter")
-	if got := s.last(s.told); !strings.HasSuffix(got, "#4127: review no longer requested from Bob") {
-		t.Errorf("one removed: note %q", got)
+	if !strings.HasSuffix(s.last(s.called), " user:bob") || len(s.told) > 0 { // on its Overview tab already
+		t.Errorf("one removed: %q, told %q", s.last(s.called), s.told)
 	}
 	n := len(s.called)
 	press(m, "a", "enter")
@@ -1290,26 +1287,14 @@ func TestAcknowledge(t *testing.T) {
 	s.replies["github_acknowledge"] = "acknowledged 2"
 	press(m, " ")
 	if !strings.HasPrefix(s.last(s.called), "github_acknowledge acme/api 4127 ") || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
-		!strings.Contains(s.last(s.told), "2 comments acknowledged") {
-		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
-	}
-	s.replies["github_acknowledge"] = "acknowledged 1 1"
-	m.selected().Threads = 1 // said since
-	press(m, " ")
-	if !strings.Contains(s.last(s.told), "1 comment, 1 thread acknowledged") {
-		t.Errorf("a comment and a thread: said %q", s.last(s.told))
-	}
-	s.replies["github_acknowledge"] = "acknowledged 0 2"
-	m.selected().Threads = 2
-	press(m, " ")
-	if !strings.Contains(s.last(s.told), ": 2 threads acknowledged") {
-		t.Errorf("threads alone: said %q", s.last(s.told))
+		len(s.told) > 0 || m.note != "" {
+		t.Fatalf("called %q, reran %q, told %q, said %q", s.called, s.reran, s.told, m.note)
 	}
 	s.replies["github_acknowledge"] = "unacknowledged 1"
 	pick(t, m, "#4120")
 	press(m, " ")
-	if s.last(s.reran) != "review-queue" || !strings.Contains(s.last(s.told), "1 acknowledgement undone") {
-		t.Fatalf("reran %q, said %q", s.reran, s.last(s.told))
+	if s.last(s.reran) != "review-queue" || len(s.told) > 0 || m.note != "" {
+		t.Fatalf("reran %q, told %q, said %q", s.reran, s.told, m.note)
 	}
 	n := len(s.reran)
 	s.replies["github_acknowledge"] = ""
@@ -1359,8 +1344,8 @@ func TestAcknowledgeAtOnce(t *testing.T) {
 	is("open again", open, news)
 	drain(m, cmd)
 	is("open again, told", open, news)
-	if s.times("github_acknowledge") != n || !strings.Contains(s.last(s.told), "3 acknowledgements undone") {
-		t.Errorf("called %q, told %q", s.called, s.last(s.told))
+	if s.times("github_acknowledge") != n || len(s.told) > 0 {
+		t.Errorf("called %q, told %q", s.called, s.told)
 	}
 }
 
@@ -1396,8 +1381,8 @@ func TestAcknowledgeTalk(t *testing.T) {
 	r.Ticket.Type, r.Ticket.Talk = "completed", "c9"
 	press(m, " ")
 	if s.last(s.called) != "linear_acknowledge INV-31 c9" || s.last(s.reran) != "linear-issues" ||
-		!strings.Contains(s.last(s.told), "INV-31: acknowledged") {
-		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
+		len(s.told) > 0 {
+		t.Fatalf("called %q, reran %q, told %q", s.called, s.reran, s.told)
 	}
 	for _, r := range m.rows {
 		if r.Key == "linear:INV-31" && (r.Ticket.Talk != "" || !closedTicket(r)) {
@@ -1638,9 +1623,14 @@ func TestDeleteBackup(t *testing.T) {
 	if r = m.selected(); r.Title != "tl/backup (deleted)" || r.Tip != "" {
 		t.Errorf("not at once: %+v", r)
 	}
-	msgsOf(cmd)
+	for _, msg := range msgsOf(cmd) {
+		m.Update(msg)
+	}
 	if got := s.lastOf("work_delete_branch"); got != "work_delete_branch /c/api tl/backup 0123456789abcdef" {
 		t.Errorf("ran %q", got)
+	}
+	if !strings.Contains(m.note, "git branch tl/backup 0123456789ab brings it back") || len(s.told) > 0 {
+		t.Errorf("deleted: said %q, told %q", m.note, s.told)
 	}
 }
 

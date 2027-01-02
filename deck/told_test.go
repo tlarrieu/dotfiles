@@ -20,7 +20,7 @@ func TestTold(t *testing.T) {
 	if len(s.told) != 1 || s.told[0] != "#1: approved" || len(s.failed) != 2 || strings.Contains(s.failed[0], "\x1b") || m.note != "" {
 		t.Errorf("told %q, failed %q, said %q", s.told, s.failed, m.note)
 	}
-	m.Update(doneMsg{note: "nothing to acknowledge", nothing: true})
+	m.Update(doneMsg{note: "nothing to acknowledge", said: true})
 	if m.note != "nothing to acknowledge" || len(s.told) != 1 {
 		t.Errorf("said %q, told %q", m.note, s.told)
 	}

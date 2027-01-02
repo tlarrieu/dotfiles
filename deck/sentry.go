@@ -67,14 +67,14 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 		if to.Note == "assigned" {
 			return nil
 		}
-		id, name, done := to.Value, to.Label, to.Label+"'s now"
+		id, name := to.Value, to.Label
 		switch to.Value {
 		case noOne:
-			id, name, done = "", "", "no one's now"
+			id, name = "", ""
 		case "me":
-			id, name, done = ids["me"], "me", "yours now"
+			id, name = ids["me"], "me"
 		}
-		return m.saveIssue(r, done, map[string]any{"assignedTo": id}, func(r *board.Row) { r.Issue.Assignee = name })
+		return m.saveIssue(r, map[string]any{"assignedTo": id}, func(r *board.Row) { r.Issue.Assignee = name })
 	})
 	if now == "me" && len(items) > 1 { // mine: No one, to let it go
 		m.picker.Sel = 1
@@ -83,9 +83,9 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 
 // saveIssue: the issue's fields updated, then edit on its row at once, until
 // sentry-issues lists it again
-func (m *model) saveIssue(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
+func (m *model) saveIssue(r *board.Row, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
-	return m.change(r, r.Issue.Short, done, "not saved", []string{"sentry-issues"}, edit, "sentry_update", r.Issue.ID, string(data))
+	return m.change(r, r.Issue.Short, "not saved", []string{"sentry-issues"}, edit, "sentry_update", r.Issue.ID, string(data))
 }
 
 // setIssueStatus: s: resolved, in the next release, or archived (Sentry's
@@ -93,23 +93,22 @@ func (m *model) saveIssue(r *board.Row, done string, fields map[string]any, edit
 // unresolved issues again
 func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 	type status struct {
-		label, glyph, done string
-		fields             map[string]any
+		label, glyph string
+		fields       map[string]any
 	}
 	statuses := []status{
-		{"Resolve", theme.Green.Render(gTicketDone + " "), "resolved", map[string]any{"status": "resolved"}},
-		{"Resolve in the next release", theme.Green.Render(glyphs.Deploying + " "), "resolved in the next release",
+		{"Resolve", theme.Green.Render(gTicketDone + " "), map[string]any{"status": "resolved"}},
+		{"Resolve in the next release", theme.Green.Render(glyphs.Deploying + " "),
 			map[string]any{"status": "resolvedInNextRelease"}},
-		{"Archive until it escalates", theme.Dim.Render(glyphs.Archive + " "), "archived until it escalates",
+		{"Archive until it escalates", theme.Dim.Render(glyphs.Archive + " "),
 			map[string]any{"status": "ignored", "substatus": "archived_until_escalating"}},
 	}
 	// Until it happens n times more (Sentry's counts)
 	for _, n := range []int{10, 100, 1000} {
 		statuses = append(statuses, status{fmt.Sprintf("Archive until it happens %d more times", n), theme.Dim.Render(glyphs.Archive + " "),
-			fmt.Sprintf("archived until it happens %d more times", n),
 			map[string]any{"status": "ignored", "substatus": "archived_until_condition_met", "statusDetails": map[string]any{"ignoreCount": n}}})
 	}
-	statuses = append(statuses, status{"Archive forever", theme.Dim.Render(glyphs.Archive + " "), "archived for good",
+	statuses = append(statuses, status{"Archive forever", theme.Dim.Render(glyphs.Archive + " "),
 		map[string]any{"status": "ignored", "substatus": "archived_forever"}})
 	var items []ui.PickItem
 	byLabel := map[string]status{}
@@ -119,7 +118,7 @@ func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 	}
 	m.picker = newPicker(r, headed("status on ", r.Issue.Short), items, false, func(chosen []ui.PickItem) tea.Cmd {
 		st := byLabel[chosen[0].Label]
-		return m.saveIssue(r, st.done, st.fields, func(r *board.Row) { r.Faded = true })
+		return m.saveIssue(r, st.fields, func(r *board.Row) { r.Faded = true })
 	}).FixedChoices()
 	return nil
 }

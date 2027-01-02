@@ -2,10 +2,8 @@ package main
 
 import (
 	"deck/pullrequest"
-	"deck/ui"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"deck/board"
@@ -19,7 +17,7 @@ import (
 // mention first, alone. Shown at once, taken back should it fail.
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	if r.Asks() {
-		return m.change(r, prName(r), "mention acknowledged", "mention not acknowledged", []string{"review-queue"},
+		return m.change(r, prName(r), "mention not acknowledged", []string{"review-queue"},
 			func(r *board.Row) { r.Answered = true }, "github_acknowledge_mention", r.Mention)
 	}
 	d := m.details[detailKey(r)]
@@ -56,28 +54,10 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 			}
 			return doneMsg{note: pr + ": " + what + ": " + err.Error(), failed: true, undo: undo, touched: touched}
 		}
-		f := strings.Fields(out)
-		count := func(i int) int {
-			if i >= len(f) {
-				return 0
-			}
-			n, _ := strconv.Atoi(f[i])
-			return n
+		if f := strings.Fields(out); len(f) > 0 && (f[0] == "acknowledged" || f[0] == "unacknowledged") {
+			return doneMsg{rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
 		}
-		switch {
-		case len(f) > 0 && f[0] == "acknowledged":
-			var said []string
-			if n := count(1); n > 0 {
-				said = append(said, ui.Plural(n, "comment"))
-			}
-			if n := count(2); n > 0 {
-				said = append(said, ui.Plural(n, "thread"))
-			}
-			return doneMsg{note: pr + ": " + strings.Join(said, ", ") + " acknowledged", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
-		case len(f) > 0 && f[0] == "unacknowledged":
-			return doneMsg{note: pr + ": " + ui.Plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
-		}
-		msg := doneMsg{note: pr + ": nothing to acknowledge", nothing: true, touched: touched}
+		msg := doneMsg{note: pr + ": nothing to acknowledge", said: true, touched: touched}
 		if edit != nil { // its row was behind
 			msg.edit, msg.shown, msg.rerun = edit, true, []string{tracker}
 		}
@@ -165,7 +145,7 @@ func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 				return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true, undo: undo, touched: touched}
 			}
 		}
-		return doneMsg{note: id + ": acknowledged", rerun: []string{"linear-issues"}, edit: edit, shown: true, touched: touched}
+		return doneMsg{rerun: []string{"linear-issues"}, edit: edit, shown: true, touched: touched}
 	})
 }
 
@@ -190,7 +170,7 @@ func (m *model) unacknowledgeTalk(r *board.Row, d *ticketDetail) tea.Cmd {
 		if _, err := m.sh("linear_unacknowledge", args...); err != nil {
 			return doneMsg{note: id + ": still acknowledged: " + err.Error(), failed: true, undo: was, touched: touched}
 		}
-		return doneMsg{note: id + ": acknowledgement undone", rerun: []string{"linear-issues"}, edit: func(*board.Row) {}, touched: touched}
+		return doneMsg{rerun: []string{"linear-issues"}, edit: func(*board.Row) {}, touched: touched}
 	})
 }
 

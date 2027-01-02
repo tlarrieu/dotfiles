@@ -432,16 +432,16 @@ func (m *model) openLeads(r *board.Row, lines []string) {
 	m.picker = newPicker(r, headed("lead on ", rowRef(r)), memberItems(lines, r.Head.Lead, false), false, func(chosen []ui.PickItem) tea.Cmd {
 		to := chosen[0]
 		var lead any = to.Value // an id, "me"; No one: null
-		name, done := to.Label, "led by "+to.Label+" now"
+		name := to.Label
 		switch {
 		case to.Note == "assigned":
 			return nil
 		case to.Value == noOne:
-			lead, name, done = nil, "", "no lead now"
+			lead, name = nil, ""
 		case to.Value == "me":
-			name, done = "me", "led by me now"
+			name = "me"
 		}
-		return m.saveLinear(r, done, map[string]any{"lead": lead}, func(r *board.Row) { r.Head.Lead = name })
+		return m.saveLinear(r, map[string]any{"lead": lead}, func(r *board.Row) { r.Head.Lead = name })
 	})
 }
 
@@ -469,12 +469,12 @@ func (m *model) openProjectLabels(r *board.Row, lines []string) {
 	}
 	m.picker = newPicker(r, headed("labels on ", rowRef(r)), items, true, func(chosen []ui.PickItem) tea.Cmd {
 		now := map[string]bool{}
-		var keep, add, ids, remove []string
+		var keep, ids, remove []string
 		for _, it := range chosen {
 			now[it.Label] = true
 			keep = append(keep, it.Label)
 			if !had[it.Label] {
-				add, ids = append(add, it.Label), append(ids, it.Value)
+				ids = append(ids, it.Value)
 			}
 		}
 		for _, l := range d.Project.Labels {
@@ -482,7 +482,7 @@ func (m *model) openProjectLabels(r *board.Row, lines []string) {
 				remove = append(remove, l)
 			}
 		}
-		if len(add) == 0 && len(remove) == 0 {
+		if len(ids) == 0 && len(remove) == 0 {
 			return nil
 		}
 		fields := map[string]any{}
@@ -492,7 +492,7 @@ func (m *model) openProjectLabels(r *board.Row, lines []string) {
 		if len(remove) > 0 {
 			fields["removeLabels"] = remove
 		}
-		return m.saveLinear(r, labelNote(add, remove), fields, func(r *board.Row) {
+		return m.saveLinear(r, fields, func(r *board.Row) {
 			if d := m.projects[r.Key]; d != nil {
 				d.Project.Labels = keep
 			}
@@ -559,7 +559,7 @@ func (m *model) updateProject(r *board.Row) tea.Cmd {
 					return doneMsg{note: what + ": update not posted (v again: back to it): " + whyOf(out, err), failed: true,
 						undo: func() { unedit(); m.leave(key, leftText{text: text}) }}
 				}
-				return doneMsg{note: what + ": update posted", rerun: commentTrackers(r), edit: edit, shown: true}
+				return doneMsg{rerun: commentTrackers(r), edit: edit, shown: true}
 			})
 		})
 		m.ask.lead = theme.Dim.Render(lower(chosen[0].Label) + ", status update on ")

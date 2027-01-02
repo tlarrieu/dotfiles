@@ -902,7 +902,7 @@ func (m *model) gotDone(msg doneMsg) tea.Cmd {
 	}
 	if msg.failed {
 		m.failed("%s", msg.note)
-	} else if msg.nothing {
+	} else if msg.said {
 		m.say("%s", msg.note)
 	} else if msg.note != "" {
 		m.told("%s", msg.note)

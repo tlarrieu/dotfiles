@@ -103,9 +103,16 @@ func (m *model) deleteBranch(r *board.Row) tea.Cmd {
 	back := "git branch " + branch + " " + tip[:min(12, len(tip))]
 	m.confirm = &confirm{about: syncKey(r), title: headed("delete branch ", branch), lines: append(lines, "To bring it back: "+back), yes: "Delete it",
 		onYes: func() tea.Cmd {
-			return m.change(r, branch, "deleted ("+back+" brings it back)", "not deleted", []string{"local-work"}, func(r *board.Row) {
+			edit := func(r *board.Row) {
 				r.Title, r.Tip, r.Redone, r.Ahead, r.Unpushed, r.NeedsMe, r.Faded = branch+" (deleted)", "", false, 0, false, false, true
-			}, "work_delete_branch", r.Home, branch, tip)
+			}
+			undo := m.editNow(syncKey(r), edit)
+			return m.workOn(r, func() tea.Msg {
+				if _, err := m.sh("work_delete_branch", r.Home, branch, tip); err != nil {
+					return doneMsg{note: branch + ": not deleted: " + err.Error(), failed: true, undo: undo}
+				}
+				return doneMsg{note: branch + ": deleted (" + back + " brings it back)", said: true, rerun: []string{"local-work"}, edit: edit, shown: true}
+			})
 		}}
 	return nil
 }

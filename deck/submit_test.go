@@ -49,8 +49,8 @@ func TestSubmitReview(t *testing.T) {
 	}
 	press(m, "enter")
 	if s.last(s.called) != "github_submit_review acme/api 4120 APPROVE LGTM " || s.last(s.reran) != "review-queue" ||
-		s.last(s.told) != "#4120: approved" {
-		t.Errorf("not submitted: %q %q %q", s.called, s.reran, s.last(s.told))
+		len(s.told) > 0 {
+		t.Errorf("not submitted: %q %q, told %q", s.called, s.reran, s.told)
 	}
 }
 
@@ -78,8 +78,8 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.Title))
 	}
 	press(m, "enter", "enter")
-	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE  " || s.last(s.told) != "#4120: approved" {
-		t.Fatalf("approving, no summary: %q, said %q", s.last(s.called), s.last(s.told))
+	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE  " || len(s.told) > 0 {
+		t.Fatalf("approving, no summary: %q, told %q", s.last(s.called), s.told)
 	}
 	press(m, "v")
 	press(m, "j", "j", "enter")
@@ -129,8 +129,8 @@ func TestDiscardReview(t *testing.T) {
 	press(m, "v")
 	press(m, "j", "j", "j", "enter", "y")
 	if s.last(s.called) != "github_discard_review acme/api 4120" || s.last(s.reran) != "review-queue" ||
-		s.last(s.told) != "#4120: my pending review discarded" {
-		t.Errorf("not discarded: %q %q %q", s.called, s.reran, s.last(s.told))
+		len(s.told) > 0 {
+		t.Errorf("not discarded: %q %q, told %q", s.called, s.reran, s.told)
 	}
 }
 

@@ -18,12 +18,12 @@ import (
 
 // verdicts: GitHub's event for each.
 var verdicts = []struct {
-	label, event, done string
-	glyph              string
+	label, event string
+	glyph        string
 }{
-	{"Approve", "APPROVE", "approved", theme.Dim.Render(glyphs.Approved + " ")},
-	{"Request changes", "REQUEST_CHANGES", "changes requested", theme.Dim.Render(glyphs.Changes + " ")},
-	{"Comment", "COMMENT", "commented", theme.Dim.Render(glyphs.Comment + " ")},
+	{"Approve", "APPROVE", theme.Dim.Render(glyphs.Approved + " ")},
+	{"Request changes", "REQUEST_CHANGES", theme.Dim.Render(glyphs.Changes + " ")},
+	{"Comment", "COMMENT", theme.Dim.Render(glyphs.Comment + " ")},
 }
 
 const discard = "discard"
@@ -112,12 +112,7 @@ func reviewKey(pr *board.Row) string { return "review\x00" + pr.Key }
 
 // postReview: not taken: its summary kept, back in the next box.
 func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
-	number, repo, done := itoa(pr.Number), pr.Repo, ""
-	for _, v := range verdicts {
-		if v.event == event {
-			done = v.done
-		}
-	}
+	number, repo := itoa(pr.Number), pr.Repo
 	tracker := reviewTracker(pr)
 	unsent := func() {
 		m.leave(reviewKey(pr), leftText{text: text})
@@ -143,7 +138,7 @@ func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
 		if err != nil {
 			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: undo, touched: touched}
 		}
-		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, reviewed: pr.Key, seen: seen, edit: edit, shown: true, touched: touched}
+		return doneMsg{rerun: []string{tracker}, reviewed: pr.Key, seen: seen, edit: edit, shown: true, touched: touched}
 	})
 }
 
@@ -204,7 +199,7 @@ func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 				if err != nil {
 					return doneMsg{note: number + ": review not discarded: " + whyOf(out, err), failed: true, undo: undo, touched: touched}
 				}
-				return doneMsg{note: number + ": my pending review discarded", rerun: []string{tracker}, touched: touched}
+				return doneMsg{rerun: []string{tracker}, touched: touched}
 			})
 		}}
 	return nil

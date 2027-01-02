@@ -144,24 +144,20 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 	}
 	number := strconv.Itoa(r.Number)
 	m.picker = newPicker(r, headed("reviewers on ", rowRef(r)), items, true, func(chosen []ui.PickItem) tea.Cmd {
-		var to, names, added, removed, dropped []string
+		var to, added, removed []string
 		for _, it := range chosen {
 			to = append(to, it.Value)
 			if !slices.Contains(now, it.Value) {
-				added, names = append(added, it.Value), append(names, it.Label)
+				added = append(added, it.Value)
 			}
 		}
 		for _, it := range items {
 			if slices.Contains(now, it.Value) && !slices.Contains(to, it.Value) {
-				removed, dropped = append(removed, it.Value), append(dropped, it.Label)
+				removed = append(removed, it.Value)
 			}
 		}
 		if len(added) == 0 && len(removed) == 0 {
 			return nil
-		}
-		done := "review no longer requested from " + strings.Join(dropped, ", ")
-		if len(names) > 0 {
-			done = "review requested from " + strings.Join(names, ", ")
 		}
 		repo, tracker := r.Repo, reviewTracker(r)
 		touched, undo := m.requestNow(r, items, added, removed)
@@ -169,7 +165,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			if _, err := m.sh("github_request_reviews", repo, number, strings.Join(added, ","), strings.Join(removed, ",")); err != nil {
 				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true, undo: undo, touched: touched}
 			}
-			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, touched: touched}
+			return doneMsg{rerun: []string{tracker}, touched: touched}
 		})
 	})
 }

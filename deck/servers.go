@@ -95,7 +95,7 @@ func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
 		if len(failed) > 0 {
 			return doneMsg{note: mcpDone[do] + " " + ui.Plural(n, "server") + ", not " + strings.Join(failed, ", "), failed: true}
 		}
-		return doneMsg{note: mcpDone[do] + " " + ui.Plural(n, "server")}
+		return doneMsg{note: mcpDone[do] + " " + ui.Plural(n, "server"), said: true}
 	}
 }
 
@@ -108,7 +108,7 @@ func (m *model) doMCP(session, what, name string) tea.Cmd {
 		if _, err := askMCP(sh, session, what, name); err != nil {
 			return doneMsg{note: name + ": " + firstLine(err.Error()), failed: true}
 		}
-		return doneMsg{note: mcpDone[what] + " " + name}
+		return doneMsg{note: mcpDone[what] + " " + name, said: true}
 	}
 }
 

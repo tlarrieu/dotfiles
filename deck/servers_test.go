@@ -53,8 +53,8 @@ func TestServers(t *testing.T) {
 
 	say("/mcp")
 	press(m, "4", "1")
-	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(s.last(s.told), "Turned on old") {
-		t.Errorf("called %q, said %q", s.last(s.called), s.last(s.told))
+	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(m.note, "Turned on old") || len(s.told) > 0 {
+		t.Errorf("called %q, said %q, told %q", s.last(s.called), m.note, s.told)
 	}
 	say("/mcp disable docs")
 	if s.last(s.called) != "agent_mcp 1 disable docs" {
@@ -62,8 +62,8 @@ func TestServers(t *testing.T) {
 	}
 	n := len(s.called)
 	say("/mcp enable all")
-	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(s.last(s.told), "Turned on 1 server") || len(s.called) < n+2 {
-		t.Errorf("all: %q, said %q", s.called[n:], s.last(s.told))
+	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(m.note, "Turned on 1 server") || len(s.called) < n+2 {
+		t.Errorf("all: %q, said %q", s.called[n:], m.note)
 	}
 	say("/mcp eat docs")
 	if !strings.Contains(m.note, "/mcp alone, or") {

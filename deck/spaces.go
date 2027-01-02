@@ -25,17 +25,17 @@ import (
 // through linear_save, but P on a project (linear_save_project). The trackers asked again: linear-projects for one ticket
 // (--ticket), linear-issues whole (what's mine changes)
 
-func (m *model) saveLinear(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
-	return m.saveLinearOr(r, done, fields, edit, nil)
+func (m *model) saveLinear(r *board.Row, fields map[string]any, edit func(*board.Row)) tea.Cmd {
+	return m.saveLinearOr(r, fields, edit, nil)
 }
 
-func (m *model) saveLinearOr(r *board.Row, done string, fields map[string]any, edit func(*board.Row), back func() tea.Cmd) tea.Cmd {
+func (m *model) saveLinearOr(r *board.Row, fields map[string]any, edit func(*board.Row), back func() tea.Cmd) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	if r.Head != nil {
-		return m.changeOr(r, ui.Cut(r.Head.Name, 40), done, "not saved", commentTrackers(r), edit, back, "linear_save_project", r.Head.ID, string(data))
+		return m.changeOr(r, ui.Cut(r.Head.Name, 40), "not saved", commentTrackers(r), edit, back, "linear_save_project", r.Head.ID, string(data))
 	}
 	id := r.Ticket.ID
-	return m.changeOr(r, id, done, "not saved", commentTrackers(r), edit, back, "linear_save", id, string(data))
+	return m.changeOr(r, id, "not saved", commentTrackers(r), edit, back, "linear_save", id, string(data))
 }
 
 // claimTicket: r's ticket, taken, in my list at once, built as linear-issues
@@ -134,7 +134,7 @@ func (m *model) pickStatus(r *board.Row, lines []string, now, field string, face
 		if to.Note == "now" {
 			return nil
 		}
-		return m.saveLinear(r, to.Label+" now", map[string]any{field: to.Value}, func(r *board.Row) { edit(r, to.Label, types[to.Value]) })
+		return m.saveLinear(r, map[string]any{field: to.Value}, func(r *board.Row) { edit(r, to.Label, types[to.Value]) })
 	}).FixedChoices()
 	m.picker.Sel = sel
 }
@@ -167,7 +167,7 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 			return nil
 		}
 		n, _ := strconv.Atoi(to.Value)
-		return m.saveLinear(r, lower(to.Label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
+		return m.saveLinear(r, map[string]any{"priority": n}, func(r *board.Row) {
 			if r.Head != nil {
 				r.Head.Priority = n
 				return
@@ -249,15 +249,15 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 			return nil // as it is
 		}
 		if id, ok := strings.CutPrefix(to.Value, agentPick); ok {
-			return m.saveLinear(r, "delegated to "+to.Label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.Label })
+			return m.saveLinear(r, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.Label })
 		}
 		var assignee any = to.Value // an id, "me"; No one: null
-		name, done := to.Label, to.Label+"'s now"
+		name := to.Label
 		switch to.Value {
 		case noOne:
-			assignee, name, done = nil, "", "no one's now"
+			assignee, name = nil, ""
 		case "me":
-			name, done = "me", "yours now"
+			name = "me"
 		}
 		var back func() tea.Cmd // in my list or out of it at once, not once linear-issues tells it
 		if name == "me" {
@@ -269,7 +269,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		if back != nil {
 			listed = m.rebuild
 		}
-		save := m.saveLinearOr(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
+		save := m.saveLinearOr(r, map[string]any{"assignee": assignee}, func(r *board.Row) {
 			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
 			if r.Group == board.Projects || (name != "me" && name != "") {
 				r.Faded = name != "me" && name != "" || r.Ticket.Closed()
@@ -536,7 +536,7 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 		if len(remove) > 0 {
 			fields["removeLabels"] = remove
 		}
-		return m.saveLinear(r, labelNote(add, remove), fields, func(r *board.Row) { r.Ticket.Labels = keep })
+		return m.saveLinear(r, fields, func(r *board.Row) { r.Ticket.Labels = keep })
 	})
 }
 
@@ -551,17 +551,6 @@ func (m *model) used(team string) map[string]int {
 		}
 	}
 	return n
-}
-
-func labelNote(add, remove []string) string {
-	var parts []string
-	if len(add) > 0 {
-		parts = append(parts, "+"+strings.Join(add, " +"))
-	}
-	if len(remove) > 0 {
-		parts = append(parts, "−"+strings.Join(remove, " −"))
-	}
-	return strings.Join(parts, " ")
 }
 
 // P: its project, picked among those listed, or none: its team's board then
@@ -589,7 +578,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 		if to.Value != "" {
 			project = to.Value
 		}
-		return m.saveLinear(r, "in "+to.Label+" now", map[string]any{"project": project}, func(r *board.Row) {
+		return m.saveLinear(r, map[string]any{"project": project}, func(r *board.Row) {
 			r.Ticket.Project = ""
 			if to.Value != "" {
 				r.Ticket.Project = to.Label
