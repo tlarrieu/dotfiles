@@ -283,11 +283,13 @@ func TestTellSpawnMarks(t *testing.T) {
 		made time.Time
 		env  bool // told by the environment, not as its row
 		left bool
+		on   string // the pull request its first prompt names
 	}{
 		"its row's":                  {mark: ticket, made: old},
 		"its environment's":          {mark: pull, made: old, env: true},
 		"its environment's, a later": {mark: pull, made: later, env: true, left: true},
 		"another's":                  {mark: pull, made: old, left: true},
+		"its pull request's":         {mark: pull, made: later, on: "9"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newTeller(t, "fake")
@@ -298,7 +300,10 @@ func TestTellSpawnMarks(t *testing.T) {
 				t.Setenv("DECK_SPAWNING", mark)
 			}
 			r.tell("running", turn, func(t *Told) {
-				if !c.env {
+				if c.on != "" {
+					t.Transcript = filepath.Join(r.dir, "t.jsonl")
+					_ = os.WriteFile(t.Transcript, []byte(`{"kind":"prompt","text":"Fix https://github.com/acme/app/pull/`+c.on+`"}`+"\n"), 0o644)
+				} else if !c.env {
 					t.Row = ticket
 				}
 			})
