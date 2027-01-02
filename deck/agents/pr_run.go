@@ -426,6 +426,8 @@ func (r *prRun) ownBranch(head string) (local, unusable string) {
 	if r.branch == "" {
 		return "", "its head branch is unknown (gh pr view failed)"
 	}
+	// A worktree removed by hand holds its branch till then
+	_, _ = git(r.clone, "worktree", "prune")
 	ok := false
 	if has("refs/heads/" + r.branch) {
 		if _, err := git(r.clone, "merge-base", "--is-ancestor", "refs/heads/"+r.branch, head); err != nil {

@@ -289,8 +289,8 @@ func TestPRSpawns(t *testing.T) {
 		}},
 		"fix, the directory given gone":     {args: "--in /nonexistent/app fix", branch: "feature", local: "head"},
 		"my prompt, in the directory given": {args: "--in IN --prompt Look fix", branch: "feature", local: "head", setup: (*prWorld).checkout},
-		// its slot names it still, git too: it holds the branch
-		"fix, its worktree removed by hand": {args: "fix", local: "head", told: "feature " + away, setup: func(p *prWorld) string {
+		// its slot names it still, git too
+		"fix, its worktree removed by hand": {args: "fix", branch: "feature", local: "head", setup: func(p *prWorld) string {
 			_, wt, _ := spawned(p.t, p.clone, "", "")
 			run(p.t, wt, "switch", "-q", "-c", "feature", "origin/feature")
 			_ = os.RemoveAll(wt)
