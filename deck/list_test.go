@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"deck/theme"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 // The cursor stays on its row; rows that changed are flagged.
@@ -77,7 +79,7 @@ func TestLinkTree(t *testing.T) {
 
 // p shows my Linear projects and my teams' boards, a section each: open
 // tickets only, sub-issues under their parent, each with its labels' glyphs
-// and assignee. Mine are left out, but over what's up for grabs; others' are
+// and whether it's assigned, to me in the accent, no name told. Others' are
 // folded, as closed ones.
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
@@ -94,14 +96,14 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	wantIn(t, frame, glyphs.LinkLast+glyphs.BulletEnd+" ", "Validate Factur-X", glyphs.Assignee+" me", "2 done · 1 taken", "Invoicing · 1 taken")
+	wantIn(t, frame, glyphs.LinkLast+glyphs.BulletEnd+" ", "Validate Factur-X", gProgress+" 1/2 "+glyphs.Assignee+" ", "2 done · 1 taken", "Invoicing · 1 taken")
 	for _, r := range m.visible {
-		if takenTicket(r) || ticketOf(r, "me") && !(r.Ticket.ID == "INV-28" && strings.Contains(frame, "INV-29")) {
-			t.Errorf("not up for grabs, listed: %s", r.Key)
+		if takenTicket(r) {
+			t.Errorf("someone else's, listed: %s", r.Key)
 		}
 	}
 	press(m, "z", "a")
-	if frame := screen(m); !strings.Contains(frame, demoLabels.Glyphs["Bug"]+" "+glyphs.Assignee+" Bob") || !strings.Contains(frame, glyphs.Assignee+" Alice") {
+	if frame := screen(m); !strings.Contains(frame, demoLabels.Glyphs["Bug"]+" "+glyphs.Assignee+" ") || strings.Contains(frame, glyphs.Assignee+" Bob") || strings.Contains(frame, glyphs.Assignee+" me") {
 		t.Errorf("za: others' not shown:\n%s", frame)
 	}
 	press(m, "z", "a")
@@ -179,7 +181,7 @@ func TestLongSectionName(t *testing.T) {
 }
 
 // A project I'm no member of: its section there, its tickets folded (za),
-// typed for or not; but pinned, or on duty for it
+// typed for or not; but mine there, or it pinned, or on duty for it
 func TestProjectsNotMine(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = splitMin-1, 60
@@ -188,7 +190,7 @@ func TestProjectsNotMine(t *testing.T) {
 	s.Others = true
 	press(m, "g", "b")
 	listed := func() bool {
-		return slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Space == s.Key && r.Head == nil })
+		return slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Space == s.Key && r.Head == nil && !ticketOf(r, "me") })
 	}
 	section := func() string {
 		_, after, _ := strings.Cut(ansi.Strip(m.viewList(m.width)), "E-invoicing ·")
@@ -269,4 +271,55 @@ func TestSectionOf(t *testing.T) {
 		t.Errorf("out of order: issue %v, ticket %v, review %v; mine %v, issue taken %v, working %v",
 			listRank(issue), listRank(ticket), listRank(review), listRank(mine), listRank(taken), listRank(working))
 	}
+}
+
+// Mine, in my projects' view: listed, alone, in a project not mine too, its
+// glyph lit, someone else's dimmed; no one's told too
+func TestProjectsMine(t *testing.T) {
+	colorsOn(t, termenv.ANSI)
+	m, _ := demoModel(t)
+	for i := range m.status.Spaces {
+		m.status.Spaces[i].Others = true
+	}
+	press(m, "g", "b")
+	at := m.visibleAt("space:INV-28")
+	if at < 0 || m.inkOf(m.visible[at]).faint {
+		t.Fatalf("mine: at %d", at)
+	}
+	press(m, "z", "a")
+	mark := func(key string) string { return m.marks(m.visible[pickKey(t, m, key)], false, m.pulsing, 0) }
+	if mine := theme.Accent.Render(glyphs.Assignee + " "); !strings.Contains(mark("space:INV-28"), mine) || strings.Contains(mark("space:INV-33"), mine) || !strings.Contains(mark("space:INV-29"), glyphs.Unassigned) {
+		t.Errorf("%q, %q", mark("space:INV-28"), mark("space:INV-33"))
+	}
+}
+
+// Whose each ticket is, mine too: in a column, whatever else its row tells,
+// in the stages' view as in the projects'
+func TestWhoseColumn(t *testing.T) {
+	m, _ := demoModel(t)
+	check := func(view string) {
+		mine := 0
+		for _, r := range m.visible {
+			if r.Ticket == nil {
+				continue
+			}
+			want := glyphs.Assignee
+			switch r.Ticket.Assignee {
+			case "":
+				want = glyphs.Unassigned
+			case "me":
+				mine++
+			}
+			r.Ticket.Due = m.now.Add(time.Duration(len(r.Title)) * time.Hour)
+			if got := strings.TrimSpace(ansi.Strip(m.marks(r, false, m.pulsing, 0))); !strings.HasSuffix(got, want) {
+				t.Errorf("%s, %s: %q", view, r.Key, got)
+			}
+		}
+		if mine == 0 {
+			t.Errorf("%s: none of mine", view)
+		}
+	}
+	check("stages")
+	press(m, "g", "b", "z", "a")
+	check("projects")
 }

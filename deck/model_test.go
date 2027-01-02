@@ -776,11 +776,11 @@ func TestAssignTicket(t *testing.T) {
 		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, screen(m))
 	}
 	press(m, "enter")
-	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Ticket.Unassigned {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
 	}
 	press(m, "a", "down", "down", "down", "enter")
-	if r := m.selected(); s.lastOf("linear_save") != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
+	if r := m.selected(); s.lastOf("linear_save") != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Ticket.Unassigned {
 		t.Errorf("not Bob's: %q %+v", s.called, r.Ticket)
 	}
 	n = len(s.called)
@@ -795,7 +795,7 @@ func TestAssignTicket(t *testing.T) {
 	if s.last(s.called) != `linear_save INV-12 {"assignee":null}` {
 		t.Fatalf("a in the stages' view: %q", s.called)
 	}
-	if r := m.selected(); r.Key != "linear:INV-12" || r.Parent != parent || !r.Italic {
+	if r := m.selected(); r.Key != "linear:INV-12" || r.Parent != parent || !r.Ticket.Unassigned {
 		t.Errorf("not on its row, where it was: %+v", r)
 	}
 }

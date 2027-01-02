@@ -33,7 +33,7 @@ const (
 	Due          = "󰃰"                   // md calendar clock
 	Team         = ""                   // oct people
 	Assignee     = "󰀉"                   // md account circle
-	Unassigned   = "󰭕"                   // md account circle outline: no one's
+	Unassigned   = ""                   // fa user circle outline: no one's
 	Nvim         = ""                   // linux neovim
 
 	Urgent     = "󰀧" // md alert box

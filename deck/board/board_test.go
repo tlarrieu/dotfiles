@@ -573,8 +573,8 @@ func TestSubIssues(t *testing.T) {
 	if !p3.Child || p3.Parent != p2 || PlanProject(p3) != "Proj" {
 		t.Errorf("its sub-issue: %+v", p3)
 	}
-	// No one's: in italics, never needing me, not counted as mine.
-	if p5 := byKey["linear:P-5"]; p5.Parent != p1 || !p5.Italic || p5.NeedsMe || !p5.Ticket.Unassigned || p5.Ticket.Assignee != "" ||
+	// No one's: never needing me, not counted as mine.
+	if p5 := byKey["linear:P-5"]; p5.Parent != p1 || p5.NeedsMe || !p5.Ticket.Unassigned || p5.Ticket.Assignee != "" ||
 		!strings.Contains(p5.Search, ":unassigned") || byKey["linear:P-1"].Ticket.Assignee != "me" {
 		t.Errorf("no one's: %+v", p5)
 	}
@@ -709,7 +709,7 @@ func TestSpaces(t *testing.T) {
 	if sub := byKey["space:A-5"]; !sub.Child || sub.Parent != byKey["space:A-3"] || byKey["space:A-6"].Child {
 		t.Errorf("sub-issues: %+v %+v", sub, byKey["space:A-6"])
 	}
-	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || !a3.Faded || a3.Italic || !a5.Italic ||
+	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || a3.Faded || a3.Ticket.Unassigned || !a5.Ticket.Unassigned ||
 		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" ||
 		byKey["space:A-4"].Ticket.Delegate != "JeanClaude" || a3.Ticket.Delegate != "" ||
 		byKey["space:A-4"].Ticket.Session != "running" || byKey["space:A-4"].Ticket.SessionAt.Unix() != 30 || a3.Ticket.Session != "" {
@@ -721,6 +721,20 @@ func TestSpaces(t *testing.T) {
 	}
 	if !byKey["space:A-7"].Faded || !byKey["space:A-8"].Faded {
 		t.Errorf("closed, not faded: %+v %+v", byKey["space:A-7"], byKey["space:A-8"])
+	}
+}
+
+// Its agent told on its project's board too, from its own row
+func TestLendAgents(t *testing.T) {
+	space := func(id string) *Row { return &Row{Key: "space:" + id, Group: Projects, Ticket: &Ticket{ID: id}} }
+	tickets := []*Row{space("A-1"), space("A-2")}
+	own := &Row{Key: TicketKey("A-1"), Ticket: &Ticket{ID: "A-1"}, Agent: "running", Session: "s1", Dir: "/w"}
+	lendAgents(tickets, []*Row{{Key: "pr:o/r#1", Session: "s2"}, own, {Key: TwinKey("A-1"), Ticket: own.Ticket, Twin: own}, {Key: TicketKey("A-2"), Ticket: &Ticket{ID: "A-2"}}})
+	if r := tickets[0]; r.Session != "s1" || r.Agent != "running" || r.Dir != "/w" || r.NeedsMe {
+		t.Errorf("%+v", r)
+	}
+	if tickets[1].Session != "" {
+		t.Errorf("none on it: %+v", tickets[1])
 	}
 }
 
@@ -1085,7 +1099,7 @@ func TestDuty(t *testing.T) {
 	}
 	rows := byKeyOf(Build(in))
 	for _, id := range []string{"SUP-1", "SUP-5"} {
-		if r := rows["linear:"+id]; r.Group != Plan || !r.NeedsMe || r.Faded || r.Italic || !strings.Contains(r.Search, ":duty") {
+		if r := rows["linear:"+id]; r.Group != Plan || !r.NeedsMe || r.Faded || !strings.Contains(r.Search, ":duty") {
 			t.Errorf("no one's: %+v", r)
 		}
 	}

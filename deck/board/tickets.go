@@ -261,7 +261,7 @@ func (b *builder) twin(of *Row, rec source.Record, key string, p *Row) {
 		group, stage, label = p.Group, p.Stage, p.Label()
 	}
 	r := ticketRow(key, group, &t, rec)
-	r.Twin, r.Child, r.Parent, r.Stage, r.Home, r.Italic = of, p != nil, p, stage, of.Home, of.Italic
+	r.Twin, r.Child, r.Parent, r.Stage, r.Home = of, p != nil, p, stage, of.Home
 	Tag(r, ":linear", ":"+t.Type, t.State, t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	b.add(r, p)
 }
@@ -439,7 +439,6 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	r.Blink = open && t.Ready() && !coming && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned {
 		needs(ifs(duty && open && !busy, "ticket"))
-		r.Italic = !duty
 	}
 	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked, on duty)
 		needs()

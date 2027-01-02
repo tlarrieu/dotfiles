@@ -377,7 +377,7 @@ func (m *model) listable() map[*board.Row]bool {
 			ok = false
 		case m.mode == stagesMode && closedTicket(r) && sectionOf(r) == board.Plan:
 			ok = false // nothing left to do there: the projects' view has it
-		case !m.showDone && (closedTicket(r) || m.mode == projectsMode && (takenTicket(r) || others[r.Space])):
+		case !m.showDone && (closedTicket(r) || m.mode == projectsMode && (takenTicket(r) || others[r.Space] && !ticketOf(r, "me"))):
 			folded = append(folded, r)
 			ok = false
 		}
@@ -403,7 +403,7 @@ func (m *model) listable() map[*board.Row]bool {
 func (m *model) inView(r *board.Row) bool {
 	switch m.mode {
 	case projectsMode:
-		return r.Group == board.Projects && !ticketOf(r, "me")
+		return r.Group == board.Projects
 	case nextMode:
 		return r.Group != board.Projects && (r.NeedsMe || r.Leaving > 0 && r.Level.Lit())
 	}

@@ -81,8 +81,7 @@ func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, h
 			r.Space, r.Home = rec.Get("space"), home
 			r.Elsewhere = labels.elsewhere(t.Labels)
 			r.Glyphs = labels.glyphs(t.Labels)
-			r.Faded = t.Assignee != "" || t.Closed() || r.Elsewhere // mine: listed only over what's up for grabs under it
-			r.Italic = t.Unassigned
+			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() || r.Elsewhere
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
 			tickets = append(tickets, r)
@@ -207,6 +206,22 @@ func staff(spaces []Space, rows []*Row, agents []source.Record) {
 			if r.Session != "" && on[r.Session] == s.Key && (s.Agent == nil || wants[r.Agent] > wants[s.Agent.Agent]) {
 				s.Agent = r
 			}
+		}
+	}
+}
+
+// lendAgents: the agent of a ticket's own row, of those built, on its project's
+// board too: its details there, and no other one started on it
+func lendAgents(tickets, built []*Row) {
+	own := map[string]*Row{}
+	for _, r := range built {
+		if r.Ticket != nil && r.Twin == nil && r.Session != "" {
+			own[r.Ticket.ID] = r
+		}
+	}
+	for _, r := range tickets {
+		if o := own[r.Ticket.ID]; o != nil {
+			r.Agent, r.Session, r.Tended, r.Dir = o.Agent, o.Session, true, o.Dir
 		}
 	}
 }

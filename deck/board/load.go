@@ -128,6 +128,7 @@ func (l *Loader) build() ([]*Row, Status) {
 	}
 	built := Build(l.withKept())
 	staff(spaces, built, l.in.Agents)
+	lendAgents(rows, built)
 	return append(built, rows...), st
 }
 

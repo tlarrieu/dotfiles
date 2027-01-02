@@ -199,17 +199,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	if nvim {
 		out = append(out, paint(theme.Green, glyphs.Nvim))
 	}
-	// Labels' glyphs, projects' view only. Then its assignee: me in the
-	// accent (stages' view: none), someone else by first name.
+	// Labels' glyphs, projects' view only
 	if len(r.Glyphs) > 0 && r.Group == board.Projects {
 		out = append(out, paint(theme.Dim, strings.Join(r.Glyphs, " ")))
-	}
-	if t := r.Ticket; t != nil && t.Assignee != "" && (t.Assignee != "me" || r.Group == board.Projects) {
-		if t.Assignee == "me" {
-			out = append(out, paint(theme.Accent, glyphs.Assignee+" me"))
-		} else {
-			out = append(out, paint(theme.Dim, glyphs.Assignee+" "+strings.Fields(t.Assignee)[0]))
-		}
 	}
 	if is := r.Issue; is != nil {
 		count(theme.Dim, gEvents, is.Day)
@@ -250,6 +242,17 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	}
 	if unseen != "" {
 		out = append(out, paint(theme.Accent, unseen))
+	}
+	// Whose a ticket is, last: a column of them. Me in the accent, someone else
+	// dimmed, or no one
+	switch t := r.Ticket; {
+	case t == nil:
+	case t.Assignee == "me":
+		out = append(out, paint(theme.Accent, glyphs.Assignee))
+	case t.Assignee != "":
+		out = append(out, paint(theme.Dim, glyphs.Assignee))
+	default:
+		out = append(out, paint(theme.Dim, glyphs.Unassigned))
 	}
 	return strings.Join(out, "")
 }
